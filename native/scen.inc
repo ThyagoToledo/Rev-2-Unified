@@ -248,6 +248,17 @@ static void scen_base_bit(unsigned *w, unsigned idx, unsigned v)
     else w[idx >> 5] &= ~(0x80000000u >> (idx & 31));
 }
 
+/* marker lines per run of the game, sent and received apart: they tell at which step a story script stopped */
+#define SF_LOG_N 300
+static unsigned g_sf_tx_lines, g_sf_rx_lines;
+static int scen_log_room(unsigned *used, const char *what)
+{
+    if (*used > SF_LOG_N) return 0;
+    if (++*used <= SF_LOG_N) return 1;
+    r2_log(W_LOG "SF: %d lines of %s markers logged, no more in this run", SF_LOG_N, what);
+    return 0;
+}
+
 /* one scenario marker of the other PC, checked against this PC's area at the moment it is applied */
 static void scen_apply_sf(int area, unsigned idx, unsigned v)
 {
@@ -269,12 +280,13 @@ static void scen_apply_sf(int area, unsigned idx, unsigned v)
     if (scen_get((int)idx) == (int)v) {
         g_sf_same++;
         if (g_sf_init) scen_base_bit(g_sf_lastw, idx, v);
+        if (scen_log_room(&g_sf_rx_lines, "received")) r2_log(W_LOG "SF[%u] = %u from the other PC: already set here", idx, v);
         return;
     }
     scen_set((int)idx, (int)v);
     if (g_sf_init) scen_base_bit(g_sf_lastw, idx, v);   /* the applied value is this PC's baseline: no echo */
     g_sf_applied++;
-    if (g_sf_applied < 100) r2_log(W_LOG "SF[%u] = %u applied from the other PC (area %d)", idx, v, area);
+    if (scen_log_room(&g_sf_rx_lines, "received")) r2_log(W_LOG "SF[%u] = %u applied from the other PC (area %d)", idx, v, area);
 }
 
 /* 1 = a held marker of the level before a reload of this area: it is not applied */
@@ -360,6 +372,8 @@ static void scen_tick(void)
             memcpy(b, &ar, 4), b[4] = (unsigned char)(i & 0xFF), b[5] = (unsigned char)(i >> 8), b[6] = (unsigned char)c;
             w_ev_send(EV_W_SF, b, 7);
             g_sf_tx++, sent++;
+            if (!(g_sf_watch && (int)g_sf_changes <= g_sf_log) && scen_log_room(&g_sf_tx_lines, "sent"))   /* the watch has its own line for this change */
+                r2_log(W_LOG "SF[%d] = %d set here, sent (area %u)", i, c, g_sf_area);
         }
         g_sf_lastw[i >> 5] ^= 0x80000000u >> (i & 31);
     }
