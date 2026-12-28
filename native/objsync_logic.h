@@ -29,7 +29,7 @@ enum os_kind {
     OS_MOVE_OTHER,     /* another uSmMoveBox class */
     OS_SCRIPTED        /* the finale helicopters (uSmLastHelicopter, uSmSoftEventHeli*): moved by the stage's own script and mover units, never mirrored (live allepP16 / P20: replaying their actions killed the game at stage 454) */
     ,OS_LEVER_OP       /* 0.3.2 (pair run g032g4g): levers whose pull / push-back actions (1 OnMove, 3 OffMove) dereference the pulling character without a null check: uSm1840 (a uSmLever: exe+3c4179, `class id & 0xfff == 0x840`) and the uSmLeverOnOff family (exe 0x7c8950 / 0x7c8820); the receiver plays only the end poses (0 Off, 2 On, 4 OnReturn) */
-    ,OS_BOARD_OP       /* 0.3.2 audit: uSmBarBoard (the planks across doors): its Break start (action 1, 0x743130) calls the operator's ChangeAction through a pointer that is null on the receiver (FUN_00743d80(null) = 0 -> (*op)->vf 0xB8): only 1 is skipped */
+    ,OS_BOARD_OP       /* 0.3.2 audit: uSmBarBoard (the planks across doors): its Break start (0x743130) calls the operator's ChangeAction through a pointer that is null on the receiver: only that class is skipped (OS_BOARD_BREAK) */
     ,OS_ROCK_OP        /* 0.3.2 audit: uSmDrilledRock: Breaking (1, 0x786D00) and Cancel (3, 0x786DC0) read the operator (+0x24) with no null check: 1 and 3 are skipped; Wait (0) and Broken (2) are replayed */
     ,OS_REMODEL_OP     /* 0.3.6 (issues #2 / #3 of the public repo, real logs of #1): uSmRemodelTable = the weapon bench (uSm1857 (100,9,0) ...): its Remodel action (1, cSmRemodelTableAction Start 0x7FF910) takes the user from action+0xC and, with the game's own net session off (our co-op), calls the player-number getter 0x6FCDB0 on it with no null check: a bare ChangeAction on the other PC crashed the guest (AV exe+2fcdb0, read 0x790C, 12 ms after `DOOR applied`). The bench screen is each human's own: never sent, never replayed */
     ,OS_DOOR_BREAK_OP  /* Wave 7 (live_ep1_crash_2026-12-28): uSm0140 iron-plate door action 5 (force/break, sm0000PlA/cam) crashed with AV exe+37c915 (read 0, eax=0 esi=0, 3 ms after DOOR applied) without a user actor */
@@ -110,12 +110,19 @@ static int os_door_send(int kind, int act, int actor, int coop_mode)
     return 1;
 }
 
+/* uSmBarBoard's one action table (exe+12e1850, shared by uSm1826): 0..3 Wait, 4 Break, 5..7 BreakFinish, 8 Broken */
+#define OS_BOARD_BREAK 4
+
 /* the receiver got DOOR for a set model that is not co-op: apply it with ChangeAction(act, 1, 0, -1, 0)? (local_actor: the actor of this PC's copy) */
 static int os_door_apply(int kind, int act, int local_actor)
 {
     if (kind == OS_SCRIPTED || kind == OS_REMODEL_OP) return 0;   /* OS_REMODEL_OP (0.3.6): neither the use (1) nor the return to waiting (0) of the bench: a bare ChangeAction has no user and crashed the partner, and a `0` would end the screen this PC's own human may have open */
     if (kind == OS_LEVER_OP) return act != 1 && act != 3;   /* 0.3.2: the pull (1) and the push-back (3) need the puller's character on this PC (a bare ChangeAction crashed the host: AV exe+3c4179, g032g4g); the end poses need none (decompiled starts 0x7c3f00 / 0x7c4040 / 0x7c41f0, OnOff 0x7c87b0 / 0x7c8900 / 0x7c8a20) */
-    if (kind == OS_BOARD_OP) return act != 1;   /* 0.3.2 audit: the board's Break needs the breaking character; Wait 0 / BreakFinish 2 / Broken 3 need none (0x7433E0 / 0x743290 / 0x743330) */
+#ifndef OS_MODEL_BEFORE_BOARD_BREAK
+    if (kind == OS_BOARD_OP) return act != OS_BOARD_BREAK;   /* Wait 0..3 / BreakFinish 5..7 / Broken 8 need no character (starts 0x7433E0 / 0x743290 / 0x743330) */
+#else
+    if (kind == OS_BOARD_OP) return act != 1;
+#endif
     if (kind == OS_ROCK_OP) return act != 1 && act != 3;   /* 0.3.2 audit: Breaking 1 / Cancel 3 need the operator; Wait 0 (0x786DF0, its helper 0x787F40 checks for null) / Broken 2 (0x786D70) need none */
     if (kind == OS_DOOR_BREAK_OP) return act != 5;   /* Wave 7: uSm0140 force/break action 5 needs the operating actor; skip bare ChangeAction(5) */
 #ifndef OS_MODEL_RELEASE020

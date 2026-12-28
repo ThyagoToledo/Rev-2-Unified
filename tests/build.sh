@@ -125,7 +125,7 @@ if ./build/test_scene_prereqptr.exe > build/test_scene_prereqptr.txt; then echo 
 "$ZIG" cc $CF -DSC_MODEL_BEFORE_SFHOLD -o build/test_scene_presfhold.exe test_scene.c
 if ./build/test_scene_presfhold.exe > build/test_scene_presfhold.txt; then echo "FAIL: test_scene passes on the model before the scenario marker hold"; exit 1; fi
 # shelf scene: the partner's blows still go out, and the no-holder escape waits it out and a moment more; built without each rule the checks have to fail
-for m in SHELF_MHIT SHELF_HOLD SHELF_GRACE SHELF_TURN; do
+for m in SHELF_MHIT SHELF_HOLD SHELF_GRACE SHELF_TURN BOARD_BREAK; do
     "$ZIG" cc $CF -DOS_MODEL_BEFORE_$m -o build/test_objsync_pre_$m.exe test_objsync.c
     if ./build/test_objsync_pre_$m.exe > build/test_objsync_pre_$m.txt; then echo "FAIL: test_objsync passes on the model OS_MODEL_BEFORE_$m"; exit 1; fi
 done

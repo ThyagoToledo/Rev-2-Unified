@@ -383,7 +383,7 @@ static void test_handle(void)
     for (int act = 0; act <= 4; act++) {
         CHECK(pm_sm_wanted(lever, act) == (act == 1 || act == 3));
         CHECK(pm_sm_wanted(onoff, act) == (act == 1 || act == 3));
-        CHECK(pm_sm_wanted(board, act) == (act == 1));
+        CHECK(pm_sm_wanted(board, act) == (act == 4));
         CHECK(pm_sm_wanted(rock, act) == (act == 1 || act == 3));
         CHECK(!pm_sm_wanted(power, act));   /* uSm1773: replayed by its ChangeAction (null-safe), the motion comes with it */
         CHECK(!pm_sm_wanted(OS_PLAIN, act) && !pm_sm_wanted(OS_COOP_DOOR, act) && !pm_sm_wanted(OS_MOVE_CARRY, act));

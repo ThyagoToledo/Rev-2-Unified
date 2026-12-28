@@ -526,8 +526,9 @@ static void t_operated(void)
     const char *board = "vtable exe+ee1520, DTI 0156a2dc: uSm1826(43a0) : uSmBarBoard(43a0) : uSetModel(4350)";       /* (100,0,16), (101,1,4), (203,0,9), ... 9 layouts */
     const char *rock = "vtable exe+f0f800, DTI 0156e004: uSm1813(43c0) : uSmDrilledRock(43c0) : uSetModel(4350)";     /* (201,0,0), (201,0,1), (203,0,0), ... 8 layouts */
     int kb = os_kind_of(board), kr = os_kind_of(rock);
-    CHECK(!os_door_apply(kb, 1, OS_ACT_NONE));   /* Break */
-    CHECK(os_door_apply(kb, 0, OS_ACT_NONE) && os_door_apply(kb, 2, OS_ACT_NONE) && os_door_apply(kb, 3, OS_ACT_NONE));
+    for (int a = 0; a <= 8; a++) CHECK(os_door_apply(kb, a, OS_ACT_NONE) == (a != 4));   /* 4 = Break, the only class that dereferences the breaker */
+    CHECK(!os_door_apply_safe(board, kb, 4, OS_ACT_NONE));   /* the partner's crash: (100,0,16) action 0 -> 4 */
+    CHECK(os_door_apply_safe(board, kb, 5, OS_ACT_NONE) && os_door_apply_safe(board, kb, 8, OS_ACT_NONE));   /* the rest of the measured sequence still lands */
     CHECK(!os_door_apply(kr, 1, OS_ACT_NONE));   /* Breaking */
     CHECK(!os_door_apply(kr, 3, OS_ACT_NONE));   /* Cancel */
     CHECK(os_door_apply(kr, 0, OS_ACT_NONE) && os_door_apply(kr, 2, OS_ACT_NONE));
