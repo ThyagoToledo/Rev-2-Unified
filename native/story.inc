@@ -884,6 +884,8 @@ static void w_level_reset(void)
     if (g_sc_on) scene_level_reset();   /* scene032: this PC's own load began */
 }
 
+#include "moiraguns.inc"   /* Moira's campaign firearms (p2_guns) */
+
 /* ---------------------------------------------------------------- install / events / tick / status */
 static void story_install(int *ok)
 {
@@ -900,6 +902,7 @@ static void story_install(int *ok)
         if ((t = w_tramp(demosub_va[i], b_demo[i], 6))) o_demosub[i] = (demosub_t)t, *ok += w_jmp(demosub_va[i], 6, hd[i]), nd++;
     static const unsigned char b_gui[] = {0x83, 0xEC, 0x10, 0x56, 0x8B, 0xF1};   /* sub esp, 0x10; push esi; mov esi, ecx */
     if ((t = w_tramp(0x8FA590, b_gui, 6))) o_invgui = (invgui_t)t, *ok += w_jmp(0x8FA590, 6, (void *)h_invgui);
+    mg_install(ok);
     char v[8];
     if (r2_env("REV2_INVMIRROR", v, sizeof v) && v[0] == '0') g_im_on = 0;
     r2_log(W_LOG "story hooks: PutItem %s, sync-set %s, sync-check %s, demo submits %d of 3, inventory screen %s (mirror %s)", o_putitem ? "yes" : "NO", o_syncset ? "yes" : "NO", o_synccheck ? "yes" : "NO", nd, o_invgui ? "yes" : "NO",
@@ -986,6 +989,7 @@ static void story_grant_tick(void)
     uint32_t now = GetTickCount();
     int plays = sc_playing(0xFFFFFFFFu);
     if (plays) g_w_gr_play_t = now, g_w_gr_play_seen = 1;
+    mg_tick(plays);
     for (int i = 0; i < 8; i++) {
         if (!g_w_gq[i].used) continue;
         if (!g_cs || g_w_gq[i].epoch != (uint8_t)cs_epoch(g_cs)) {
