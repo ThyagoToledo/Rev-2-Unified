@@ -219,15 +219,24 @@ static void pm_bank_tick(unsigned p, unsigned now)
 
 static void pm_exit(unsigned p, int quiet, uint32_t own_act)
 {
-    unsigned stopped = 0;
-    if (!quiet)
-        for (unsigned l = 4; l < PM_LAYERS; l++)
-            if ((g_pmr.touched >> l & 1u) && pm_rd16(pm_rec(p, l) + 4) != PM_NO_ID) pm_stop(p, l), stopped++;
+    unsigned stopped = 0, stopped23 = 0;
+    int ctrl_restored = 0;
+    if (!quiet) {
+        unsigned smask = pm_exit_stop_mask(&g_pmr);
+        for (unsigned l = 2; l < PM_LAYERS; l++)
+            if ((smask >> l & 1u) && pm_rd16(pm_rec(p, l) + 4) != PM_NO_ID) {
+                pm_stop(p, l), stopped++;
+                if (l < 4) stopped23++;
+            }
+        uint32_t cur_c = rd32(p + 0x78E8);
+        uint32_t want_c = pm_rx_exit_restore_ctrl(&g_pmr, g_pm_hold, cur_c, own_act);
+        if (want_c != cur_c) wr(p + 0x78E8, &want_c, 4), ctrl_restored = 1;
+    }
     pm_bank_tick(p, GetTickCount());   /* bank 15 now if no layer plays it, else once the puppet's own action has replaced those motions (pm_bank_due) */
     pa_guard_reset(&g_pa);   /* the action mirror switches the puppet to its owner's (mask) id this same frame */
     if (g_pm_logs++ < 400)
-        r2_log(NETLOG_PREFIX "motion: mirror OFF for the puppet (slot %d), its owner is in action %d (%s)%s: set %u, re-set %u, resync %u, stopped %u (+%u layers >= 4 at the exit), gave up %u, refused motion %u / frames %u / storage %u / bank %u, holds %u + %u",
-               g_rem_slot, (int)own_act, pa_family(own_act), quiet ? " (the puppet is scripted / dead / down here: not touched)" : "", g_pmr.n_set, g_pmr.n_reset, g_pmr.n_resync, g_pmr.n_stop, stopped, g_pmr.n_gaveup,
+        r2_log(NETLOG_PREFIX "motion: mirror OFF for the puppet (slot %d), its owner is in action %d (%s)%s: set %u, re-set %u, resync %u, stopped %u (+%u layers at exit, %u in 2..3, ctrl bit3 %s), gave up %u, refused motion %u / frames %u / storage %u / bank %u, holds %u + %u",
+               g_rem_slot, (int)own_act, pa_family(own_act), quiet ? " (the puppet is scripted / dead / down here: not touched)" : "", g_pmr.n_set, g_pmr.n_reset, g_pmr.n_resync, g_pmr.n_stop, stopped, stopped23, ctrl_restored ? "restored" : "unchanged", g_pmr.n_gaveup,
                g_pmr.n_ref_motion, g_pmr.n_ref_frames, g_pmr.n_ref_storage, g_pmr.n_ref_bank, g_pmr.n_hold, g_pmr.n_rehold);
 }
 
@@ -262,7 +271,13 @@ static int pm_rx_frame(unsigned p, const cp_state *o)
         return 0;
     }
     unsigned ix = pm_ix(o->action);
-    if (d == PM_RX_ENTER) pm_lab_burst("the puppet's mirror starts"), g_pm_ep_sets = 0;
+    if (d == PM_RX_ENTER) {
+        g_pmr.ctrl_had_bit3 = (rd32(p + 0x78E8) & 8u) != 0;
+        g_pmr.enter_empty = 0;
+        for (unsigned l = 0; l < PM_LAYERS; l++)
+            if (pm_rd16(pm_rec(p, l) + 4) == PM_NO_ID) g_pmr.enter_empty |= 1u << l;
+        pm_lab_burst("the puppet's mirror starts"), g_pm_ep_sets = 0;
+    }
     if (d == PM_RX_ENTER && g_pm_logs++ < 400)
         r2_log(NETLOG_PREFIX "motion: mirror ON for the puppet (slot %d): its owner is in action %d (%s), %u layers, kind %u%s; the puppet was in action %d, ctrl %08x", g_rem_slot, (int)o->action, pa_family(o->action), o->mo_n, o->mo_kind,
                o->mo_kind ? " (a set model's motions)" : "", (int)rd32(p + 0x1A54), rd32(p + 0x78E8));

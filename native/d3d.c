@@ -162,8 +162,9 @@ static HRESULT WINAPI hook_Reset(IDirect3DDevice9 *dev, D3DPRESENT_PARAMETERS *p
  * being drawn, a Present that arrives while a Reset (or its device-lost wait) runs on another thread skips the overlay for that one frame instead of waiting,
  * so no thread ever blocks in Present on this lock. Same thread: the lock is recursive. The log names both threads. */
 static CRITICAL_SECTION ov_lock;
-static volatile LONG ov_skips;
+static volatile LONG ov_skips, present_skips, in_reset, present_active;
 static volatile DWORD present_tid;
+static __thread int t_in_present;
 
 static HRESULT WINAPI hook_Present(IDirect3DDevice9 *dev, const RECT *s, const RECT *d, HWND w, const RGNDATA *r)
 {
@@ -177,6 +178,18 @@ static HRESULT WINAPI hook_Present(IDirect3DDevice9 *dev, const RECT *s, const R
         r2_log("devreset test: %ld injected lost answers, Reset returned 0x%08lx, %ld injections left", (long)tn, (unsigned long)th, (long)devreset_inject);
         devreset_inject = 0;
     }
+    /* Wave 7: never invoke menu_present, save_frame, or real_Present concurrently with Reset (D3DERR_INVALIDCALL 0x8876086c). */
+    if (InterlockedCompareExchange(&in_reset, 0, 0) != 0) {
+        InterlockedIncrement(&present_skips);
+        return S_OK;
+    }
+    InterlockedIncrement(&present_active);
+    if (InterlockedCompareExchange(&in_reset, 0, 0) != 0) {
+        InterlockedDecrement(&present_active);
+        InterlockedIncrement(&present_skips);
+        return S_OK;
+    }
+    t_in_present++;
     if (TryEnterCriticalSection(&ov_lock)) {
         menu_present(dev);   /* the lobby overlay (stage 8), above the screenshot code below so that shots show it */
         LeaveCriticalSection(&ov_lock);
@@ -213,7 +226,10 @@ static HRESULT WINAPI hook_Present(IDirect3DDevice9 *dev, const RECT *s, const R
         shot_next++;
         save_frame(dev);
     }
-    return real_Present(dev, s, d, w, r);
+    HRESULT hr = real_Present(dev, s, d, w, r);
+    t_in_present--;
+    InterlockedDecrement(&present_active);
+    return hr;
 }
 
 /* device-lost recovery (devreset.h): the game itself shows a fatal error box at the first lost Reset, so the wait is here */
@@ -238,13 +254,20 @@ static HRESULT WINAPI hook_Reset(IDirect3DDevice9 *dev, D3DPRESENT_PARAMETERS *p
         pp->Windowed = TRUE;
         pp->FullScreen_RefreshRateInHz = 0;
     }
-    EnterCriticalSection(&ov_lock);   /* waits for an overlay frame in progress on another thread; Presents during the Reset skip the overlay */
+    EnterCriticalSection(&ov_lock);   /* serializes Resets and waits for any overlay frame in progress */
+    InterlockedExchange(&in_reset, 1);
+    DWORD wait_ms = 0;
+    if (!t_in_present) {
+        DWORD wt0 = GetTickCount();
+        while (InterlockedCompareExchange(&present_active, 0, 0) > 0 && (wait_ms = GetTickCount() - wt0) < 500u)
+            Sleep(1);
+    }
     menu_before_reset();
     if (pp)
         dr_pp = *pp;
     HRESULT hr = do_reset(dev, pp);
-    r2_log("device Reset %ux%u windowed=%d -> hr=0x%08lx (thread %lu, Present thread %lu)", pp ? pp->BackBufferWidth : 0, pp ? pp->BackBufferHeight : 0, pp ? pp->Windowed : -1,
-           (unsigned long)hr, (unsigned long)GetCurrentThreadId(), (unsigned long)present_tid);
+    r2_log("device Reset %ux%u windowed=%d -> hr=0x%08lx (thread %lu, Present thread %lu, waited %lu ms)", pp ? pp->BackBufferWidth : 0, pp ? pp->BackBufferHeight : 0, pp ? pp->Windowed : -1,
+           (unsigned long)hr, (unsigned long)GetCurrentThreadId(), (unsigned long)present_tid, (unsigned long)wait_ms);
     if (devreset_is_lost((long)hr)) {
         struct devreset_ctx x = {dev, pp};
         unsigned tries = 0;
@@ -257,8 +280,10 @@ static HRESULT WINAPI hook_Reset(IDirect3DDevice9 *dev, D3DPRESENT_PARAMETERS *p
                : FAILED(hr) ? " (TestCooperativeLevel or Reset gave a real error: the game will show its error)" : " (no longer lost: returned to the game)");
     }
     LONG sk = InterlockedExchange(&ov_skips, 0);
+    LONG psk = InterlockedExchange(&present_skips, 0);
+    InterlockedExchange(&in_reset, 0);
     LeaveCriticalSection(&ov_lock);
-    if (sk) r2_log("device Reset: %ld Present call(s) on another thread skipped the overlay meanwhile", (long)sk);
+    if (sk || psk) r2_log("device Reset: skipped %ld overlay frame(s) and %ld concurrent Present call(s)", (long)sk, (long)psk);
     return hr;
 }
 

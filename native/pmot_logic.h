@@ -132,6 +132,8 @@ typedef struct {
     uint16_t refused_id[PM_LAYERS];   /* the target this layer refused or gave up: not tried again until the owner's id changes */
     uint8_t stop_gaveup[PM_LAYERS];   /* the puppet keeps filling a layer the owner has empty: left to it until the owner plays that layer */
     uint32_t touched;             /* layers set or stopped in this episode */
+    uint32_t enter_empty;         /* layers that held PM_NO_ID at mirror entry (2..3 are stopped on exit if we populated them) */
+    int ctrl_had_bit3;            /* player +0x78E8 bit 3 (FUN_00724D30 body controller) was set at mirror entry */
     uint16_t r_id[PM_LAYERS];     /* frame rate from the owner's consecutive samples */
     float r_frame[PM_LAYERS], rate[PM_LAYERS];
     uint32_t r_t[PM_LAYERS];
@@ -145,7 +147,7 @@ static inline void pm_rx_episode(pm_rx_t *r)
 {
     for (unsigned l = 0; l < PM_LAYERS; l++)
         r->set_id[l] = r->refused_id[l] = r->r_id[l] = PM_NO_ID, r->set_t[l] = 0, r->resets[l] = 0, r->stop_gaveup[l] = 0, r->rate[l] = 0, r->r_t[l] = 0, r->r_frame[l] = 0;
-    r->touched = 0, r->have_seq = 0;
+    r->touched = 0, r->enter_empty = 0, r->ctrl_had_bit3 = 0, r->have_seq = 0;
 }
 static inline void pm_rx_reset(pm_rx_t *r)
 {
@@ -206,6 +208,19 @@ static inline int pm_bank_due(pm_rx_t *r, const uint16_t ids[PM_LAYERS], uint32_
         return 2;
     }
     return 0;
+}
+
+/* layers to stop on mirror exit: always touched >= 4, plus touched 2..3 that were empty at entry (prevents stuck overlays like 0056/0057 after action 68) */
+static inline uint32_t pm_exit_stop_mask(const pm_rx_t *r)
+{
+    return (r->touched & 0xFFF0u) | (r->touched & r->enter_empty & 0x000Cu);
+}
+/* restore player +0x78E8 bit 3 (FUN_00724D30 body controller) cleared while g_pm_hold >= 2 */
+static inline uint32_t pm_rx_exit_restore_ctrl(const pm_rx_t *r, int hold_mode, uint32_t cur_ctrl, uint32_t own_act)
+{
+    if (r->exit_quiet || hold_mode < 2) return cur_ctrl;
+    if (r->ctrl_had_bit3 || PA_IS_LOCO(own_act)) return cur_ctrl | 8u;
+    return cur_ctrl;
 }
 
 /* the hold: 1 = ChangeAction(0) on the puppet now (at the entry, again at most once a second when the puppet left 0 by itself) */

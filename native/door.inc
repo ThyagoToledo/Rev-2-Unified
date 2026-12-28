@@ -27,7 +27,7 @@ static int g_w_sm_sync = 1, g_w_sm_log = 200;
 static unsigned g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_missing, g_w_sm_same, g_w_sm_scan_t, g_w_sm_first, g_w_sm_n, g_w_sm_quiet_until, g_w_sm_throttled, g_w_sm_skipped_coop;
 static unsigned g_w_sm_cap = 192;
 static int g_w_sm_coop;   /* `net w doors coop 1`: co-op set models (uSmCoopBase family) are mirrored too, with the sender's human as the action's actor (stage 6d, research, off by default) */
-static unsigned g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_remodel_skip;
+static unsigned g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_remodel_skip, g_w_sm_door140_skip;
 static unsigned g_w_sm_snap_at, g_w_sm_snap_tx;   /* host: one snapshot of every learned set model 6 s after a level (re)load: a joiner / retry that is behind gets the host's door states */
 
 /* Co-op set models (uSmCoopBase family: uSmDoorCoop, uSmShutterCoop, uSmCoopDemo ...) run player-side events (cSmCoopBaseEventPl_*, started through the player's vtable +0x36C) and need the partner objects: a bare ChangeAction on one
@@ -303,6 +303,13 @@ static void w_sm_event(const cp_event *e)
                 char rcn[100];
                 g_w_sm_remodel_skip++;
                 if (remodel_logs++ < 20) r2_log(W_LOG "DOOR: (%d,%u,%u) %s action %d not replayed: the weapon bench is used by the human at it, a bare ChangeAction has no user (the crash of issues #2 / #3)", a, b, c, w_class(o, rcn, sizeof rcn), act);
+                return;
+            }
+            if (kind == OS_DOOR_BREAK_OP) {   /* Wave 7 (live_ep1_crash_2026-12-28): uSm0140 action 5 (break/force) crashed with AV exe+37c915 (read 0, eax=0 esi=0) without a user actor */
+                static unsigned d140_logs;
+                char dcn[100];
+                g_w_sm_door140_skip++;
+                if (d140_logs++ < 40) r2_log(W_LOG "DOOR: (%d,%u,%u) %s action %d not replayed: force/break step needs the operating character (live AV exe+37c915)", a, b, c, w_class(o, dcn, sizeof dcn), act);
                 return;
             }
             if (kind == OS_LEVER_OP) {   /* 0.3.2 (objsync_logic.h OS_LEVER_OP): the pull / push-back of this lever needs the puller's character here; its end pose comes with the partner's next step, its story flag with the SF sync */

@@ -562,6 +562,21 @@ static void t_remodel(void)
     CHECK(os_kind_of("x: uSm1840(4390) : uSmLever(4390) : uSmLeverBase(4380)") == OS_LEVER_OP);
 }
 
+/* Wave 7 (live_ep1_crash_2026-12-28): uSm0140(43e0) layout (100,160,108) action 1 -> 5 crashed with AV exe+37c915 (read 0, eax=0 esi=0, 3 ms after DOOR applied).
+ * uSm0140.arc contains break/force sounds, sm0000PlA/CoA interaction banks, and 3 camera FSMs. Skip bare ChangeAction(5); allow other poses and neighbours. */
+static void t_door140(void)
+{
+    const char *d140 = "vtable exe+f10000, DTI 01570000: uSm0140(43e0) : uSmDoor(43e0) : uSetModel(4350)";
+    int k = os_kind_of(d140);
+    CHECK(k == OS_DOOR_BREAK_OP);
+    CHECK(!os_is_coop(k) && !os_is_move(k));
+    CHECK(!os_door_apply(k, 5, OS_ACT_NONE) && !os_door_apply(k, 5, OS_ACT_LOCAL));
+    CHECK(os_door_apply(k, 0, OS_ACT_NONE) && os_door_apply(k, 1, OS_ACT_NONE) && os_door_apply(k, 2, OS_ACT_NONE) && os_door_apply(k, 3, OS_ACT_NONE));
+    CHECK(os_door_send(k, 5, OS_ACT_LOCAL, 2) && os_door_send(k, 1, OS_ACT_LOCAL, 2));
+    CHECK(os_kind_of("x: uSm0140X(43e0) : uSetModel(4350)") == OS_PLAIN);
+    CHECK(os_kind_of("x: uSm0453(43e0) : uSmSlideDoor(43e0) : uSmDoor(43e0) : uSetModel(4350)") == OS_PLAIN);
+}
+
 int main(void)
 {
     t_kinds();
@@ -578,6 +593,7 @@ int main(void)
     t_levers();
     t_operated();
     t_remodel();
+    t_door140();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else

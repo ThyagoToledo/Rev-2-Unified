@@ -477,6 +477,45 @@ static void test_timelines(void)
     CHECK(tails == 0 && modes == 0);
 }
 
+/* 8. live_ep1_crash_2026-12-28.log regressions: overlay layers 2..3 cleanup + ctrl bit 3 restore + UB-free PA_ANIM_W* */
+static void test_exit_cleanup_and_ctrl(void)
+{
+    /* Verify PA_RANGE rewrite kept every single bit identical across all 8 words */
+    CHECK(g_bits[0] == 0xFFFFFFFCu && g_bits[1] == 0x007FFB83u && g_bits[2] == 0xFFC00000u && g_bits[3] == 0x0000000Fu);
+    CHECK(g_bits[4] == 0xFF1FFFF8u && g_bits[5] == 0xFFFFFFFFu && g_bits[6] == 0x01FFFFFFu && g_bits[7] == 0u);
+
+    /* action 68 (L606-616): layers 2, 3, 6, 7 were empty on entry, mirror populated 0..7 -> exit stops 2..7, leaves 0..1 */
+    pm_rx_t r;
+    pm_rx_reset(&r);
+    r.touched = 0x00FFu;
+    r.enter_empty = (1u << 2) | (1u << 3) | (1u << 6) | (1u << 7);
+    r.ctrl_had_bit3 = 1;
+    CHECK(pm_exit_stop_mask(&r) == 0x00FCu);
+    CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 3) == 0x10000008u);
+
+    /* INT_MIN -> action 36 weapon_change (L511-517): restores bit 3 even when returning to a non-mask action */
+    CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x00086000u, 36) == 0x00086008u);
+
+    /* pre-existing layers 2..3 (not empty at entry) are left alone; only >= 4 are stopped */
+    r.enter_empty = 0;
+    CHECK(pm_exit_stop_mask(&r) == 0x00F0u);
+
+    /* quiet exit (scripted/dead/down) and hold_mode < 2 never touch ctrl */
+    r.exit_quiet = 1;
+    CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 3) == 0x10000000u);
+    r.exit_quiet = 0;
+    CHECK(pm_rx_exit_restore_ctrl(&r, 1, 0x10000000u, 3) == 0x10000000u);
+
+    /* non-loco exit when entry did NOT have bit 3 leaves bit 3 clear; loco exit (action 3) enables it */
+    r.ctrl_had_bit3 = 0;
+    CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x00086000u, 36) == 0x00086000u);
+    CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 3) == 0x10000008u);
+
+    /* pm_rx_episode clears enter_empty and ctrl_had_bit3 */
+    pm_rx_episode(&r);
+    CHECK(r.enter_empty == 0 && r.ctrl_had_bit3 == 0);
+}
+
 int main(void)
 {
     pa_anim_defaults(g_bits);
@@ -488,6 +527,7 @@ int main(void)
     test_bank_layers();
     test_handle();
     test_timelines();
+    test_exit_cleanup_and_ctrl();
     printf("test_pmot: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

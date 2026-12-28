@@ -31,6 +31,7 @@ enum os_kind {
     ,OS_BOARD_OP       /* 0.3.2 audit: uSmBarBoard (the planks across doors): its Break start (action 1, 0x743130) calls the operator's ChangeAction through a pointer that is null on the receiver (FUN_00743d80(null) = 0 -> (*op)->vf 0xB8): only 1 is skipped */
     ,OS_ROCK_OP        /* 0.3.2 audit: uSmDrilledRock: Breaking (1, 0x786D00) and Cancel (3, 0x786DC0) read the operator (+0x24) with no null check: 1 and 3 are skipped; Wait (0) and Broken (2) are replayed */
     ,OS_REMODEL_OP     /* 0.3.6 (issues #2 / #3 of the public repo, real logs of #1): uSmRemodelTable = the weapon bench (uSm1857 (100,9,0) ...): its Remodel action (1, cSmRemodelTableAction Start 0x7FF910) takes the user from action+0xC and, with the game's own net session off (our co-op), calls the player-number getter 0x6FCDB0 on it with no null check: a bare ChangeAction on the other PC crashed the guest (AV exe+2fcdb0, read 0x790C, 12 ms after `DOOR applied`). The bench screen is each human's own: never sent, never replayed */
+    ,OS_DOOR_BREAK_OP  /* Wave 7 (live_ep1_crash_2026-12-28): uSm0140 iron-plate door action 5 (force/break, sm0000PlA/cam) crashed with AV exe+37c915 (read 0, eax=0 esi=0, 3 ms after DOOR applied) without a user actor */
 };
 
 /* a whole class name in the chain text of classes_name ("vtable exe+.., DTI ..: uSm0418(43d0) : uSmShutterCoop(43d0) : ..."): the name is followed by '(' */
@@ -61,6 +62,9 @@ static int os_kind_of(const char *chain)
 #endif
 #ifndef OS_MODEL_BEFORE_REMODEL
     if (os_has_class(p, "uSmRemodelTable")) return OS_REMODEL_OP;
+#endif
+#ifndef OS_MODEL_BEFORE_DOOR140
+    if (os_has_class(p, "uSm0140")) return OS_DOOR_BREAK_OP;
 #endif
     if (os_has_class(p, "uSmDoorCoop")) return OS_COOP_DOOR;
     if (os_has_class(p, "uSmShutterCoop")) return OS_COOP_SHUTTER;
@@ -112,6 +116,7 @@ static int os_door_apply(int kind, int act, int local_actor)
     if (kind == OS_LEVER_OP) return act != 1 && act != 3;   /* 0.3.2: the pull (1) and the push-back (3) need the puller's character on this PC (a bare ChangeAction crashed the host: AV exe+3c4179, g032g4g); the end poses need none (decompiled starts 0x7c3f00 / 0x7c4040 / 0x7c41f0, OnOff 0x7c87b0 / 0x7c8900 / 0x7c8a20) */
     if (kind == OS_BOARD_OP) return act != 1;   /* 0.3.2 audit: the board's Break needs the breaking character; Wait 0 / BreakFinish 2 / Broken 3 need none (0x7433E0 / 0x743290 / 0x743330) */
     if (kind == OS_ROCK_OP) return act != 1 && act != 3;   /* 0.3.2 audit: Breaking 1 / Cancel 3 need the operator; Wait 0 (0x786DF0, its helper 0x787F40 checks for null) / Broken 2 (0x786D70) need none */
+    if (kind == OS_DOOR_BREAK_OP) return act != 5;   /* Wave 7: uSm0140 force/break action 5 needs the operating actor; skip bare ChangeAction(5) */
 #ifndef OS_MODEL_RELEASE020
     if (kind == OS_MOVE_CARRY) return os_carry_break_act(act) && local_actor != OS_ACT_LOCAL;
     if (os_is_move(kind)) return 0;

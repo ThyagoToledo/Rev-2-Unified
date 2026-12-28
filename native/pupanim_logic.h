@@ -42,7 +42,7 @@
 #define PA_ANIM_W7 0u
 #else
 #define PA_B(n) (1u << ((n) & 31u))
-#define PA_RANGE(lo, hi) ((uint32_t)((((hi) & 31u) == 31u ? 0xFFFFFFFFu : ((1u << (((hi) & 31u) + 1u)) - 1u)) & ~((1u << ((lo) & 31u)) - 1u)))   /* lo..hi inside one word */
+#define PA_RANGE(lo, hi) ((uint32_t)((0xFFFFFFFFu >> (31u - ((hi) & 31u))) & ~((1u << ((lo) & 31u)) - 1u)))   /* lo..hi inside one word, zero shift overflow */
 /* word 0 (0-31): 2 walk_to_wait, 3 walk, 4 walk_squat, 5-12 elude, 13-21 weapon_ready, 22-31 weapon_fire (0 / 1 wait: the puppet settles by itself) */
 #define PA_ANIM_W0 (PA_RANGE(2, 31))
 /* word 1 (32-63): 32-33 reload, 39 lighter, 40-41 recovery, 43-54 grapple (34-37 weapon_change: the equipment sync owns the hand; 38 Raid; 42 inventory UI; 55-63 move actions) */
