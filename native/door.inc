@@ -309,6 +309,7 @@ static void w_sm_event(const cp_event *e)
                act_fn == 0x81BC40u ? (plan == OS_RP_FULL ? "the stock press steps + Act" : "the Act virtual") : "the bare event start", ovr ? ", mAccessType held at 0" : "", (int)rd32(o + 0x1A54));
         return;
     }
+    unsigned class_dti = 0;
     if (!coop) {   /* stage 10: push boxes / carried objects: only what needs no actor (os_door_apply) */
         int la = os_is_move(kind) ? w_sm_actor_rel(o) : OS_ACT_NONE;
         if (!os_door_apply(kind, act, la)) {
@@ -351,6 +352,7 @@ static void w_sm_event(const cp_event *e)
             chain_buf[sizeof chain_buf - 1] = 0;
             int listed = os_plain_allow(chain_buf, act);
             unsigned dti = listed ? 0 : w_sm_act_dti(o, act);
+            class_dti = dti;
             if (!listed && !os_act_class_allow(dti, act)) {
                 static unsigned unsafe_logs;
                 char ucn[100];
@@ -358,7 +360,7 @@ static void w_sm_event(const cp_event *e)
                 if (unsafe_logs++ < 80) r2_log(W_LOG "DOOR skipped unsafe replay: %s (%d,%u,%u) action %d -> %d (fail-closed allowlist, action class DTI %08x)", w_class(o, ucn, sizeof ucn), a, b, c, (int)rd32(o + 0x1A54), act, dti);
                 return;
             }
-            if (!listed && os_open_stale(dti, (int)rd32(o + 0x1A54))) {
+            if (!listed && (os_open_stale(dti, (int)rd32(o + 0x1A54)) || os_box_stale(dti, (int)rd32(o + 0x1A54), rd32(o + 0x37B8)))) {
                 g_w_sm_same++;
                 return;
             }
@@ -388,6 +390,10 @@ static void w_sm_event(const cp_event *e)
     unsigned args[6] = {o, (unsigned)act, 1, 0, 0xFFFFFFFFu, 0};
     char cn[100];
     int before = (int)rd32(o + 0x1A54);
+    if (class_dti == OS_DTI_BOX_BREAK) {   /* only the breaking PC drops the item (objsync_logic.h) */
+        unsigned flags = rd32(o + 0x4530) | OS_BOX_NO_DROP;
+        wr(o + 0x4530, &flags, 4);
+    }
     g_w_replay++;
     do_call(2, fn, args, 6);
     g_w_replay--;

@@ -521,6 +521,17 @@ static void t_levers(void)
 /* 0.3.2 audit of the hand-operated set models (every set-model action class that sends a player event; decompiled, notes guest-interaction.md 7f): besides the levers
  * two classes read the operating character with no null check in an action start: uSmBarBoard (Break 1) and uSmDrilledRock (Breaking 1, Cancel 3). Their other steps
  * (Wait, BreakFinish, Broken / Wait, Broken) need no character and stay replayed. Built with -DOS_MODEL_BEFORE_OPS (both plain) the checks of the skipped steps fail. */
+/* wooden boxes: only the break class, only action 1, and never twice */
+static void t_box_break(void)
+{
+    CHECK(os_act_class_allow(0x1576D08u, 1));
+    CHECK(!os_act_class_allow(0x1576D08u, 0) && !os_act_class_allow(0x1576D08u, 2) && !os_act_class_allow(0x1576D08u, (int)0x80000000u));
+    CHECK(!os_act_class_allow(0x1576CE8u, 1) && !os_act_class_allow(0, 1) && !os_act_class_allow(0x1576D09u, 1));   /* the box's Wait, unknown, a neighbour */
+    CHECK(!os_box_stale(0x1576D08u, 0, 0) && !os_box_stale(0x1576D08u, 0, 0x40000000u));
+    CHECK(os_box_stale(0x1576D08u, 1, 0) && os_box_stale(0x1576D08u, 0, 0x80000000u));
+    CHECK(!os_box_stale(0x156CEC0u, 1, 0x80000000u));
+}
+
 static void t_operated(void)
 {
     const char *board = "vtable exe+ee1520, DTI 0156a2dc: uSm1826(43a0) : uSmBarBoard(43a0) : uSetModel(4350)";       /* (100,0,16), (101,1,4), (203,0,9), ... 9 layouts */
@@ -768,6 +779,7 @@ int main(void)
     t_digest();
     t_levers();
     t_operated();
+    t_box_break();
     t_remodel();
     t_door140();
     t_allowlist();

@@ -158,6 +158,13 @@ static int os_plain_allow(const char *chain, int act)
 #define OS_DTI_OPEN_HAND 0x156CEC0u
 #define OS_DTI_DOOR_WAIT 0x156CFC4u
 static int os_act_is_open_hand(int act) { return act == 4 || act == 13 || act == 14 || act == 17; }
+/* SmWoodBoxActBreak (uSm1420 / uSm1430 / uSmWoodBox) is safe without an actor: its start 0x803380, update 0x800CC0 and the box's vtable calls read only the owner. The start drops the
+ * item unless bit 1 of +0x4530 is set, and it runs a frame after ChangeAction, so the bit is left set: the box is removed and re-reads +0x4530 from the layout when it is created again */
+#define OS_DTI_BOX_BREAK 0x1576D08u
+#define OS_BOX_NO_DROP 2u
+/* a box this PC already broke (or is about to: its Wait update breaks it on bit 31 of +0x37B8) is not broken again */
+static int os_box_stale(unsigned dti, int local_act, unsigned flags37b8) { return dti == OS_DTI_BOX_BREAK && (local_act == 1 || (flags37b8 & 0x80000000u)); }
+
 static int os_act_class_allow(unsigned dti, int act)
 {
 #ifdef OS_MODEL_BEFORE_ACTCLASS
@@ -166,6 +173,9 @@ static int os_act_class_allow(unsigned dti, int act)
 #else
     if (dti == OS_DTI_OPEN_HAND) return os_act_is_open_hand(act);
     if (dti == OS_DTI_DOOR_WAIT) return act == 2;
+#ifndef OS_MODEL_BEFORE_BOXBREAK
+    if (dti == OS_DTI_BOX_BREAK) return act == 1;
+#endif
     return 0;
 #endif
 }
