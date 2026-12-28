@@ -370,6 +370,22 @@ static int os_shelf_enemy_scripted(int enemy_a, unsigned enemy_b, unsigned enemy
 #endif
 }
 
+/* The stock turns shelf action 5 into 6 (0x7DB7F0) only when Claire passes vtable+0xE0, which refuses a remote puppet. Where she is one, the turn is repeated once per scene,
+ * whatever the network role (in the measured game Moira's PC hosted). SF[237] is set by action 6 only: seen while this shelf is still in action 5, it came from the other PC. */
+#define OS_SHELF_SF_TURNED 237
+typedef struct { unsigned area; int coop, sf206, sf207, sf237, act, state, me_moira, claire_puppet, zombie; } os_shelf_turn_in;
+static int os_shelf_turn_step(int *done, const os_shelf_turn_in *in)
+{
+#ifdef OS_MODEL_BEFORE_SHELF_TURN
+    (void)done, (void)in;
+    return 0;
+#else
+    if (in->area != OS_SHELF_A || !in->sf206 || in->sf207) return *done = 0;
+    if (*done || !in->coop || !in->sf237 || in->act != 5 || in->state < 3 || !in->me_moira || !in->claire_puppet || !in->zombie) return 0;
+    return *done = 1;
+#endif
+}
+
 /* what h_intel_update does with a client's replica */
 enum { OS_AI_MHIT = 1, OS_AI_RUN = 2, OS_AI_SKIP = 4 };
 static int os_replica_ai_plan(int shelf_scripted)

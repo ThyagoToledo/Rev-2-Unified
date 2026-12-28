@@ -710,6 +710,48 @@ static void t_shelf_scene(void)
     CHECK(os_shelf_scene_step(&s, 100, 1, 1, 9000u));
 }
 
+static void t_shelf_turn(void)
+{
+    const os_shelf_turn_in ok = {.area = 100, .coop = 1, .sf206 = 1, .sf237 = 1, .act = 5, .state = 3, .me_moira = 1, .claire_puppet = 1, .zombie = 1};
+    int done = 0;
+    CHECK(os_shelf_turn_step(&done, &ok) == 1);
+    CHECK(!os_shelf_turn_step(&done, &ok));   /* once per scene */
+
+    /* SF[237] ahead of state 3 stays pending */
+    os_shelf_turn_in in = ok;
+    done = 0, in.state = 1;
+    CHECK(!os_shelf_turn_step(&done, &in));
+    CHECK(os_shelf_turn_step(&done, &ok) == 1);
+    done = 0, in = ok, in.state = 4;
+    CHECK(os_shelf_turn_step(&done, &in) == 1);
+
+    /* every condition denied */
+#define DENY(field, value) done = 0, in = ok, in.field = value; CHECK(!os_shelf_turn_step(&done, &in))
+    DENY(area, 101);
+    DENY(coop, 0);
+    DENY(sf206, 0);
+    DENY(sf207, 1);
+    DENY(sf237, 0);
+    DENY(act, 6);
+    DENY(act, 1);
+    DENY(state, 2);
+    DENY(state, -1);
+    DENY(me_moira, 0);       /* Claire's PC */
+    DENY(claire_puppet, 0);  /* a local Claire: the stock turns by itself */
+    DENY(zombie, 0);
+#undef DENY
+
+    /* the end of the scene and another area arm it again */
+    done = 0;
+    CHECK(os_shelf_turn_step(&done, &ok) == 1);
+    in = ok, in.sf207 = 1;
+    CHECK(!os_shelf_turn_step(&done, &in));
+    CHECK(os_shelf_turn_step(&done, &ok) == 1);
+    in = ok, in.area = 101;
+    CHECK(!os_shelf_turn_step(&done, &in));
+    CHECK(os_shelf_turn_step(&done, &ok) == 1);
+}
+
 int main(void)
 {
     t_kinds();
@@ -731,6 +773,7 @@ int main(void)
     t_actclass();
     t_shelf_ambush();
     t_shelf_scene();
+    t_shelf_turn();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else
