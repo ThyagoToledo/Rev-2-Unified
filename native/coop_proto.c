@@ -146,7 +146,7 @@ static void w_state(W *w, const cp_state *s)
     w8(w, s->weapon), w8(w, s->epoch), w16(w, s->flags);
     w32(w, s->pstate), w32(w, s->ctrl);
     for (int i = 0; i < 3; i++) w16(w, s->item[i]);
-    w8(w, s->move), w8(w, 0), w16(w, (uint16_t)s->elev), w16(w, (uint16_t)s->aimp);
+    w8(w, s->move), w8(w, s->stride), w16(w, (uint16_t)s->elev), w16(w, (uint16_t)s->aimp);
     /* 0.3.2 anim032: the motion tail (only when the sender filled it): magic 'M', count, kind, source bank, source layout a / b / c, then 18 bytes a layer.
      * PM_MODEL_BEFORE (tests/build.sh): the rel032 codec without it */
 #ifndef PM_MODEL_BEFORE
@@ -200,7 +200,7 @@ static void r_state(R *r, cp_state *s)
     s->weapon = (uint8_t)r8(r), s->epoch = (uint8_t)r8(r), s->flags = (uint16_t)r16(r);
     s->pstate = r32(r), s->ctrl = r32(r);
     for (int i = 0; i < 3; i++) s->item[i] = (uint16_t)r16(r);
-    s->move = (uint8_t)r8(r), r8(r);
+    s->move = (uint8_t)r8(r), s->stride = (uint8_t)r8(r);
     s->elev = (int16_t)r16(r);
     s->aimp = (int16_t)r16(r);
 #ifndef PM_MODEL_BEFORE

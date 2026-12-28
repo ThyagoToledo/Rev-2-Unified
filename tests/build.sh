@@ -156,6 +156,11 @@ if ./build/test_combat3_pre.exe > build/test_combat3_pre.txt; then echo "FAIL: t
 if ./build/test_pmot.exe > build/test_pmot.txt; then tail -1 build/test_pmot.txt; else grep "^FAIL" build/test_pmot.txt; tail -1 build/test_pmot.txt; echo "FAIL: test_pmot"; exit 1; fi
 "$ZIG" cc $CF -DPM_MODEL_BEFORE -o build/test_pmot_pre.exe test_pmot.c ../native/coop_proto.c
 if ./build/test_pmot_pre.exe > build/test_pmot_pre.txt; then echo "FAIL: test_pmot passes on the model before the motion mirror"; exit 1; fi
+# the puppet's walk (playtest 2026-12-28): the owner's stride reaches the engine's record of a remote player; built as the logic before it the checks have to fail
+"$ZIG" cc $CF -o build/test_stride.exe test_stride.c ../native/coop_proto.c
+if ./build/test_stride.exe > build/test_stride.txt; then tail -1 build/test_stride.txt; else grep "^FAIL" build/test_stride.txt; echo "FAIL: test_stride"; exit 1; fi
+"$ZIG" cc $CF -DSD_MODEL_BEFORE -o build/test_stride_pre.exe test_stride.c ../native/coop_proto.c
+if ./build/test_stride_pre.exe > build/test_stride_pre.txt; then echo "FAIL: test_stride passes on the model before the stride fix"; exit 1; fi
 # combat4 (notes\combat4.md): the partner's inventory copy follows its owner (consumed items, rounds, herbs, the GUI hand-over, checkpoint / retry), the puppet's hand
 # follows an empty hand and the light, the partner's throw is shown with its damage once; built as rev2-int 7f75163 (only PICKUP / GRANT, the hand set for slots 1..3, no throw) the checks have to fail
 "$ZIG" cc $CF -o build/test_combat4.exe test_combat4.c

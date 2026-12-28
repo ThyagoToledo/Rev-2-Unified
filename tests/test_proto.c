@@ -48,7 +48,7 @@ static int state_eq(const cp_state *a, const cp_state *b)
            fabsf(a->yaw - b->yaw) < 1.0f / 10000.0f && a->action == b->action && a->hp == b->hp && a->hpmax == b->hpmax && fabsf(a->aim - b->aim) < 0.006f &&
            fabsf(a->aimv[0] - b->aimv[0]) < 0.0001f && fabsf(a->aimv[1] - b->aimv[1]) < 0.0001f && fabsf(a->aimv[2] - b->aimv[2]) < 0.0001f && a->weapon == b->weapon &&
            a->epoch == b->epoch && a->flags == b->flags && a->pstate == b->pstate && a->ctrl == b->ctrl && a->item[0] == b->item[0] && a->item[1] == b->item[1] && a->item[2] == b->item[2] &&
-           a->move == b->move && a->elev == b->elev && a->aimp == b->aimp;
+           a->move == b->move && a->stride == b->stride && a->elev == b->elev && a->aimp == b->aimp;
 }
 
 static void make_all(cp_msg *m, int *n)
@@ -101,7 +101,7 @@ static void make_all(cp_msg *m, int *n)
     m[k].type = CP_STATE;
     s->pid = 1, s->seq = 513, s->t_ms = 0xDEADBEEFu, s->pos[0] = 123.5f, s->pos[1] = -4.25f, s->pos[2] = 99999.0f, s->yaw = -1.5707964f, s->action = 3, s->hp = 640, s->hpmax = 800, s->aim = -12.34f;
     s->aimv[0] = 0.5f, s->aimv[1] = -0.25f, s->aimv[2] = 0.8f, s->weapon = 5, s->epoch = 4, s->flags = CP_SF_AIMING | CP_SF_FLASHLIGHT;
-    s->pstate = 0x80000010u, s->ctrl = 0x04000004u, s->item[0] = 0x14d, s->item[1] = 0, s->item[2] = 0x201, s->move = 200, s->elev = -1234, s->aimp = cp_aimp_enc(-0.961f);
+    s->pstate = 0x80000010u, s->ctrl = 0x04000004u, s->item[0] = 0x14d, s->item[1] = 0, s->item[2] = 0x201, s->move = 200, s->stride = 8, s->elev = -1234, s->aimp = cp_aimp_enc(-0.961f);
     k++;
     *n = k;
 }

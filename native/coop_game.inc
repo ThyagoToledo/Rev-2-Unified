@@ -293,6 +293,8 @@ static unsigned equipped_item(unsigned p, int slot_type)
     return idx == 0xFFFFFFFFu ? 0 : item_id_at((int)(rd32(p + 0x790C) & 0xFF), idx);
 }
 
+#include "stride.inc"        /* the puppet's walk: the owner's stride in the engine's record of a remote player */
+
 static int g_action_seen[256];
 static int sample_local(cp_state *st)
 {
@@ -311,6 +313,7 @@ static int sample_local(cp_state *st)
     st->pstate = rd32(p + 0x37B8), st->ctrl = rd32(p + 0x78E8);
     float mv = rdf(p + 0x792C);
     st->move = (uint8_t)(mv <= 0 ? 0 : mv >= 1 ? 255 : (int)(mv * 255.0f));
+    st->stride = sd_wire(rd32(p + 0x7A3C));
     st->elev = (int16_t)(int)(rdf(p + 0x7954) * 100.0f);
     st->aimp = (st->ctrl & 4u) ? cp_aimp_enc(rdf(p + 0x798C)) : 0;   /* 0.3.5: the aim pitch value the engine keeps in +0x798C, only while aiming (ctrl bit 2); Rev2 never replayed any pitch: the partner's pistol arm stayed level */
     {   /* 6g: the engine's own game-over state (glue_logic.h): the dead mask of sGameMan, the game-over state of aGame, the engine's per-pass predicate. 6f guessed from hp / action id and missed a held human's fall into the void (hp 96, act INT_MIN, pstate 4000) */
@@ -358,11 +361,12 @@ static int sample_local(cp_state *st)
 }
 
 /* ---- the remote character ----
- * drive 0: the game's remote teleport every pass (stage 4: the body jumps from sample to sample, root motion of the walk action and collision fight it).
- * drive 1 (default): the game's own remote-player movement, as the Raid net code uses it: write the target (+0x39A0.., yaw +0x39C4) and let the engine move the
- * body toward it over N frames (FUN_00ADCA10 position, FUN_00ADC8C0 yaw, FUN_007129E0 locomotion blend), the walk/idle action plays by itself. Far targets,
- * teleport samples and big height steps still use the hard teleport. */
-static int g_drive = 1, g_drive_frames = 3, g_apply_hp = 1;
+ * drive 0 (default): the game's remote teleport every pass (the body jumps from sample to sample, but it is where its owner is).
+ * drive 1 (experimental, `net drive 1`): write the target (+0x39A0.., yaw +0x39C4) and ask the engine to move the body over N frames (FUN_00ADCA10 position,
+ * FUN_00ADC8C0 yaw). The campaign player's own update (0x708D30) applies that pending move (FUN_00ADAF60) only in special cases (+0x3990 bit 0x80000, or one
+ * particular state), so a normally walking puppet can stay behind until it is farther than the snap distance. Far targets, teleport samples and big height steps
+ * always use the hard teleport. The walk/idle blend (FUN_007129E0) is fed in both modes. */
+static int g_drive = 0, g_drive_frames = 3, g_apply_hp = 1;
 static int g_die_with = 1, g_auto_retry = 1;       /* a dead partner ends the run for both; a partner that retries takes this PC's death screen along */
 static unsigned g_retry_until, g_retry_last, g_remote_dead_epoch, g_died_with;
 static float g_drive_tele = 600.0f;
@@ -415,8 +419,10 @@ static void apply_remote(const cp_state *o)
         do_call(2, 0xADC8C0, a, 2);   /* yaw over N frames */
         g_drive_engine++;
     }
-    if (!hard_tele) {   /* Wave 9 (#106): do_call(2, 0x7129E0, m, 2) corrupted esp += 4 on frame 2 (AV DINPUT8+0x38635). Write blend directly (stack-safe). */
-        wr(p + 0x792C, &loco_blend, 4);
+    if (!hard_tele) {   /* FUN_007129E0 is thiscall with TWO stack arguments (ret 8; the game's callers push 0, then the blend). It is what smooths +0x792C into +0x7928, so writing +0x792C alone leaves the walk idle. */
+        unsigned m[3] = {p, 0, 0};
+        float_arg(&m[1], loco_blend);
+        do_call(2, 0x7129E0, m, 3);
     }
     g_pup_tgt[0] = x, g_pup_tgt[1] = y, g_pup_tgt[2] = z, g_pup_have = 1;
     if (g_apply_hp && o->hpmax > 0 && o->hp > 0) {   /* the owner's health is the truth: local enemies must not wear the puppet down, the HUD / AI see the real value */
@@ -443,6 +449,7 @@ static void apply_remote(const cp_state *o)
     } else
         g_pup_script_since = 0;
     int pm_run = pm_rx_frame(p, o);   /* 0.3.2 anim032: the owner is in an action the mirror below does not replay: the puppet (held in action 0) plays its motions instead */
+    sd_apply(p, o, loco_blend, pup_scripted || pm_run);
     if (g_anim && !pup_scripted && !pm_run) {
         unsigned act = o->action, tnow = GetTickCount();
         if (p != g_pa_pup) pa_guard_reset(&g_pa), g_pa_pup = p;   /* a new puppet object (level, roles): a fresh guard */
@@ -465,8 +472,10 @@ static void apply_remote(const cp_state *o)
             static unsigned loco_log_t;
             if ((act == 3u || act == 4u) && tnow - loco_log_t > 5000u) {
                 loco_log_t = tnow;
-                r2_log(NETLOG_PREFIX "puppet loco: drive %d tele %d act %u pup %u move %u blend %.2f step %.1f dt %d ctrl %08x",
-                       g_drive, tele, act, rd32(p + 0x1A54), (unsigned)o->move, (double)loco_blend, (double)step_xz, (int)dt_ms, rd32(p + 0x78E8));
+                char sd[96];
+                sd_describe(p, sd, sizeof sd);
+                r2_log(NETLOG_PREFIX "puppet loco: %s (net %u) drive %d tele %d act %u pup %u move %u blend %.2f step %.1f dt %d ctrl %08x",
+                       sd, (unsigned)o->stride, g_drive, tele, act, rd32(p + 0x1A54), (unsigned)o->move, (double)loco_blend, (double)step_xz, (int)dt_ms, rd32(p + 0x78E8));
             }
         }
     }
@@ -1096,6 +1105,7 @@ static void coop_game_frame(void)
             }
         } else
             g_rem_pid = cs_remote_pid(g_cs);
+        sd_expire(player_obj(g_rem_slot));
         w_tick();   /* stage 6: enemy records host -> client (world.inc) */
     } else if (cs_phase(g_cs) == CP_PHASE_LOADING) {
         glue_set_state(G_WAITGO);   /* the barrier closed for another player's load */
@@ -1285,6 +1295,8 @@ int coop_net_command(const char *arg, char *out, int size)
             return 1;
         }
         pm_command(rest, out, size);
+    } else if (!strcmp(cmd, "stride")) {   /* net stride [0|1]: the puppet's walk (stride.inc) */
+        sd_command(g_rem_slot >= 0 ? player_obj(g_rem_slot) : 0, rest, out, (size_t)size);
     } else if (!strcmp(cmd, "pitch")) {   /* net pitch [0|1]: 0.3.5, the partner's aim pitch on the puppet (pitch.inc) */
         pit_command(rest, out, (size_t)size);
     } else if (!strcmp(cmd, "p2guns")) {   /* net p2guns [status|mode|loot|ammo|hp|f3|f4|arm|scale|bench]: F3/F4 (p2guns.inc); game thread */
