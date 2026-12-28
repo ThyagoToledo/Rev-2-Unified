@@ -1,0 +1,89 @@
+/* moiraguns_logic.h: pure rules of Moira's campaign firearms (p2_guns >= 1), replayed by tests/test_moiraguns.c.
+ * Categories: the game's own id -> weapon type table (switch table of FUN_0065B910, exe 0x65B9D8 / 0x65B99C). */
+#ifndef MOIRAGUNS_LOGIC_H
+#define MOIRAGUNS_LOGIC_H
+
+#include <stdint.h>
+
+#define MG_CHAR_CLAIRE 0x16u
+#define MG_CHAR_MOIRA 0x17u
+#define MG_GUN_FIRST 20u         /* the gun entries 20..23: with all four full FUN_00993360 drops the selected weapon */
+#define MG_GUN_END 24u
+#define MG_STABLE_MS 3000u       /* a load / retry restores the inventory piece by piece: never grant into a half-restored one */
+
+enum { MG_CAT_NONE = 0, MG_CAT_HANDGUN, MG_CAT_SHOTGUN, MG_CAT_SMG, MG_CAT_RIFLE, MG_CAT_SNIPER, MG_CAT_MAGNUM, MG_CAT_COUNT };
+
+typedef struct { uint16_t first, last; uint8_t cat; } mg_range_t;
+
+static inline int mg_category(uint32_t item)
+{
+    static const mg_range_t ranges[] = {
+        {0x102, 0x102, MG_CAT_HANDGUN}, {0x105, 0x109, MG_CAT_HANDGUN}, {0x174, 0x178, MG_CAT_HANDGUN},
+        {0x10C, 0x10D, MG_CAT_SHOTGUN}, {0x10F, 0x110, MG_CAT_SHOTGUN},
+        {0x115, 0x118, MG_CAT_SMG},     {0x11C, 0x11E, MG_CAT_RIFLE},
+        {0x125, 0x128, MG_CAT_SNIPER},  {0x12C, 0x130, MG_CAT_MAGNUM}
+    };
+    for (unsigned i = 0; i < sizeof ranges / sizeof ranges[0]; i++)
+        if (item >= ranges[i].first && item <= ranges[i].last) return ranges[i].cat;
+    return MG_CAT_NONE;
+}
+
+/* what Moira gets for Claire's gun: the same id (its model and banks are already loaded for Claire); an infinite gun is paired with the plain one */
+static inline uint32_t mg_pair_item(uint32_t claire_item)
+{
+    int cat = mg_category(claire_item);
+    if (!cat) return 0;
+    if (claire_item == 0x102) return 0x105;   /* 0x102 is Natalia's: it gets no weapon object on anyone else */
+    return claire_item;
+}
+
+typedef struct { int free_slots; unsigned cats; uint32_t first[MG_CAT_COUNT]; } mg_inv_t;
+
+static inline void mg_inv_add(mg_inv_t *inv, uint32_t item)
+{
+    int cat = mg_category(item);
+    if (!cat) return;
+    if (!(inv->cats & (1u << cat))) inv->cats |= 1u << cat, inv->first[cat] = item;
+}
+
+/* state-driven: the first category Claire holds and Moira lacks; `blocked` = categories already tried and not seen arriving */
+static inline uint32_t mg_next_grant(const mg_inv_t *claire, const mg_inv_t *moira, unsigned blocked)
+{
+#ifdef MG_MODEL_BEFORE_ARMED
+    (void)claire, (void)moira, (void)blocked;
+    return 0;
+#else
+    if (moira->free_slots <= 0) return 0;
+    for (int cat = MG_CAT_HANDGUN; cat < MG_CAT_COUNT; cat++) {
+        unsigned bit = 1u << cat;
+        if ((claire->cats & bit) && !(moira->cats & bit) && !(blocked & bit)) return mg_pair_item(claire->first[cat]);
+    }
+    return 0;
+#endif
+}
+
+typedef struct { uint32_t item, since; } mg_pending_t;
+
+/* 1 once the same grant has been wanted for MG_STABLE_MS without a scene in between */
+static inline int mg_stable(mg_pending_t *p, uint32_t item, int scene, uint32_t now)
+{
+    if (!item || scene) { p->item = 0; return 0; }
+    if (p->item != item) { p->item = item, p->since = now; return 0; }
+    if (now - p->since < MG_STABLE_MS) return 0;
+    p->item = 0;
+    return 1;
+}
+
+/* May the stock aim / fire / reload rules pull weapon slot 1 out? Moira's aim was the flashlight only because slot 1 was empty:
+ * in light mode (and for her puppet, whose hand follows its owner) slot 1 keeps looking empty to those rules. */
+static inline int mg_slot1_visible(int local, int gun_mode)
+{
+#ifdef MG_MODEL_BEFORE_LIGHT
+    (void)local, (void)gun_mode;
+    return 1;
+#else
+    return local && gun_mode;
+#endif
+}
+
+#endif /* MOIRAGUNS_LOGIC_H */

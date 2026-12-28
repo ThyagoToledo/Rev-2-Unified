@@ -92,6 +92,17 @@ if ./build/test_coopsave_pre.exe > build/test_coopsave_pre.txt; then echo "FAIL:
 "$ZIG" cc $CF -DCPS_MODEL_BEFORE_031 -o build/test_coopsave_pre031.exe test_coopsave.c
 if ./build/test_coopsave_pre031.exe > build/test_coopsave_pre031.txt; then echo "FAIL: test_coopsave passes on the 0.3.0 rule (Continue for Episode 1 only)"; exit 1; fi
 # fix032 (pair runs g032b / g032d, 2026-11-13): the replayed pick-up passes the receiver's OWN object id (AddItem's flag removes the object with that id); built as 0.3.1 (the sender's flag as it came) the checks have to fail
+# Moira firearms (native/moiraguns_logic.h): built as today (never armed) and with the stock slot 1 rule (aim leaves the flashlight) the checks have to fail
+"$ZIG" cc $CF -o build/test_moiraguns.exe test_moiraguns.c
+if ./build/test_moiraguns.exe > build/test_moiraguns.txt; then tail -1 build/test_moiraguns.txt; else grep "^FAIL" build/test_moiraguns.txt; echo "FAIL: test_moiraguns"; exit 1; fi
+for m in ARMED LIGHT; do
+    "$ZIG" cc $CF -DMG_MODEL_BEFORE_$m -o build/test_moiraguns_pre.exe test_moiraguns.c
+    if ./build/test_moiraguns_pre.exe > build/test_moiraguns_pre.txt; then echo "FAIL: test_moiraguns passes on the model before $m"; exit 1; fi
+done
+"$ZIG" cc $CF -o build/test_loot.exe test_loot.c
+if ./build/test_loot.exe > build/test_loot.txt; then tail -1 build/test_loot.txt; else grep "^FAIL" build/test_loot.txt; echo "FAIL: test_loot"; exit 1; fi
+"$ZIG" cc $CF -DLT_MODEL_BEFORE_SHARE -o build/test_loot_pre.exe test_loot.c
+if ./build/test_loot_pre.exe > build/test_loot_pre.txt; then echo "FAIL: test_loot passes on the 0.3.9 model (no kept list, no direct give)"; exit 1; fi
 "$ZIG" cc $CF -o build/test_pickup.exe test_pickup.c
 if ./build/test_pickup.exe > build/test_pickup.txt; then tail -1 build/test_pickup.txt; else grep "^FAIL" build/test_pickup.txt; echo "FAIL: test_pickup"; exit 1; fi
 "$ZIG" cc $CF -DPK_MODEL_BEFORE_G032 -o build/test_pickup_pre.exe test_pickup.c

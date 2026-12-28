@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "loot_logic.h"
 #include "lobby.h"
 
 enum {
@@ -85,7 +86,7 @@ void lobby_set_settings(lobby_t *l, const lobby_settings *s)
     if (l->set.port <= 0 || l->set.port > 65535) l->set.port = 28410;
     if (!lobby_episode_valid(l->set.episode)) l->set.episode = 1;   /* 1-4 and the two bonus episodes (5, 9) are played; anything else in an old settings file is Episode 1 */
     if (l->set.difficulty < 0 || l->set.difficulty > 3) l->set.difficulty = 1;
-    l->set.sflags &= 7;
+    l->set.sflags &= 7 | (int)LT_SESS_SHARED;
 }
 
 void lobby_get_settings(lobby_t *l, lobby_settings *s) { *s = l->set; }
@@ -315,7 +316,7 @@ static void push_session(lobby_t *l, int episode, int part, int diff)
     char out[160];
     if (!lobby_episode_valid(episode)) episode = 1;
     if (lobby_episode_is_bonus(episode)) part = 0;
-    run(l, out, sizeof out, "session %d %d %d %d %d", episode, part, diff, (l->set.sflags & 7) | (l->cont ? (int)CP_SESS_CONT : 0), lobby_episode_game_type(episode));
+    run(l, out, sizeof out, "session %d %d %d %d %d", episode, part, diff, (l->set.sflags & (7 | (int)LT_SESS_SHARED)) | (l->cont ? (int)CP_SESS_CONT : 0), lobby_episode_game_type(episode));
 }
 
 /* 0.2.1: this PC's co-op save can continue (1 + its room episode (0.3.1: 1-4, 5, 9), half and difficulty) */
@@ -838,7 +839,7 @@ static void change_value(lobby_t *l, int action, int dir)
             }
         }
     } else if (action == A_DIFF && !l->cont) df = (df + dir + 4) % 4;
-    else if (action == A_DOWNED) l->set.sflags = (int)(((unsigned)f.ss.flags ^ CP_SESS_DOWNED) & 7u);   /* the rule is a toggle (the bleed-out preset bits stay as they are) */
+    else if (action == A_DOWNED) l->set.sflags = (int)(((unsigned)f.ss.flags ^ CP_SESS_DOWNED) & (7u | LT_SESS_SHARED));   /* the rule is a toggle (the bleed-out preset bits stay as they are) */
     else return;
     push_session(l, ep, part, df);
     l->set.episode = ep, l->set.difficulty = df;

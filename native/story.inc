@@ -850,7 +850,7 @@ static void story_apply_items(const unsigned char *p, unsigned len)
             for (int k = 0; k < 32 && slot < 0; k++)
                 if (!g_w_item_abs[k].obj) slot = k, g_w_item_abs[k].obj = objs[i], g_w_item_abs[k].absent = 0;
         if (slot < 0) continue;
-        if (++g_w_item_abs[slot].absent < 3) continue;   /* three digests in a row (about 6 s) */
+        if (!lt_item_gone(&g_lt, ls[i].a, ls[i].b, ls[i].c, &g_w_item_abs[slot].absent)) continue;   /* three digests in a row (about 6 s), never an equal-loot copy */
         unsigned fn = rd32(rd32(objs[i]) + 0x188);
         r2_log(W_LOG "item (%d,%u,%u) %08x is gone on the other PC: consuming it here (virtual %08x), once", ls[i].a, ls[i].b, ls[i].c, objs[i], fn);
         g_w_item_abs[slot].obj = 0;
@@ -876,6 +876,7 @@ static void w_level_reset(void)
     memset(g_w_item_abs, 0, sizeof g_w_item_abs);
     memset(g_w_item_tried, 0, sizeof g_w_item_tried);
     g_w_item_last_send = 0;
+    lt_reset(&g_lt);
     im_table_reset(&g_im_tab);   /* combat4: a new level instance (a retry restores each PC's own save): the owner's table is asked for again */
     memset(&g_im_sent, 0, sizeof g_im_sent), memset(&g_im_grace, 0, sizeof g_im_grace);
     g_im_full_tx = 1, g_im_req_t = 0;
@@ -883,6 +884,8 @@ static void w_level_reset(void)
     w_orphan_reset();
     if (g_sc_on) scene_level_reset();   /* scene032: this PC's own load began */
 }
+
+#include "moiraguns.inc"   /* Moira's campaign firearms (p2_guns) */
 
 /* ---------------------------------------------------------------- install / events / tick / status */
 static void story_install(int *ok)
@@ -900,6 +903,7 @@ static void story_install(int *ok)
         if ((t = w_tramp(demosub_va[i], b_demo[i], 6))) o_demosub[i] = (demosub_t)t, *ok += w_jmp(demosub_va[i], 6, hd[i]), nd++;
     static const unsigned char b_gui[] = {0x83, 0xEC, 0x10, 0x56, 0x8B, 0xF1};   /* sub esp, 0x10; push esi; mov esi, ecx */
     if ((t = w_tramp(0x8FA590, b_gui, 6))) o_invgui = (invgui_t)t, *ok += w_jmp(0x8FA590, 6, (void *)h_invgui);
+    mg_install(ok);
     char v[8];
     if (r2_env("REV2_INVMIRROR", v, sizeof v) && v[0] == '0') g_im_on = 0;
     r2_log(W_LOG "story hooks: PutItem %s, sync-set %s, sync-check %s, demo submits %d of 3, inventory screen %s (mirror %s)", o_putitem ? "yes" : "NO", o_syncset ? "yes" : "NO", o_synccheck ? "yes" : "NO", nd, o_invgui ? "yes" : "NO",
@@ -986,6 +990,7 @@ static void story_grant_tick(void)
     uint32_t now = GetTickCount();
     int plays = sc_playing(0xFFFFFFFFu);
     if (plays) g_w_gr_play_t = now, g_w_gr_play_seen = 1;
+    mg_tick(plays);
     for (int i = 0; i < 8; i++) {
         if (!g_w_gq[i].used) continue;
         if (!g_cs || g_w_gq[i].epoch != (uint8_t)cs_epoch(g_cs)) {

@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "loot_logic.h"
 #include "lobby.h"
 #include "menu.h"
 #include "overlay.h"
@@ -102,8 +103,8 @@ static int g_us_vk = US_DEFAULT_VK;   /* rev2_coop.ini unstuck_key (unstuck_logi
 static unsigned g_us_pad = US_DEFAULT_PAD;
 static int g_split_kb;   /* 0.3.4: rev2_coop.ini split_keyboard=1 (kbsplit.inc) */
 static int g_split_layout;   /* 0.3.4: rev2_coop.ini split_layout=0|1 (0 the game's own top / bottom, 1 side by side: splitlay.inc) */
-static int g_p2_guns;        /* Rev2CoopPlus: p2_guns=0|1|2 (default 0 = vanilla/v0.3.7) */
-static int g_loot_mode;      /* Rev2CoopPlus: loot_mode=0|1 (0 shared, 1 equal) */
+static int g_p2_guns = 1;        /* Rev2CoopPlus: p2_guns=0|1|2 (default 1 since 0.4.0, 0 = vanilla) */
+static int g_loot_mode = 1;  /* Rev2CoopPlus: loot_mode=0|1 (0 shared, 1 equal; default 1) */
 static int g_ammo_mult = 100;     /* Rev2CoopPlus: ammo_mult=100..300 (%) */
 static int g_enemy_hp_mult = 100; /* Rev2CoopPlus: enemy_hp_mult=100..250 (%) */
 static int g_installed, g_enabled = 1, g_hide_cm = 0, g_gate = 1;   /* hide_cm: calling the common menu's hide toggle (vtable +0xE8) even once, with 0, leaves its list, header and backdrop invisible (hardware, 2026-11-03): off */
@@ -179,9 +180,31 @@ static void settings_defaults(lobby_settings *s)
     s->sflags = 1;   /* 0.2.0 (lead, decision D2): the downed / revive rule is ON by default (bleed-out preset 0 = 60 s); a settings file with downed=0 turns it off */
 }
 
+/* 0.4.0 defaults, once per ini; written beside and swapped in, so a failed write leaves the old file */
+static void settings_migrate(void)
+{
+    static char in[8192], out[8300];
+    FILE *f = g_ini_path[0] ? fopen(g_ini_path, "rb") : NULL;
+    if (!f) return;
+    size_t n = fread(in, 1, sizeof in - 1, f);
+    int whole = feof(f);
+    fclose(f);
+    in[n] = 0;
+    if (!whole || !lt_ini_migrate(in, out, sizeof out)) return;
+    char tmp[sizeof g_ini_path + 8];
+    snprintf(tmp, sizeof tmp, "%s.tmp", g_ini_path);
+    FILE *t = fopen(tmp, "wb");
+    if (!t) return;
+    int ok = fwrite(out, 1, strlen(out), t) == strlen(out);
+    ok = !fclose(t) && ok;
+    if (!ok || !MoveFileExA(tmp, g_ini_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        MLOG("cannot migrate %s", g_ini_path);
+}
+
 static void settings_load(void)
 {
     settings_defaults(&g_set);
+    settings_migrate();
     FILE *f = g_ini_path[0] ? fopen(g_ini_path, "rb") : NULL;
     if (!f) return;
     char line[300];
@@ -219,6 +242,7 @@ static void settings_load(void)
         else if (!_stricmp(k, "enemy_hp_mult")) { int x = atoi(v); g_enemy_hp_mult = x < 100 ? 100 : x > 250 ? 250 : x; }
     }
     fclose(f);
+    if (!g_loot_mode) g_set.sflags |= (int)LT_SESS_SHARED;
 }
 
 static void settings_save(const lobby_settings *s)
@@ -242,6 +266,7 @@ static void settings_save(const lobby_settings *s)
     fprintf(f, "; the game's own split screen on one PC: split_layout=0 the game's own two views (top and bottom), 1 side by side (0.3.4; also a row of the pause menu's co-op page; REV2_SPLITLAYOUT=0|1 overrides it)\r\nsplit_layout=%d\r\n", g_split_layout);
     fprintf(f, "; the host's downed / revive rule (also a row in the room): downed=1 on, downed_bleed=0..3 (60 s, 30 s, 120 s, never)\r\ndowned=%d\r\ndowned_bleed=%d\r\n", s->sflags & 1, (s->sflags >> 1) & 3);
     fprintf(f, "; Rev2CoopPlus: p2_guns=0..2 (0 off, 1 compact Natalia / full Moira, 2 full), loot_mode=0..1 (0 shared, 1 equal), ammo_mult=100..300, enemy_hp_mult=100..250\r\np2_guns=%d\r\nloot_mode=%d\r\nammo_mult=%d\r\nenemy_hp_mult=%d\r\n", g_p2_guns, g_loot_mode, g_ammo_mult, g_enemy_hp_mult);
+    fprintf(f, LT_INI_MARK "=40\r\n");
     fclose(f);
 }
 

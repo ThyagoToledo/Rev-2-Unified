@@ -84,6 +84,8 @@ enum { EV_W_THROW = 0x134, EV_W_BOOM = 0x135 };   /* combat4: the thrower's PC -
 #include "wrec_prio.h"    /* O6 (Rev2CoopPlus): distance-priority + delta filter for enemy updates */
 #include "p2guns_logic.h" /* F3/F4 (Rev2CoopPlus): P2 firearms, Equal Loot, bench lock, scaling */
 #include "pickup_logic.h"   /* fix032: the flag (= the object id of THIS PC) the replayed pick-up passes to AddItem */
+#include "loot_logic.h"
+static lt_state_t g_lt;
 #include "objsync_logic.h"  /* shelf ambush pure guards used by h_intel_update and w_apply_enemy_record */
 static volatile int g_w_shelf_act;
 static unsigned g_w_shelf_world_skips, g_w_shelf_ai_allowed;
@@ -581,6 +583,7 @@ static __attribute__((thiscall)) void h_killrep(void *story_p, unsigned enemy, u
 static void w_orphan_reset(void);   /* below: the orphan table of the replicas (0.3.0) */
 static void w_orphan_status(char *out, int size);
 #include "story.inc"
+#include "loot.inc"
 #include "scene.inc"   /* scene032: the cutscene sync (needs story.inc; door.inc calls scene_door_veto) */
 #include "pitch.inc"   /* 0.3.5: the partner's aim pitch on the puppet (a stub in the engine's aim pose function) */
 #include "pgate.inc"   /* 0.3.4: the partner gate of the stage change (needs scene.inc: sc_partner; scen.inc reports the hold) */
@@ -1750,10 +1753,9 @@ static void w_on_event(const cp_event *e)
             unsigned lbb = b[12] | (b[13] << 8), lcc = b[14] | (b[15] << 8);
             int slot = b[16];
             if (slot > 1 || slot == g_my_slot) break;
-            if (!p2g_pickup_consumes_remote(menu_loot_mode(), p2g_classify_item(item))) {
-                r2_log(W_LOG "PICKUP kept local (Equal Loot): item %04x layout (%d,%u,%u) taken by slot %d", item, la, lbb, lcc, slot);
-                break;
-            }
+            unsigned seq = 0;
+            if (e->len >= 21) memcpy(&seq, b + 17, 4);
+            if (w_loot_pickup(item, count, la, lbb, lcc, seq, slot)) break;
             unsigned obj = w_find_active(SITEM_CELL, la, lbb, lcc);
             g_w_put_rx++;
             if (!obj) {   /* no such object here: it is gone already (the story or this PC's own FSM took it): nothing to do */

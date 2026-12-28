@@ -366,6 +366,7 @@ static void w_sm_event(const cp_event *e)
                 return;
             }
             if (!listed && (os_open_stale(dti, (int)rd32(o + 0x1A54)) || os_box_stale(dti, (int)rd32(o + 0x1A54), rd32(o + 0x37B8)))) {
+                if (dti == OS_DTI_BOX_BREAK && lt_box_twin(act, prev, (int)rd32(o + 0x1A54), (rd32(o + 0x4530) & OS_BOX_NO_DROP) != 0)) g_lt.twins++;
                 g_w_sm_same++;
                 return;
             }
