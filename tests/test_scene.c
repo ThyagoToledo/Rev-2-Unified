@@ -388,6 +388,51 @@ static void req_portable(void)
         }
 }
 
+/* playtest 2026-12-28 15:56: the host's SF[3] reached the guest's knife / lantern scene at sequence state 8, which it never left */
+static void sf_hold(void)
+{
+    static const int acts[] = {0, 1, 2, (int)0x80000000u};
+    for (int seq = -1; seq <= 16; seq++)
+        for (int i = 0; i < 4; i++) {
+            int want = acts[i] == 1 && ((seq >= 4 && seq <= 8) || seq == 13 || seq == 14);
+            CHECK(sc_sf_hold(seq, acts[i]) == want, "hold at sequence state %d, action 0x%x: want %d", seq, (unsigned)acts[i], want);
+        }
+
+    sc_sfq q;
+    sc_sfq_item it, old;
+    memset(&q, 0, sizeof q);
+    CHECK(!sc_sfq_takes(&q, sc_sf_hold(3, 1)), "SF[2] at state 3 passes at once");
+    CHECK(sc_sfq_takes(&q, sc_sf_hold(8, 1)), "SF[3] at state 8 waits");
+    CHECK(!sc_sfq_put(&q, 100, 3, 1, 1, 1000, &old), "room in an empty queue");
+    CHECK(!sc_sfq_due(&q, 1100, sc_sf_hold(8, 1)), "SF[3] stays while the scene runs");
+    CHECK(sc_sfq_due(&q, 1116, sc_sf_hold(12, 1)), "SF[3] leaves when the sequence reaches state 12");
+    CHECK(sc_sfq_takes(&q, sc_sf_hold(12, 1)), "a marker behind a held one waits too");
+    sc_sfq_put(&q, 100, 4, 0, 1, 1116, &old);
+    CHECK(sc_sfq_pop(&q, &it) && it.area == 100 && it.idx == 3 && it.v == 1 && it.t == 1000 && it.epoch == 1, "the oldest first, with its epoch");
+    CHECK(sc_sfq_pop(&q, &it) && it.idx == 4 && it.v == 0, "the order of arrival is kept");
+    CHECK(!sc_sfq_pop(&q, &it) && !sc_sfq_due(&q, 99999, 0), "an empty queue gives nothing");
+
+    memset(&q, 0, sizeof q);
+    for (unsigned i = 0; i < SC_SFQ_N; i++) CHECK(!sc_sfq_put(&q, 100, i, 1, 1, 2000 + i, &old), "item %u fits", i);
+    for (unsigned i = 0; i < 3; i++) CHECK(sc_sfq_put(&q, 100, SC_SFQ_N + i, 1, 1, 3000, &old) && old.idx == i, "full: the oldest %u goes out for the new one", i);
+    for (unsigned i = 3; i < SC_SFQ_N + 3; i++) CHECK(sc_sfq_pop(&q, &it) && it.idx == i, "nothing is lost after a full queue: %u", i);
+    CHECK(!q.n, "the queue is empty again");
+
+    sc_sfq_put(&q, 100, 3, 1, 1, 1000, &old);
+    CHECK(!sc_sfq_due(&q, 1000 + 4999, 1), "4999 ms: still held");
+    CHECK(sc_sfq_due(&q, 1000 + 5000, 1), "5000 ms: released by time");
+
+    memset(&q, 0, sizeof q);
+    sc_sfq_put(&q, 100, 3, 1, 1, 0xFFFFF000u, &old);
+    CHECK(!sc_sfq_due(&q, 0xFFFFF000u + 4999u, 1), "the tick count wraps: 4999 ms still held");
+    CHECK(sc_sfq_due(&q, 0xFFFFF000u + 5000u, 1), "the tick count wraps: 5000 ms released");
+
+    CHECK(!sc_sf_stale(4, 4, 100, 100), "same epoch: applied");
+    CHECK(sc_sf_stale(4, 5, 100, 100), "the area was loaded again (retry): dropped");
+    CHECK(!sc_sf_stale(4, 5, 100, 101), "a new epoch in another area: passed on");
+    CHECK(!sc_sf_stale(4, 4, 100, 101), "same epoch, another area: passed on");
+}
+
 int main(void)
 {
     barrier();
@@ -403,6 +448,7 @@ int main(void)
     vote_strip_clear();
     vote_stale_cooldown();
     req_portable();
+    sf_hold();
     printf("scene: %d checks, %d failed\n", n, bad);
     return bad != 0;
 }

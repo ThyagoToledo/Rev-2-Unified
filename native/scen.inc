@@ -237,8 +237,72 @@ static void radio_tick(unsigned now, unsigned area)
     if (g_radio_logs++ < 20) r2_log(W_LOG "radio trigger: every human stands inside the zone of %s (%d humans, %u ms): the host set SF[%d] (now %d), the flag sync mirrors it", z->name, in.n, RADIO_DWELL_MS, flag, scen_get(flag));
 }
 
+/* the partner's scenario markers that wait for this PC's copy of a scene to end (scene_logic.h sc_sf_hold). `net w sf hold 0|1` */
+static int g_sf_hold = 1;
+static sc_sfq g_sf_hq;
+static unsigned g_sf_held, g_sf_hold_end, g_sf_hold_time, g_sf_hold_full, g_sf_hold_stale;
+
+static void scen_base_bit(unsigned *w, unsigned idx, unsigned v)
+{
+    if (v) w[idx >> 5] |= 0x80000000u >> (idx & 31);
+    else w[idx >> 5] &= ~(0x80000000u >> (idx & 31));
+}
+
+/* one scenario marker of the other PC, checked against this PC's area at the moment it is applied */
+static void scen_apply_sf(int area, unsigned idx, unsigned v)
+{
+    if (!os_sf_index_ok((int)idx)) {
+        g_sf_wrong_area++;
+        return;
+    }
+    if ((unsigned)area != story_area_id()) {
+        g_sf_wrong_area++;
+        if (v && area >= 100 && area < 3000) {   /* stage 10 (G4): the other PC is in this area already, this PC not yet (the stage gate lets the two change some seconds apart): keep it */
+            unsigned w[OS_SF_WORDS];
+            memset(w, 0, sizeof w);
+            os_sf_setbit(w, (int)idx);
+            os_pend_store(&g_sf_pend, area, w, GetTickCount());
+            g_sfd_pended++;
+        }
+        return;
+    }
+    if (scen_get((int)idx) == (int)v) {
+        g_sf_same++;
+        if (g_sf_init) scen_base_bit(g_sf_lastw, idx, v);
+        return;
+    }
+    scen_set((int)idx, (int)v);
+    if (g_sf_init) scen_base_bit(g_sf_lastw, idx, v);   /* the applied value is this PC's baseline: no echo */
+    g_sf_applied++;
+    if (g_sf_applied < 100) r2_log(W_LOG "SF[%u] = %u applied from the other PC (area %d)", idx, v, area);
+}
+
+/* 1 = a held marker of the level before a reload of this area: it is not applied */
+static int scen_held_stale(const sc_sfq_item *it)
+{
+    if (!sc_sf_stale(it->epoch, g_cs ? cs_epoch(g_cs) : 0, it->area, (int)story_area_id())) return 0;
+    if (++g_sf_hold_stale < 100) r2_log(W_LOG "SF[%u] = %u dropped: held before area %d was loaded again", it->idx, it->v, it->area);
+    return 1;
+}
+
+static void scen_hold_tick(uint32_t now)
+{
+    if (!g_sf_hq.n) return;
+    int seq, act;
+    sc_watched_state(&seq, &act);
+    int hold = g_sf_hold && sc_sf_hold(seq, act);
+    sc_sfq_item it;
+    while (sc_sfq_due(&g_sf_hq, now, hold) && sc_sfq_pop(&g_sf_hq, &it)) {
+        if (scen_held_stale(&it)) continue;
+        unsigned *count = hold ? &g_sf_hold_time : &g_sf_hold_end;
+        if (++*count < 100) r2_log(W_LOG "SF[%u] = %u released after %u ms: %s (sequence state %d)", it.idx, it.v, now - it.t, hold ? "time limit, the scene still runs here" : "the scene no longer holds it", seq);
+        scen_apply_sf(it.area, it.idx, it.v);
+    }
+}
+
 static void scen_tick(void)
 {
+    if (g_sf_hq.n && !(g_cs && cs_active(g_cs))) memset(&g_sf_hq, 0, sizeof g_sf_hq);   /* the session ended: its markers go with it */
     if (!story_block()) return;
     bgl_tick(GetTickCount());   /* 6j: the loader mirror (list exchange) runs whenever a session does */
     unsigned area = story_area_id();
@@ -254,6 +318,7 @@ static void scen_tick(void)
             if (n) r2_log(W_LOG "SF: %d flags of area %u that the other PC sent before this PC entered the area applied now", n, area);
         }
     }
+    scen_hold_tick(now);   /* every frame: the marker goes in on the frame the scene ends */
     if (!g_sf_watch && !g_sf_sync) return;
     if (now - g_sf_scan_t < 100) return;
     g_sf_scan_t = now;
@@ -324,12 +389,6 @@ static void scen_tick(void)
     }
 }
 
-static void scen_base_bit(unsigned *w, unsigned idx, unsigned v)
-{
-    if (v) w[idx >> 5] |= 0x80000000u >> (idx & 31);
-    else w[idx >> 5] &= ~(0x80000000u >> (idx & 31));
-}
-
 static void scen_event(const cp_event *e)
 {
     if (e->len < 7 || !g_sf_sync) return;
@@ -348,30 +407,23 @@ static void scen_event(const cp_event *e)
         if (g_sf_init) scen_base_bit(g_ep_lastw, idx, v);
         return;
     }
-    if (!os_sf_index_ok((int)idx)) {
-        g_sf_wrong_area++;
+    int seq, act;
+    const char *key = sc_watched_state(&seq, &act);
+    int hold = g_sf_hold && sc_sf_hold(seq, act);
+    if (!sc_sfq_takes(&g_sf_hq, hold)) {
+        scen_apply_sf(area, idx, v);
         return;
     }
-    if ((unsigned)area != story_area_id()) {
-        g_sf_wrong_area++;
-        if (v && area >= 100 && area < 3000) {   /* stage 10 (G4): the other PC is in this area already, this PC not yet (the stage gate lets the two change some seconds apart): keep it */
-            unsigned w[OS_SF_WORDS];
-            memset(w, 0, sizeof w);
-            os_sf_setbit(w, (int)idx);
-            os_pend_store(&g_sf_pend, area, w, GetTickCount());
-            g_sfd_pended++;
-        }
-        return;
+    sc_sfq_item old;
+    int full = sc_sfq_put(&g_sf_hq, area, idx, v, g_cs ? cs_epoch(g_cs) : 0, GetTickCount(), &old);
+    if (++g_sf_held < 100) {
+        if (hold) r2_log(W_LOG "SF[%u] = %u held: the scene %s still runs here (sequence state %d)", idx, v, key, seq);
+        else r2_log(W_LOG "SF[%u] = %u held behind the earlier held markers", idx, v);
     }
-    if (scen_get((int)idx) == (int)v) {
-        g_sf_same++;
-        if (g_sf_init) scen_base_bit(g_sf_lastw, idx, v);
-        return;
+    if (full) {
+        g_sf_hold_full++;
+        if (!scen_held_stale(&old)) scen_apply_sf(old.area, old.idx, old.v);
     }
-    scen_set((int)idx, (int)v);
-    if (g_sf_init) scen_base_bit(g_sf_lastw, idx, v);   /* the applied value is this PC's baseline: no echo */
-    g_sf_applied++;
-    if (g_sf_applied < 100) r2_log(W_LOG "SF[%u] = %u applied from the other PC (area %d)", idx, v, area);
 }
 
 /* stage 10 (G4): a digest of the other PC (all flags set there at the end of its quiet window) */
@@ -445,8 +497,16 @@ static void scen_command(const char *arg, char *out, int size)
         const char *p = arg + 4;
         while (*p == ' ') p++;
         if (*p) g_sf_sync = atoi(p), g_sf_init = 0;
-        snprintf(out, size, "scenario flag sync %d (0 off, 1 sets, 2 sets and clears) over flags 0..%d: sent %u, received %u (applied %u, already same %u, other area %u, kept for later %u), held back by the 16-a-scan cap %u; EpisodeFlags %s: sent %u, received %u, applied %u; digests %s: sent %u, received %u, flags applied %u",
-                 g_sf_sync, SF_N - 1, g_sf_tx, g_sf_rx, g_sf_applied, g_sf_same, g_sf_wrong_area, g_sfd_pended, g_sf_capped, g_ep_sync ? "on" : "off", g_ep_tx, g_ep_rx, g_ep_applied, g_sfd_on ? "on" : "off", g_sfd_tx, g_sfd_rx, g_sfd_applied);
+        snprintf(out, size, "scenario flag sync %d (0 off, 1 sets, 2 sets and clears) over flags 0..%d: sent %u, received %u (applied %u, already same %u, other area %u, kept for later %u), held back by the 16-a-scan cap %u; EpisodeFlags %s: sent %u, received %u, applied %u; digests %s: sent %u, received %u, flags applied %u; scene hold %s: held %u, released at the end %u, by time %u, queue full %u, dropped after a reload %u, waiting %u",
+                 g_sf_sync, SF_N - 1, g_sf_tx, g_sf_rx, g_sf_applied, g_sf_same, g_sf_wrong_area, g_sfd_pended, g_sf_capped, g_ep_sync ? "on" : "off", g_ep_tx, g_ep_rx, g_ep_applied, g_sfd_on ? "on" : "off", g_sfd_tx, g_sfd_rx, g_sfd_applied,
+                 g_sf_hold ? "on" : "off", g_sf_held, g_sf_hold_end, g_sf_hold_time, g_sf_hold_full, g_sf_hold_stale, g_sf_hq.n);
+        return;
+    }
+    if (!strcmp(w, "hold")) {   /* net w sf hold 0|1: the partner's markers wait while this PC's copy of a scene runs */
+        const char *p = arg + 4;
+        while (*p == ' ') p++;
+        if (*p == '0' || *p == '1') g_sf_hold = *p - '0';
+        snprintf(out, size, "scene hold %s: held %u, released at the end %u, by time %u, queue full %u, dropped after a reload %u, waiting %u", g_sf_hold ? "on" : "off", g_sf_held, g_sf_hold_end, g_sf_hold_time, g_sf_hold_full, g_sf_hold_stale, g_sf_hq.n);
         return;
     }
     if (!strcmp(w, "ep") || !strcmp(w, "digest")) {   /* stage 10: net w sf ep 0|1 (EpisodeFlag sync), net w sf digest 0|1 (the digest at the end of the quiet window) */

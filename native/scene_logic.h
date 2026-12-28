@@ -504,4 +504,60 @@ static int sc_req_portable(unsigned idx, const unsigned char *req, unsigned n)
 #endif
 }
 
+/* ---------------------------------------------------------------- the partner's scenario markers while a scene runs here */
+/* playtest 2026-12-28 15:56: the host ended the knife / lantern scene first, its SF[3] reached the guest at sequence state 8, the script Acdemo_getknife that waits for it ran
+ * (weapons given, ...) and the sequence never left state 8. The exact step that holds it there is not measured. seq = the watched set model's sequence state (-1 none), act = its action.
+ * 1 = the scene triggered here has not ended yet. SF[2], which prepares a scene, arrives at state 2 / 3 and must not wait
+ * (the layout of S100,116,2: mBootScenarioFlag 2, mEndScenarioFlag 3, so SF[3] is that scene's own end marker) */
+static int sc_sf_hold(int seq, int act)
+{
+#ifdef SC_MODEL_BEFORE_SFHOLD
+    (void)seq, (void)act;
+    return 0;
+#else
+    return act == 1 && ((seq >= 4 && seq <= 8) || seq == 13 || seq == 14);
+#endif
+}
+
+#define SC_SFQ_N 32
+#define SC_SFQ_MAX_MS 5000u   /* a sequence that never ends must not keep the story's markers for good */
+typedef struct { int area; unsigned idx, v, epoch; uint32_t t; } sc_sfq_item;
+typedef struct { sc_sfq_item it[SC_SFQ_N]; unsigned head, n; } sc_sfq;
+
+/* a marker behind a held one waits too: the order of arrival is kept */
+static int sc_sfq_takes(const sc_sfq *q, int hold) { return q->n || hold; }
+
+static int sc_sfq_pop(sc_sfq *q, sc_sfq_item *out)
+{
+    if (!q->n) return 0;
+    *out = q->it[q->head];
+    q->head = (q->head + 1u) % SC_SFQ_N;
+    q->n--;
+    return 1;
+}
+
+/* 1 = the queue was full: *old left it and the caller applies it now, so nothing is lost */
+static int sc_sfq_put(sc_sfq *q, int area, unsigned idx, unsigned v, unsigned epoch, uint32_t now, sc_sfq_item *old)
+{
+    int full = q->n == SC_SFQ_N && sc_sfq_pop(q, old);
+    sc_sfq_item *it = &q->it[(q->head + q->n) % SC_SFQ_N];
+    it->area = area, it->idx = idx, it->v = v, it->epoch = epoch, it->t = now;
+    q->n++;
+    return full;
+}
+
+/* may the oldest marker be applied? Unsigned difference: survives the wrap of the tick count */
+static int sc_sfq_due(const sc_sfq *q, uint32_t now, int hold) { return q->n && (!hold || now - q->it[q->head].t >= SC_SFQ_MAX_MS); }
+
+/* a new session epoch in the same area = the stage was loaded again (retry / checkpoint): the load undid what the marker belongs to. Another area: the caller's area check decides */
+static int sc_sf_stale(unsigned epoch_item, unsigned epoch_now, int area_item, int area_now)
+{
+#ifdef SC_MODEL_BEFORE_SFHOLD
+    (void)epoch_item, (void)epoch_now, (void)area_item, (void)area_now;
+    return 0;
+#else
+    return epoch_item != epoch_now && area_item == area_now;
+#endif
+}
+
 #endif

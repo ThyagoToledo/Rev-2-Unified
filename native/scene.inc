@@ -638,6 +638,15 @@ static int sc_sm_listed(unsigned sm)   /* the set model is still in sSetModel's 
     }
     return 0;
 }
+/* sequence state and action of the watched scene set model (scen.inc holds the partner's markers by it); -1 = none. The watch forgets it after 60 s: nothing is held then */
+static const char *sc_watched_state(int *seq, int *act)
+{
+    unsigned sm = g_sc_wt.sm;
+    *seq = -1, *act = 0;
+    if (!sm || !sc_sm_listed(sm)) return "";
+    *seq = (int)rd32(sm + 0x43E8), *act = (int)rd32(sm + 0x1A54);
+    return g_sc_wt.key;
+}
 static void sc_watch_frame(uint32_t now)
 {
     unsigned sm = g_sc_wt.sm;
