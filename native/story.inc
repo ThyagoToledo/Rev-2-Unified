@@ -850,7 +850,7 @@ static void story_apply_items(const unsigned char *p, unsigned len)
             for (int k = 0; k < 32 && slot < 0; k++)
                 if (!g_w_item_abs[k].obj) slot = k, g_w_item_abs[k].obj = objs[i], g_w_item_abs[k].absent = 0;
         if (slot < 0) continue;
-        if (++g_w_item_abs[slot].absent < 3) continue;   /* three digests in a row (about 6 s) */
+        if (!lt_item_gone(&g_lt, ls[i].a, ls[i].b, ls[i].c, &g_w_item_abs[slot].absent)) continue;   /* three digests in a row (about 6 s), never an equal-loot copy */
         unsigned fn = rd32(rd32(objs[i]) + 0x188);
         r2_log(W_LOG "item (%d,%u,%u) %08x is gone on the other PC: consuming it here (virtual %08x), once", ls[i].a, ls[i].b, ls[i].c, objs[i], fn);
         g_w_item_abs[slot].obj = 0;
@@ -876,6 +876,7 @@ static void w_level_reset(void)
     memset(g_w_item_abs, 0, sizeof g_w_item_abs);
     memset(g_w_item_tried, 0, sizeof g_w_item_tried);
     g_w_item_last_send = 0;
+    lt_reset(&g_lt);
     im_table_reset(&g_im_tab);   /* combat4: a new level instance (a retry restores each PC's own save): the owner's table is asked for again */
     memset(&g_im_sent, 0, sizeof g_im_sent), memset(&g_im_grace, 0, sizeof g_im_grace);
     g_im_full_tx = 1, g_im_req_t = 0;

@@ -1,0 +1,72 @@
+#include <stdio.h>
+#include <string.h>
+#include "../native/p2guns_logic.h"
+#include "../native/loot_logic.h"
+
+static int fails, oks;
+#define CHECK(c) do { if (c) oks++; else fails++, printf("FAIL line %d: %s\n", __LINE__, #c); } while (0)
+
+typedef struct { unsigned calls, ammo; int full; } bag_t;
+static int put(void *ctx, unsigned item, unsigned count)
+{
+    bag_t *b = ctx;
+    (void)item;
+    if (b->full) return 0;
+    b->calls++, b->ammo += count;
+    return 1;
+}
+
+static int share(unsigned item) { return !p2g_pickup_consumes_remote(1, p2g_classify_item(item)); }
+
+int main(void)
+{
+    static lt_state_t s;
+    unsigned char absent = 0;
+    int consumed = 0;
+
+    CHECK(lt_partner_pickup(1, share(0x201), 100) == LT_KEEP);
+    lt_keep(&s, 100, 0, 8);
+    for (int i = 0; i < 5; i++) consumed += lt_item_gone(&s, 100, 0, 8, &absent);
+    CHECK(consumed == 0);   /* placed item kept after 3+ digests */
+    absent = 0;
+    CHECK(!lt_item_gone(&s, 100, 0, 9, &absent) && !lt_item_gone(&s, 100, 0, 9, &absent) && lt_item_gone(&s, 100, 0, 9, &absent));   /* the story's item still goes */
+
+    CHECK(lt_partner_pickup(1, share(0x202), -1) == LT_GIVE);
+    bag_t bag = {0, 0, 0};
+    CHECK(lt_give(&s, 249, 0x202, 6, put, &bag) == LT_GAVE);
+    CHECK(lt_give(&s, 249, 0x202, 6, put, &bag) == LT_DUP);
+    CHECK(bag.calls == 1 && bag.ammo == 6);
+    CHECK(lt_give(&s, 261, 0x202, 6, put, &bag) == LT_GAVE && bag.calls == 2);   /* a second box */
+
+    bag.full = 1;
+    CHECK(lt_give(&s, 270, 0x301, 1, put, &bag) == LT_REFUSED);
+    bag.full = 0;
+    CHECK(lt_give(&s, 270, 0x301, 1, put, &bag) == LT_GAVE);
+
+    CHECK(lt_box_twin(1, 0, 1, 0));
+    CHECK(!lt_box_twin(1, 0, 1, 1) && !lt_box_twin(1, -1, 1, 0) && !lt_box_twin(1, 0, 0, 0));
+    s.twins = 1;
+    CHECK(lt_give(&s, 300, 0x201, 3, put, &bag) == LT_TWIN && bag.calls == 3);
+    CHECK(lt_give(&s, 301, 0x201, 3, put, &bag) == LT_GAVE);
+
+    /* weapons, keys, files and unknown: as before; a drop without layout never touches another object */
+    unsigned shared[] = {0x105, 0x014d, 0x405, 0x501, 0x801};
+    for (int i = 0; i < 5; i++) CHECK(!share(shared[i]) && lt_partner_pickup(1, share(shared[i]), 100) == LT_CONSUME && lt_partner_pickup(1, share(shared[i]), -1) == LT_IGNORE);
+    CHECK(share(0x145) && share(0x201) && share(0x301));
+    CHECK(lt_partner_pickup(0, 1, -1) == LT_CONSUME && lt_partner_pickup(0, 1, 100) == LT_CONSUME);
+    lt_reset(&s);
+    CHECK(!lt_kept_has(&s, 100, 0, 8));
+
+    CHECK(lt_equal(1, 0, 0) && !lt_equal(1, LT_SESS_SHARED, 1) && lt_equal(1, 1u | 8u, 0));
+    CHECK(!lt_equal(0, 0, 0) && lt_equal(0, LT_SESS_SHARED, 1));
+
+    char a[600], b[600];
+    CHECK(lt_ini_migrate("; p2_guns=0..2\r\nname=x\r\np2_guns=0\r\nloot_mode=0\r\nammo_mult=150", a, sizeof a));
+    CHECK(!strcmp(a, "; p2_guns=0..2\r\nname=x\r\nammo_mult=150\r\np2_guns=1\r\nloot_mode=1\r\nrev2cp_defaults=40\r\n"));
+    CHECK(!lt_ini_migrate(a, b, sizeof b));
+    CHECK(!lt_ini_migrate("loot_mode=0\r\np2_guns=0\r\nrev2cp_defaults=40\r\n", b, sizeof b));
+    CHECK(!lt_ini_migrate("name=xxxxxxxxxxxxxxxxxxxxxxxx\r\n", b, 16));
+
+    printf("test_loot: %d ok, %d failed\n", oks, fails);
+    return fails != 0;
+}
