@@ -2149,12 +2149,11 @@ static void w_shelf_turn(void)
     unsigned sm = 0, claire = 0, sp = rd32(0x1567EAC);
     memset(&in, 0, sizeof in);
     in.coop = 1, in.area = story_area_id();
-    if (in.area == OS_SHELF_A) in.sf206 = scen_get(OS_SHELF_SF_AMBUSH), in.sf207 = scen_get(OS_SHELF_SF_END);
+    if (in.area == OS_SHELF_A) in.sf206 = scen_get(OS_SHELF_SF_AMBUSH), in.sf207 = scen_get(OS_SHELF_SF_END), in.sf237 = scen_get(OS_SHELF_SF_TURNED);
     if (in.sf206 && !in.sf207 && sp) {
         unsigned moira_a[2] = {sp, 0x17}, claire_a[2] = {sp, 0x16}, mine = player_obj(g_my_slot);
         sm = w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C);
         claire = do_call(2, 0x6E6DE0, claire_a, 2);   /* the stock "player of type", as 0x7DB7F0 */
-        in.sf237 = scen_get(OS_SHELF_SF_TURNED);
         in.act = sm ? (int)rd32(sm + 0x1A54) : 0;
         in.state = w_shelf_state(sm, NULL);
         in.me_moira = mine && do_call(2, 0x6E6DE0, moira_a, 2) == mine;

@@ -725,20 +725,29 @@ static void t_shelf_scene(void)
 static void t_shelf_turn(void)
 {
     const os_shelf_turn_in ok = {.area = 100, .coop = 1, .sf206 = 1, .sf237 = 1, .act = 5, .state = 3, .me_moira = 1, .claire_puppet = 1, .zombie = 1};
+    os_shelf_turn_in quiet = ok;
+    quiet.sf237 = 0;
     int done = 0;
+    CHECK(!os_shelf_turn_step(&done, &quiet));
     CHECK(os_shelf_turn_step(&done, &ok) == 1);
     CHECK(!os_shelf_turn_step(&done, &ok));   /* once per scene */
+    CHECK(!os_shelf_turn_step(&done, &quiet) && !os_shelf_turn_step(&done, &ok));
+
+    /* SF[237] left on by an earlier attempt never turns the shelf */
+    done = 0;
+    CHECK(!os_shelf_turn_step(&done, &ok));
+    CHECK(!os_shelf_turn_step(&done, &ok));
 
     /* SF[237] ahead of state 3 stays pending */
     os_shelf_turn_in in = ok;
-    done = 0, in.state = 1;
+    done = 1, in.state = 1;
     CHECK(!os_shelf_turn_step(&done, &in));
     CHECK(os_shelf_turn_step(&done, &ok) == 1);
-    done = 0, in = ok, in.state = 4;
+    done = 1, in = ok, in.state = 4;
     CHECK(os_shelf_turn_step(&done, &in) == 1);
 
     /* every condition denied */
-#define DENY(field, value) done = 0, in = ok, in.field = value; CHECK(!os_shelf_turn_step(&done, &in))
+#define DENY(field, value) done = 1, in = ok, in.field = value; CHECK(!os_shelf_turn_step(&done, &in))
     DENY(area, 101);
     DENY(coop, 0);
     DENY(sf206, 0);
@@ -754,13 +763,15 @@ static void t_shelf_turn(void)
 #undef DENY
 
     /* the end of the scene and another area arm it again */
-    done = 0;
+    done = 1;
     CHECK(os_shelf_turn_step(&done, &ok) == 1);
     in = ok, in.sf207 = 1;
     CHECK(!os_shelf_turn_step(&done, &in));
+    CHECK(!os_shelf_turn_step(&done, &quiet));
     CHECK(os_shelf_turn_step(&done, &ok) == 1);
     in = ok, in.area = 101;
     CHECK(!os_shelf_turn_step(&done, &in));
+    CHECK(!os_shelf_turn_step(&done, &quiet));
     CHECK(os_shelf_turn_step(&done, &ok) == 1);
 }
 

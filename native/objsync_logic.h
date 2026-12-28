@@ -388,18 +388,25 @@ static int os_shelf_enemy_scripted(int enemy_a, unsigned enemy_b, unsigned enemy
 }
 
 /* The stock turns shelf action 5 into 6 (0x7DB7F0) only when Claire passes vtable+0xE0, which refuses a remote puppet. Where she is one, the turn is repeated once per scene,
- * whatever the network role (in the measured game Moira's PC hosted). SF[237] is set by action 6 only: seen while this shelf is still in action 5, it came from the other PC. */
+ * whatever the network role (in the measured game Moira's PC hosted). SF[237] is set by action 6 only: rising during this scene while this shelf is still in action 5, it came from the other PC. One already on when the scene
+ * starts (a retried attempt) does not count: the turn would run before Claire's. *step: 0 nothing seen, 1 SF[237] seen off in this scene, 2 turned. */
 #define OS_SHELF_SF_TURNED 237
 typedef struct { unsigned area; int coop, sf206, sf207, sf237, act, state, me_moira, claire_puppet, zombie; } os_shelf_turn_in;
-static int os_shelf_turn_step(int *done, const os_shelf_turn_in *in)
+static int os_shelf_turn_step(int *step, const os_shelf_turn_in *in)
 {
 #ifdef OS_MODEL_BEFORE_SHELF_TURN
-    (void)done, (void)in;
+    (void)step, (void)in;
     return 0;
 #else
-    if (in->area != OS_SHELF_A || !in->sf206 || in->sf207) return *done = 0;
-    if (*done || !in->coop || !in->sf237 || in->act != 5 || in->state < 3 || !in->me_moira || !in->claire_puppet || !in->zombie) return 0;
-    return *done = 1;
+    if (in->area != OS_SHELF_A || !in->sf206 || in->sf207) return *step = 0;
+    if (*step == 2) return 0;
+    if (!in->sf237) return *step = 1, 0;
+#ifndef OS_MODEL_BEFORE_SHELF_FRESH
+    if (*step != 1) return 0;
+#endif
+    if (!in->coop || in->act != 5 || in->state < 3 || !in->me_moira || !in->claire_puppet || !in->zombie) return 0;
+    *step = 2;
+    return 1;
 #endif
 }
 
