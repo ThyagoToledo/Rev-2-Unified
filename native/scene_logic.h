@@ -306,7 +306,7 @@ static int sc_rx_decide(int coop, int has_local_sm, int local_started, int first
     (void)coop, (void)has_local_sm, (void)local_started, (void)first_scene_window, (void)trig_pending;
     return SC_RX_APPLY;
 #else
-    if (!coop || !has_local_sm) return SC_RX_APPLY;   /* no scene set model of that key here: the bytes as before */
+    if (!coop || !has_local_sm) return SC_RX_APPLY;   /* no scene set model of that key here: the bytes as before (only when they are portable, sc_req_portable) */
     if (local_started || first_scene_window) return SC_RX_KEEP_OUT;
     if (trig_pending) return SC_RX_KEEP_OUT;   /* the partner's TRIG waits for this PC's own sequence (sc_trig_pending_step): it starts the scene */
     return SC_RX_START_LOCAL;
@@ -466,5 +466,42 @@ static void sc_clock_sample(sc_clock *c, uint32_t t1, uint32_t t2, uint32_t t3)
 }
 /* the start gap: + = this PC started later than the partner (ms) */
 static int32_t sc_gap(const sc_clock *c, uint32_t my_t, uint32_t partner_t) { return (int32_t)(my_t - (partner_t - (uint32_t)c->offset)); }
+
+/* ---------------------------------------------------------------- requests that cannot cross to the other PC */
+/* playtest 2026-12-28 15:17: a player's own grab scene (0x7DB710) sent as raw bytes crashed the other PC at 0x99F82E: the request copy (0xA9CEB0) clones the list at
+ * +0x9C (count +0xA4, data +0xB0), whose elements are the sender's heap objects; +0x18, +0x1C, +0x20 and +0x70 are the sender's pointers when set */
+#define SC_REQ_COUNT 0xA4u
+#define SC_REQ_READ_MIN (SC_REQ_COUNT + 4u)
+/* only the idx 2 request (submit 0xA9F960, vtable 0x12DF8C0) holds the list; the idx 0 one (0xA9FB30, built at 0x876E70, constructor 0xA9E060) ends around +0x88,
+ * so its +0xA4 is stack garbage. The pointer fields belong to the base class (0xA9DF80): all three */
+static int sc_req_has_list(unsigned idx, const unsigned char *req, unsigned n)
+{
+#ifdef SC_MODEL_BEFORE_REQPTR
+    (void)idx, (void)req, (void)n;
+    return 0;
+#else
+    uint32_t count;
+    if (idx != 2 || n < SC_REQ_READ_MIN) return 0;
+    memcpy(&count, req + SC_REQ_COUNT, 4);
+    return count != 0;
+#endif
+}
+/* may these bytes be submitted on the other PC? A request too short to check may not */
+static int sc_req_portable(unsigned idx, const unsigned char *req, unsigned n)
+{
+#ifdef SC_MODEL_BEFORE_REQPTR
+    (void)idx, (void)req, (void)n;
+    return 1;
+#else
+    static const unsigned ptr_off[] = {0x18u, 0x1Cu, 0x20u, 0x70u};
+    if (n < SC_REQ_READ_MIN || sc_req_has_list(idx, req, n)) return 0;
+    for (unsigned i = 0; i < sizeof ptr_off / sizeof ptr_off[0]; i++) {
+        uint32_t v;
+        memcpy(&v, req + ptr_off[i], 4);
+        if (v >= 0x10000u) return 0;
+    }
+    return 1;
+#endif
+}
 
 #endif

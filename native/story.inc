@@ -17,6 +17,7 @@ static void w_sm_reset(void);   /* door.inc */
 static im_grace g_im_grace;     /* ids this PC itself changed in the partner's copy (story grant, PICKUP / GRANT replay, its own GUI hand-over) */
 static int g_im_op;             /* inside a mirror operation of this file: no grace, no GRANT */
 static int w_session_running(void);
+#include "scene_logic.h"   /* sc_req_has_list / sc_req_portable: used here before scene.inc is included */
 /* scene032 (scene.inc, included after this file): the cutscene sync; g_sc_on 0 = the behaviour of rel032 below */
 static int g_sc_on;
 static void scene_sync_set(unsigned kind);
@@ -675,6 +676,14 @@ static unsigned demosub_common(int idx, void *self, void *req)
         if (sup) return sup;
     }
     unsigned r = o_demosub[idx](self, req);
+    if (r == 0xFFFFFFFFu && g_w_on && !g_w_replay) {   /* a refused submit left no trace in the log */
+        static unsigned refused_logs;
+        if (refused_logs++ < 20) {
+            char why[300] = "";
+            probe_stack((unsigned)__builtin_frame_address(0) + 4, why, sizeof why);
+            r2_log(W_LOG "scene submit %d refused (request %08x), stack:%s", idx, (unsigned)req, why);
+        }
+    }
     if (!g_w_on || g_w_replay || !g_w_scene || !req || r == 0xFFFFFFFFu) return r;
     unsigned char buf[0x400];
     unsigned n = g_w_scene_len > 0x400 ? 0x400 : g_w_scene_len;
@@ -686,6 +695,10 @@ static unsigned demosub_common(int idx, void *self, void *req)
     r2_log(W_LOG "scene submit %d (request %08x, vtable %08x, %u bytes, hash %08x) -> %u%s, stack:%s", idx, (unsigned)req, rd32((unsigned)req), n, h, r, g_cs && cs_active(g_cs) ? "" : " [no session]", stk);
     scene_recent_add(h);
     if (!g_cs || !cs_active(g_cs)) return r;
+    if (sc_req_has_list((unsigned)idx, buf, n)) {   /* nothing goes out (no SKEY either), so a partner with an older DLL is safe too */
+        r2_log(W_LOG "scene submit %d not sent: the player's own scene (the request holds a list of local objects), it stays on this PC (hash %08x)", idx, h);
+        return r;
+    }
     unsigned id = ++g_scene_id & 0xFF, total = (n + 79) / 80;
     if (g_sc_on) scene_own_started(idx, req, r, id);   /* scene032: the scene's key (SKEY before the chunks), its start stamp */
     for (unsigned c = 0; c < total; c++) {
@@ -728,6 +741,11 @@ static void scene_on_chunk(const cp_event *e)
     if (scene_recent_has(h) || !sdemo || !o_demosub[idx]) {
         g_scene_skip++;
         r2_log(W_LOG "SCENE %u skipped: %s (hash %08x)", idx, scene_recent_has(h) ? "this PC submitted the same request already" : "no sDemo / hook", h);
+        return;
+    }
+    if (!sc_req_portable(idx, asm_buf, n)) {
+        g_scene_skip++;
+        r2_log(W_LOG "SCENE %u skipped: %s (hash %08x)", idx, sc_req_has_list(idx, asm_buf, n) ? "the request holds a list of the other PC's objects" : "the request holds the other PC's pointers, or is too short to check", h);
         return;
     }
     static unsigned char req[0x600];

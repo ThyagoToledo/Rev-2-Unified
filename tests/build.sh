@@ -112,6 +112,9 @@ if ./build/test_scene_pre.exe > build/test_scene_pre.txt; then echo "FAIL: test_
 # (every creation while a scene starts or plays: a snake only the guest made at The Struggle's opening) the checks have to fail
 "$ZIG" cc $CF -DSC_MODEL_ACTOR_ANY -o build/test_scene_preactor.exe test_scene.c
 if ./build/test_scene_preactor.exe > build/test_scene_preactor.txt; then echo "FAIL: test_scene passes on the first actor rule (every creation during a scene)"; exit 1; fi
+# the grab scene crash (playtest 2026-12-28 15:17): built as the logic that sent and submitted every request the checks have to fail
+"$ZIG" cc $CF -DSC_MODEL_BEFORE_REQPTR -o build/test_scene_prereqptr.exe test_scene.c
+if ./build/test_scene_prereqptr.exe > build/test_scene_prereqptr.txt; then echo "FAIL: test_scene passes on the model before the request pointer check"; exit 1; fi
 "$ZIG" cc $CF -o build/test_radio.exe test_radio.c
 "$ZIG" cc $CF -o build/test_warp.exe test_warp.c
 # the warp back to a part start (run w1 2026-11-07 13:10: no player, black screen): built as the first version the checks have to fail

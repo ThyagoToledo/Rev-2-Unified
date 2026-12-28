@@ -339,6 +339,55 @@ static void vote_stale_cooldown(void)
     CHECK(!expired, "cooldown expires after 5000 ms for a retry of d1000");
 }
 
+static void req_set(unsigned char *req, unsigned off, uint32_t v) { memcpy(req + off, &v, 4); }
+
+/* playtest 2026-12-28 15:17: the grab scene's request crossed to the other PC and crashed it */
+static void req_portable(void)
+{
+    static const unsigned ptr_off[] = {0x18, 0x1C, 0x20, 0x70};
+    unsigned char req[0xC8];
+    memset(req, 0, sizeof req);
+    req_set(req, 0, 0x012DF8C0);
+    CHECK(!sc_req_has_list(2, req, sizeof req) && sc_req_portable(2, req, sizeof req), "a request without list and pointers is sent and submitted");
+
+    req_set(req, 0x18, 0x2A4F1000);
+    req_set(req, 0x70, 0x2B005214);
+    req_set(req, 0xA4, 1);
+    req_set(req, 0xB0, 0x2C110040);
+    CHECK(sc_req_has_list(2, req, sizeof req), "the playtest request (a list of one element) is not sent");
+    CHECK(!sc_req_portable(2, req, sizeof req), "the playtest request is not submitted on the other PC");
+
+    memset(req, 0, sizeof req);
+    req_set(req, 0xA4, 1);
+    CHECK(!sc_req_portable(2, req, sizeof req), "a list alone is not submitted");
+
+    for (int i = 0; i < 4; i++) {
+        memset(req, 0, sizeof req);
+        req_set(req, ptr_off[i], 0x10000);
+        CHECK(!sc_req_portable(2, req, sizeof req), "a pointer at +0x%x is not submitted", ptr_off[i]);
+        CHECK(!sc_req_has_list(2, req, sizeof req), "a pointer at +0x%x without list is still sent (the receiver needs its id and key)", ptr_off[i]);
+    }
+
+    memset(req, 0, sizeof req);
+    CHECK(!sc_req_portable(2, req, 0xA7), "a request too short to check is not submitted");
+
+    /* idx 0 / 1: the request ends before +0xA4, what is read there is stack garbage */
+    memset(req, 0, sizeof req);
+    req_set(req, 0xA4, 0x0019F3C8);
+    for (unsigned idx = 0; idx < 2; idx++) {
+        CHECK(!sc_req_has_list(idx, req, sizeof req), "idx %u has no list: it is sent", idx);
+        CHECK(sc_req_portable(idx, req, sizeof req), "idx %u with garbage at +0xa4 is submitted", idx);
+    }
+    CHECK(!sc_req_portable(2, req, sizeof req), "idx 2 with the same bytes is not submitted");
+
+    for (unsigned idx = 0; idx < 3; idx++)
+        for (int i = 0; i < 4; i++) {
+            memset(req, 0, sizeof req);
+            req_set(req, ptr_off[i], 0x2A4F1000);
+            CHECK(!sc_req_portable(idx, req, sizeof req), "idx %u: a pointer at +0x%x is not submitted", idx, ptr_off[i]);
+        }
+}
+
 int main(void)
 {
     barrier();
@@ -353,6 +402,7 @@ int main(void)
     clock_();
     vote_strip_clear();
     vote_stale_cooldown();
+    req_portable();
     printf("scene: %d checks, %d failed\n", n, bad);
     return bad != 0;
 }
