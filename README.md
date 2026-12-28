@@ -50,6 +50,7 @@ Rev-2-Unified/
 │   ├── wrec_logic.h            # Janela rotativa de inimigos (ate 128)
 │   ├── wrec_prio.h             # Delta encoding e prioridade por distancia (O6)
 │   ├── p2guns_logic.h          # Regras puras F3/F4: armas P2, bancada, Equal Loot
+│   ├── p2guns_weapons.h        # Catalogo estatico uWp*.arc e flags WhA/WrA
 │   ├── p2guns.inc              # Modulo autocontido (console net p2guns + lock)
 │   ├── d3d.c                   # Hooks Direct3D 9 + screenshots assincronas (O5)
 │   ├── menu.c / overlay.c      # Lobby, menu de pausa, rev2_coop.ini
@@ -58,7 +59,7 @@ Rev-2-Unified/
 ├── tests/                      # Suites C, modelos negativos, bot headless e benchmarks
 │   ├── build.sh                # Executor principal das suites + modelos negativos
 │   ├── run_net_tests.py        # Testes UDP reais com emulacao de perda/latencia
-│   ├── test_p2guns.c           # 254 checks (armas P2, Equal Loot, bancada, parser)
+│   ├── test_p2guns.c           # 281 checks (armas P2, catalogo, Equal Loot, bancada)
 │   ├── test_wrec_prio.c        # 13 checks (delta e prioridade de inimigos)
 │   └── bench_coop_net.c        # Stress test 110.000 pacotes (pool qin / O(1))
 ├── tools/                      # Scripts de auditoria read-only, instalador e console
@@ -68,7 +69,7 @@ Rev-2-Unified/
     ├── spec/                   # Especificacao tecnica do Rev 2 Unified
     ├── plan/                   # Plano refinado e planos detalhados F0-F6
     ├── reports/                # Auditoria F1 e metricas reais F0/F2
-    └── assets/                 # Identidade visual vetorial do projeto
+    └── assets/                 # Icone e identidade visual do projeto
 </pre>
 
 </details>
@@ -129,7 +130,7 @@ Para os modulos novos (compilados com `-Wall -Wextra -Werror`):
 
 ### Comandos previstos / disponiveis via console UDP (`tools/r2console.py`)
 
-- `net p2guns status` — estado de configuracao e lock da bancada (modulo `native/p2guns.inc`, pronto para integracao em `coop_game.inc` apos F1 runtime)
+- `net p2guns status` — estado de configuracao e lock da bancada (integrado em `coop_game.inc` via `lt_post`, validado ao vivo na Steam)
 - `net p2guns mode <0|1|2>` / `loot <0|1>` / `ammo <100..300>` / `hp <100..250>` / `bench`
 - `net host` / `net join` / `net status` / `net w status` — gerenciamento da sessao co-op e sincronizacao de mundo
 
@@ -144,18 +145,18 @@ Detalhes completos do protocolo de rede em [docs/protocol.md](docs/protocol.md) 
 | --- | --- | --- |
 | **F0** | Concluida | Toolchain instalada (JDK 25, Ghidra 12.2, Zig 0.16.0, ENet 1.3.18, x32dbg), baseline compilada e suites 100% verdes |
 | **F1 (assets)** | Concluida | Parsers exatos de `inventory.ivt` (7353 B), `key_item.key` (5932 B), `.mwp` (2248 B), `WeaponPartsTable.lvt` (4436 B) e headers `.lmt` |
-| **F1 (runtime)** | Pendente | Deploy controlado na pasta do jogo e medicoes ao vivo (armas/animacoes P2, lanterna, bancada, `REV2_LAYPROBE=1`) |
+| **F1 (runtime)** | Em fechamento | Boot, `iat 31/31`, 20/20 probes read-only, bytes de `0x7FF910`/`0x718610` e smoke `net p2guns` validados ao vivo (`PID 20896` e `PID 17544`); pendente apenas sessao humana guiada no Ep 1 |
 | **F2** | Concluida | O2 (log persistente), O3 (pool `qin` + drop O(1) + timer 1 ms), O4 (arena RX), O5 (screenshots async), O6 (delta/prioridade) |
-| **F3/F4 (base)** | Offline pronta | `p2guns_logic.h` (`254/0`), `p2guns.inc`, chaves em `rev2_coop.ini`, hook `Equal Loot` conservador em `EV_W_PICKUP` |
+| **F3/F4 (base)** | Integrada | `p2guns_logic.h`, `p2guns_weapons.h`, `p2guns.inc` (`lt_post`, `281/0`), chaves em `rev2_coop.ini`, fix `story.inc:81/110` e hook `Equal Loot` conservador em `EV_W_PICKUP` |
 | **F5** | Planejada | Issue #4, Ep 2–4, cutscene pos-load, poses `pmot.inc`, rejoin, split-screen + FusionFix |
 | **F6** | Planejada | Playtest completo, revisao multi-agente e empacotamento `.zip` final |
 
 Ultima bateria validada:
-- `native/build.sh`: exit `0` (`1,185,792` B, x86 32-bit, SHA-256 `3DEFDCF0436E2128DFF03A5EACE21EB697CF07CAAE6DBF1050426898780F614A`)
+- `native/build.sh`: exit `0` (`1,190,912` B, x86 32-bit, SHA-256 `03F8A0C6090AF8C8230991221EFFFE8CEB705574B971632B20D13A7C08E01BF1`)
 - `tests/build.sh`: exit `0` (todas as suites C e modelos negativos aprovados)
-- `test_p2guns`: `254 checks, 0 failed`
+- `test_p2guns`: `281 checks, 0 failed`
 - `test_wrec_prio`: `13 checks, 0 failed`
-- `bench_coop_net`: `36 checks, 0 failed` (`110,000` pacotes, melhor marca `219 ns/pkt`)
+- `bench_coop_net`: `36 checks, 0 failed` (`110,000` pacotes, melhor marca `222 ns/pkt`)
 - `run_net_tests.py`: `RESULT: all passed` (`clean`, `lan`, `wan`, `loss15`, `harsh`, `build-gate`, `tag-ok`, `downed`, `bot-ctl`)
 
 Consulte o planejamento completo em [docs/plan/plano-refinado-pos-f2-2026-12-28.md](docs/plan/plano-refinado-pos-f2-2026-12-28.md).
@@ -166,6 +167,7 @@ Consulte o planejamento completo em [docs/plan/plano-refinado-pos-f2-2026-12-28.
 
 ## Licenca e Creditos
 
+- Coautoria e colaboracao do projeto **Rev 2 Unified**: **FeronZerbana** (junto ao autor e mantenedor **ThyagoToledo**).
 - Este projeto e distribuido sob a licenca **MIT** ([LICENSE](LICENSE)).
 - Baseado no trabalho open-source MIT `revelations2-coop` (avisos de copyright preservados em `LICENSE`) e na biblioteca **ENet 1.3.18** (MIT, [docs/enet-license.txt](docs/enet-license.txt)).
 - Padroes de compatibilidade e pesquisa apoiados em `FusionFix` (ThirteenAG, MIT) e `RERevFix` (Lyall, MIT).
