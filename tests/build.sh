@@ -132,7 +132,7 @@ if ./build/test_scene_prereqptr.exe > build/test_scene_prereqptr.txt; then echo 
 "$ZIG" cc $CF -DSC_MODEL_BEFORE_SFHOLD -o build/test_scene_presfhold.exe test_scene.c
 if ./build/test_scene_presfhold.exe > build/test_scene_presfhold.txt; then echo "FAIL: test_scene passes on the model before the scenario marker hold"; exit 1; fi
 # shelf scene: the partner's blows still go out, and the no-holder escape waits it out and a moment more; built without each rule the checks have to fail
-for m in SHELF_MHIT SHELF_HOLD SHELF_GRACE; do
+for m in SHELF_MHIT SHELF_HOLD SHELF_GRACE SHELF_TURN BOARD_BREAK BOXBREAK SHELF_FRESH WINDOW SHELF_END; do
     "$ZIG" cc $CF -DOS_MODEL_BEFORE_$m -o build/test_objsync_pre_$m.exe test_objsync.c
     if ./build/test_objsync_pre_$m.exe > build/test_objsync_pre_$m.txt; then echo "FAIL: test_objsync passes on the model OS_MODEL_BEFORE_$m"; exit 1; fi
 done
@@ -197,6 +197,8 @@ if ./build/test_stride.exe > build/test_stride.txt; then tail -1 build/test_stri
 if ./build/test_stride_pre.exe > build/test_stride_pre.txt; then echo "FAIL: test_stride passes on the model before the stride fix"; exit 1; fi
 "$ZIG" cc $CF -DSD_MODEL_BEFORE_DIR -o build/test_stride_predir.exe test_stride.c ../native/coop_proto.c
 if ./build/test_stride_predir.exe > build/test_stride_predir.txt; then echo "FAIL: test_stride passes on the model before the direction fix"; exit 1; fi
+"$ZIG" cc $CF -DSD_MODEL_BEFORE_DASH -o build/test_stride_predash.exe test_stride.c ../native/coop_proto.c
+if ./build/test_stride_predash.exe > build/test_stride_predash.txt; then echo "FAIL: test_stride passes on the model before the fast run"; exit 1; fi
 # combat4 (notes\combat4.md): the partner's inventory copy follows its owner (consumed items, rounds, herbs, the GUI hand-over, checkpoint / retry), the puppet's hand
 # follows an empty hand and the light, the partner's throw is shown with its damage once; built as rev2-int 7f75163 (only PICKUP / GRANT, the hand set for slots 1..3, no throw) the checks have to fail
 "$ZIG" cc $CF -o build/test_combat4.exe test_combat4.c

@@ -13,7 +13,7 @@
  * Break / Broken. A co-op change whose actor is the partner's puppet is this PC's replay and is not sent back. Shutters and pair co-op models get the stock press handler's steps before Act. */
 #define SSETMODEL_CELL 0x1581920u
 #include "objsync_logic.h"
-typedef struct { unsigned obj; int a; unsigned b, c; int act; unsigned char used, ok, kind; unsigned seen; os_prop_t prop; unsigned rp_t; } wsm_t;   /* seen: tick of the last scan that found the object; rp_t: when the partner's press was replayed on it here (os_replay_echo) */
+typedef struct { unsigned obj; int a; unsigned b, c; int act; unsigned char used, ok, kind; unsigned seen; os_prop_t prop; unsigned rp_t; unsigned char win_rp; } wsm_t;   /* seen: tick of the last scan that found the object; rp_t: when the partner's press was replayed on it here (os_replay_echo) */
 static wsm_t g_wsm[192];
 static void os_sm_learn_xf(wsm_t *e, unsigned o);   /* objsync.inc */
 static unsigned pm_sm_fill(unsigned o, int kind, int act, unsigned char *body, unsigned len, unsigned cap);   /* 0.3.2 anim032 (pmot.inc): a skipped lever / board / rock step carries the handle's motion */
@@ -24,6 +24,7 @@ static unsigned g_w_sm_echo_skip, g_w_sm_move_skip, g_w_sm_move_refused, g_w_sm_
 static struct { unsigned obj, since; } g_w_acc_hold[8];
 static struct { unsigned obj, t; int a; unsigned b, c; } g_w_rp_check;   /* the last replayed press: still in the waiting action 0.5 s later = refused on this PC */
 static int g_w_sm_sync = 1, g_w_sm_log = 200;
+static int g_w_shelf_peer_end;   /* the partner's shelf reached action 7 (os_shelf_end_news), cleared when the scene ends */
 static unsigned g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_missing, g_w_sm_same, g_w_sm_scan_t, g_w_sm_first, g_w_sm_n, g_w_sm_quiet_until, g_w_sm_throttled, g_w_sm_skipped_coop;
 static unsigned g_w_sm_cap = 192;
 static int g_w_sm_coop;   /* `net w doors coop 1`: co-op set models (uSmCoopBase family) are mirrored too, with the sender's human as the action's actor (stage 6d, research, off by default) */
@@ -160,6 +161,7 @@ static void w_sm_scan(int send)
             wsm_t *e = &g_wsm[slot];
             e->seen = now;
             if (e->obj != o) {   /* the object was re-created: learn */
+                e->win_rp = 0;
                 e->obj = o, e->act = act, e->kind = (unsigned char)w_sm_kind(o), e->ok = !os_is_coop(e->kind);
                 os_sm_learn_xf(e, o);
                 continue;
@@ -167,14 +169,16 @@ static void w_sm_scan(int send)
             if (e->act == act) continue;
             int prev = e->act;
             e->act = act;
-            if (!send || (int)(now - g_w_sm_quiet_until) < 0) continue;
+            int win = os_window_echo(e->win_rp, prev, act);
+            e->win_rp = 0;
+            if (win || !send || (int)(now - g_w_sm_quiet_until) < 0) continue;
             int actor = os_is_coop(e->kind) || os_is_move(e->kind) ? w_sm_actor_rel(o) : OS_ACT_NONE;
             if (os_replay_echo(e->kind, act, actor, e->rp_t, now)) {   /* our own replay of the partner's press, whatever the action instance says (osPB 07:22:56) */
                 g_w_sm_echo_skip++;
                 r2_log(W_LOG "DOOR coop: (%d,%u,%u) action %d -> %d right after the replay of the partner's press (actor %d): not sent back", l.a, l.b, l.c, prev, act, actor);
                 continue;
             }
-            if (!os_door_send(e->kind, act, actor, g_w_sm_coop)) {   /* co-op without `doors coop`, the echo of our own replay, a push / pickup (the transform goes by PROP) */
+            if (!os_door_send(e->kind, act, actor, g_w_sm_coop) && !os_shelf_end_news(l.a, l.b, l.c, act)) {   /* co-op without `doors coop`, the echo of our own replay, a push / pickup (the transform goes by PROP) */
                 if (os_is_coop(e->kind) && actor == OS_ACT_REMOTE) g_w_sm_echo_skip++;
                 else if (os_is_move(e->kind)) g_w_sm_move_skip++;
                 continue;
@@ -238,6 +242,7 @@ static void w_sm_event(const cp_event *e)
     memcpy(&a, e->body, 4), memcpy(&act, e->body + 8, 4), memcpy(&prev, e->body + 12, 4);
     unsigned b = e->body[4] | (e->body[5] << 8), c = e->body[6] | (e->body[7] << 8);
     g_w_sm_rx++;
+    if (os_shelf_end_news(a, b, c, act)) g_w_shelf_peer_end = 1;
     unsigned o = w_find_active(SSETMODEL_CELL, a, b, c);
     int coop_ev = e->len >= 18 && e->body[16];
     if (!o && coop_ev && e->len >= 31 && (o = w_sm_alias(e->body + 18, e->body[30])) != 0) {   /* stage 10: the other stage's id of a border shutter */
@@ -309,6 +314,7 @@ static void w_sm_event(const cp_event *e)
                act_fn == 0x81BC40u ? (plan == OS_RP_FULL ? "the stock press steps + Act" : "the Act virtual") : "the bare event start", ovr ? ", mAccessType held at 0" : "", (int)rd32(o + 0x1A54));
         return;
     }
+    unsigned class_dti = 0;
     if (!coop) {   /* stage 10: push boxes / carried objects: only what needs no actor (os_door_apply) */
         int la = os_is_move(kind) ? w_sm_actor_rel(o) : OS_ACT_NONE;
         if (!os_door_apply(kind, act, la)) {
@@ -351,6 +357,7 @@ static void w_sm_event(const cp_event *e)
             chain_buf[sizeof chain_buf - 1] = 0;
             int listed = os_plain_allow(chain_buf, act);
             unsigned dti = listed ? 0 : w_sm_act_dti(o, act);
+            class_dti = dti;
             if (!listed && !os_act_class_allow(dti, act)) {
                 static unsigned unsafe_logs;
                 char ucn[100];
@@ -358,7 +365,7 @@ static void w_sm_event(const cp_event *e)
                 if (unsafe_logs++ < 80) r2_log(W_LOG "DOOR skipped unsafe replay: %s (%d,%u,%u) action %d -> %d (fail-closed allowlist, action class DTI %08x)", w_class(o, ucn, sizeof ucn), a, b, c, (int)rd32(o + 0x1A54), act, dti);
                 return;
             }
-            if (!listed && os_open_stale(dti, (int)rd32(o + 0x1A54))) {
+            if (!listed && (os_open_stale(dti, (int)rd32(o + 0x1A54)) || os_box_stale(dti, (int)rd32(o + 0x1A54), rd32(o + 0x37B8)))) {
                 g_w_sm_same++;
                 return;
             }
@@ -385,17 +392,23 @@ static void w_sm_event(const cp_event *e)
     }
     unsigned vt = rd32(o), fn = rd32(vt + 0xB8);
     if (fn < 0x400000 || fn > 0x1400000) return;
+    int asked = act;
+    if (!coop && act == 2) act = os_window_act(w_sm_act_dti(o, 1), act, (int)rd32(o + 0x1A54), (int)(rd32(o + 0x4358) & 0xFFu));
     unsigned args[6] = {o, (unsigned)act, 1, 0, 0xFFFFFFFFu, 0};
     char cn[100];
     int before = (int)rd32(o + 0x1A54);
+    if (class_dti == OS_DTI_BOX_BREAK) {   /* only the breaking PC drops the item (objsync_logic.h) */
+        unsigned flags = rd32(o + 0x4530) | OS_BOX_NO_DROP;
+        wr(o + 0x4530, &flags, 4);
+    }
     g_w_replay++;
     do_call(2, fn, args, 6);
     g_w_replay--;
     int after = (int)rd32(o + 0x1A54);
     for (int j = 0; j < (int)g_w_sm_cap; j++)   /* the scan must not send what this replay changed */
-        if (g_wsm[j].used && g_wsm[j].a == a && g_wsm[j].b == b && g_wsm[j].c == c) g_wsm[j].act = after;
+        if (g_wsm[j].used && g_wsm[j].a == a && g_wsm[j].b == b && g_wsm[j].c == c) g_wsm[j].act = after, g_wsm[j].win_rp = act != asked;
     g_w_sm_applied++;
-    if ((int)g_w_sm_applied < g_w_sm_log) r2_log(W_LOG "DOOR applied: %s layout (%d,%u,%u) action %d -> %d (asked %d, sender had %d before)", w_class(o, cn, sizeof cn), a, b, c, before, after, act, prev);
+    if ((int)g_w_sm_applied < g_w_sm_log) r2_log(W_LOG "DOOR applied: %s layout (%d,%u,%u) action %d -> %d (asked %d, sender had %d before)", w_class(o, cn, sizeof cn), a, b, c, before, after, asked, prev);
 }
 
 /* Stage 6f: `net w smtrace <a> <b> <c> [lines]` / `net w smtrace off`: a per-frame change log of ONE set model (the co-op door chain, 6e left no timeline): the words of its embedded action manager

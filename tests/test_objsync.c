@@ -521,13 +521,36 @@ static void t_levers(void)
 /* 0.3.2 audit of the hand-operated set models (every set-model action class that sends a player event; decompiled, notes guest-interaction.md 7f): besides the levers
  * two classes read the operating character with no null check in an action start: uSmBarBoard (Break 1) and uSmDrilledRock (Breaking 1, Cancel 3). Their other steps
  * (Wait, BreakFinish, Broken / Wait, Broken) need no character and stay replayed. Built with -DOS_MODEL_BEFORE_OPS (both plain) the checks of the skipped steps fail. */
+/* wooden boxes: only the break class, only action 1, and never twice */
+static void t_box_break(void)
+{
+    CHECK(os_act_class_allow(0x1576D08u, 1));
+    CHECK(!os_act_class_allow(0x1576D08u, 0) && !os_act_class_allow(0x1576D08u, 2) && !os_act_class_allow(0x1576D08u, (int)0x80000000u));
+    CHECK(!os_act_class_allow(0x1576CE8u, 1) && !os_act_class_allow(0, 1) && !os_act_class_allow(0x1576D09u, 1));   /* the box's Wait, unknown, a neighbour */
+    CHECK(!os_box_stale(0x1576D08u, 0, 0) && !os_box_stale(0x1576D08u, 0, 0x40000000u));
+    CHECK(os_box_stale(0x1576D08u, 1, 0) && os_box_stale(0x1576D08u, 0, 0x80000000u));
+    CHECK(!os_box_stale(0x156CEC0u, 1, 0x80000000u));
+}
+
+/* glass: a received 2 on a whole pane runs Break, and Break's own step to 2 stays here */
+static void t_window(void)
+{
+    CHECK(os_window_act(0x1570D7Cu, 2, 0, 0) == 1 && os_window_act(0x1570D7Cu, 2, 4, 0) == 1);
+    CHECK(os_window_act(0x1570D7Cu, 2, 0, 1) == 2 && os_window_act(0x1570D7Cu, 2, 3, 0) == 2 && os_window_act(0x1570D7Cu, 2, 1, 0) == 2);
+    CHECK(os_window_act(0x1570D7Cu, 4, 0, 0) == 4 && os_window_act(0x1570D7Cu, 0, 4, 0) == 0);
+    CHECK(os_window_act(0x1570D1Cu, 2, 0, 0) == 2 && os_window_act(0, 2, 0, 0) == 2);   /* other set models keep their 2 */
+    CHECK(os_window_echo(1, 1, 2));
+    CHECK(!os_window_echo(0, 1, 2) && !os_window_echo(1, 0, 2) && !os_window_echo(1, 1, 3));
+}
+
 static void t_operated(void)
 {
     const char *board = "vtable exe+ee1520, DTI 0156a2dc: uSm1826(43a0) : uSmBarBoard(43a0) : uSetModel(4350)";       /* (100,0,16), (101,1,4), (203,0,9), ... 9 layouts */
     const char *rock = "vtable exe+f0f800, DTI 0156e004: uSm1813(43c0) : uSmDrilledRock(43c0) : uSetModel(4350)";     /* (201,0,0), (201,0,1), (203,0,0), ... 8 layouts */
     int kb = os_kind_of(board), kr = os_kind_of(rock);
-    CHECK(!os_door_apply(kb, 1, OS_ACT_NONE));   /* Break */
-    CHECK(os_door_apply(kb, 0, OS_ACT_NONE) && os_door_apply(kb, 2, OS_ACT_NONE) && os_door_apply(kb, 3, OS_ACT_NONE));
+    for (int a = 0; a <= 8; a++) CHECK(os_door_apply(kb, a, OS_ACT_NONE) == (a != 4));   /* 4 = Break, the only class that dereferences the breaker */
+    CHECK(!os_door_apply_safe(board, kb, 4, OS_ACT_NONE));   /* the partner's crash: (100,0,16) action 0 -> 4 */
+    CHECK(os_door_apply_safe(board, kb, 5, OS_ACT_NONE) && os_door_apply_safe(board, kb, 8, OS_ACT_NONE));   /* the rest of the measured sequence still lands */
     CHECK(!os_door_apply(kr, 1, OS_ACT_NONE));   /* Breaking */
     CHECK(!os_door_apply(kr, 3, OS_ACT_NONE));   /* Cancel */
     CHECK(os_door_apply(kr, 0, OS_ACT_NONE) && os_door_apply(kr, 2, OS_ACT_NONE));
@@ -710,6 +733,99 @@ static void t_shelf_scene(void)
     CHECK(os_shelf_scene_step(&s, 100, 1, 1, 9000u));
 }
 
+/* action 6 -> 7 where Claire is a puppet */
+static void t_shelf_end(void)
+{
+    CHECK(os_shelf_end_news(OS_SHELF_A, OS_SHELF_B, OS_SHELF_C, 7));
+    CHECK(!os_shelf_end_news(OS_SHELF_A, OS_SHELF_B, OS_SHELF_C, 6) && !os_shelf_end_news(OS_SHELF_A, OS_SHELF_B, OS_SHELF_C, 0));
+    CHECK(!os_shelf_end_news(OS_SHELF_ENEMY_A, OS_SHELF_ENEMY_B, OS_SHELF_ENEMY_C, 7));
+    const os_shelf_end_in ok = {.area = 100, .coop = 1, .sf206 = 1, .peer_end = 1, .act = 6, .me_moira = 1, .claire_puppet = 1};
+    int done = 0;
+    CHECK(os_shelf_end_step(&done, &ok) == 1);
+    CHECK(!os_shelf_end_step(&done, &ok));   /* once per scene */
+    os_shelf_end_in in = ok;
+    done = 0, in.peer_end = 0;
+    CHECK(!os_shelf_end_step(&done, &in));   /* the partner has not got there, SF[207] off */
+    in.sf207 = 1;
+    CHECK(os_shelf_end_step(&done, &in) == 1);   /* the fallback: an older partner */
+#define DENY(field, value) done = 0, in = ok, in.field = value; CHECK(!os_shelf_end_step(&done, &in))
+    DENY(area, 101);
+    DENY(coop, 0);
+    DENY(sf206, 0);
+    DENY(act, 5);   /* never turned: SF[207] releases her as before */
+    DENY(act, 7);
+    DENY(act, 0);   /* the shelf has left the scene */
+    DENY(act, 1);
+    DENY(me_moira, 0);
+    DENY(claire_puppet, 0);
+    DENY(zombie_alive, 1);
+#undef DENY
+    done = 0;
+    CHECK(os_shelf_end_step(&done, &ok) == 1);
+    in = ok, in.sf206 = 0;
+    CHECK(!os_shelf_end_step(&done, &in));
+    CHECK(os_shelf_end_step(&done, &ok) == 1);
+
+    /* Moira's way out does not look at the shelf's action: SF[207] plus 5 s, then the 15 s escape, with the shelf left in 6 or 7 */
+    os_shelf_scene_t sc = {0};
+    CHECK(os_shelf_scene_step(&sc, 100, 1, 1, 1000) == 1);
+    CHECK(os_shelf_scene_step(&sc, 100, 1, 1, 1000 + OS_SHELF_END_GRACE_MS) == 0);
+    CHECK(os_hold_no_holder_escape(1, 0, 0, 0, os_no_holder_escape_ms(0), 1, 0));
+}
+
+static void t_shelf_turn(void)
+{
+    const os_shelf_turn_in ok = {.area = 100, .coop = 1, .sf206 = 1, .sf237 = 1, .act = 5, .state = 3, .me_moira = 1, .claire_puppet = 1, .zombie = 1};
+    os_shelf_turn_in quiet = ok;
+    quiet.sf237 = 0;
+    int done = 0;
+    CHECK(!os_shelf_turn_step(&done, &quiet));
+    CHECK(os_shelf_turn_step(&done, &ok) == 1);
+    CHECK(!os_shelf_turn_step(&done, &ok));   /* once per scene */
+    CHECK(!os_shelf_turn_step(&done, &quiet) && !os_shelf_turn_step(&done, &ok));
+
+    /* SF[237] left on by an earlier attempt never turns the shelf */
+    done = 0;
+    CHECK(!os_shelf_turn_step(&done, &ok));
+    CHECK(!os_shelf_turn_step(&done, &ok));
+
+    /* SF[237] ahead of state 3 stays pending */
+    os_shelf_turn_in in = ok;
+    done = 1, in.state = 1;
+    CHECK(!os_shelf_turn_step(&done, &in));
+    CHECK(os_shelf_turn_step(&done, &ok) == 1);
+    done = 1, in = ok, in.state = 4;
+    CHECK(os_shelf_turn_step(&done, &in) == 1);
+
+    /* every condition denied */
+#define DENY(field, value) done = 1, in = ok, in.field = value; CHECK(!os_shelf_turn_step(&done, &in))
+    DENY(area, 101);
+    DENY(coop, 0);
+    DENY(sf206, 0);
+    DENY(sf207, 1);
+    DENY(sf237, 0);
+    DENY(act, 6);
+    DENY(act, 1);
+    DENY(state, 2);
+    DENY(state, -1);
+    DENY(me_moira, 0);       /* Claire's PC */
+    DENY(claire_puppet, 0);  /* a local Claire: the stock turns by itself */
+    DENY(zombie, 0);
+#undef DENY
+
+    /* the end of the scene and another area arm it again */
+    done = 1;
+    CHECK(os_shelf_turn_step(&done, &ok) == 1);
+    in = ok, in.sf207 = 1;
+    CHECK(!os_shelf_turn_step(&done, &in));
+    CHECK(!os_shelf_turn_step(&done, &quiet));
+    CHECK(os_shelf_turn_step(&done, &ok) == 1);
+    in = ok, in.area = 101;
+    CHECK(!os_shelf_turn_step(&done, &in));
+    CHECK(!os_shelf_turn_step(&done, &quiet));
+    CHECK(os_shelf_turn_step(&done, &ok) == 1);
+}
+
 int main(void)
 {
     t_kinds();
@@ -725,12 +841,16 @@ int main(void)
     t_digest();
     t_levers();
     t_operated();
+    t_box_break();
+    t_window();
     t_remodel();
     t_door140();
     t_allowlist();
     t_actclass();
     t_shelf_ambush();
     t_shelf_scene();
+    t_shelf_turn();
+    t_shelf_end();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else

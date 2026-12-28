@@ -33,14 +33,40 @@ static void test_receiver(void)
     /* a garbage byte from the wire never reaches the engine */
     for (unsigned n = 0; n < 256; n++) {
         uint8_t v = sd_next(0, 3, (uint8_t)n, 1.0f, 0);
-        CHECK(v == SD_WALK || v == SD_RUN || v == SD_HURT);
+        CHECK(v == SD_WALK || v == SD_RUN || v == SD_HURT || v == SD_DASH || v == SD_SPRINT);
+    }
+}
+
+/* the fast run: the owner's classes 10 / 11 / 13 reach the puppet, and never stay in the record after it */
+static void test_dash(void)
+{
+    static const uint8_t fast[] = {SD_DASH, SD_SPRINT};
+    CHECK(sd_wire(10) == 11 && sd_wire(11) == 11 && sd_wire(13) == 13);
+    CHECK(sd_wire(12) == 0 && sd_wire(14) == 0 && sd_wire(0x10B) == 0);
+    for (unsigned i = 0; i < 2; i++) {
+        uint8_t v = fast[i];
+        CHECK(sd_next(SD_RUN, 3, v, 1.0f, 0) == v);
+        CHECK(sd_next(0, 4, v, 0.3f, 0) == v);
+        CHECK(sd_next(v, 3, SD_RUN, 1.0f, 0) == SD_RUN);
+        CHECK(sd_next(v, 3, 0, 0.0f, 0) == SD_IDLE);   /* the owner stops */
+        CHECK(sd_next(v, 17, v, 1.0f, 0) == SD_IDLE);  /* another action */
+        CHECK(sd_next(v, 3, v, 1.0f, 1) == SD_IDLE);   /* blocked or expired */
+        CHECK(sd_next(v, 0, 0, 0.0f, 1) == SD_IDLE);
+        /* an older receiver takes only 7..9 from the wire, so it keeps the trot it shows today */
+        CHECK(v < SD_WALK || v > SD_HURT);
+        cp_msg a, b;
+        uint8_t buf[256];
+        memset(&a, 0, sizeof a);
+        a.type = CP_STATE, a.u.state.action = 3, a.u.state.stride = v;
+        size_t n = cp_encode(&a, buf, sizeof buf);
+        CHECK(n == 60 && cp_decode(buf, n, &b) && b.u.state.stride == v);
     }
 }
 
 static void test_wire(void)
 {
     CHECK(sd_wire(7) == 7 && sd_wire(8) == 8 && sd_wire(9) == 9);
-    CHECK(sd_wire(0) == 0 && sd_wire(6) == 0 && sd_wire(10) == 0 && sd_wire(0x10) == 0 && sd_wire(0x107) == 0);
+    CHECK(sd_wire(0) == 0 && sd_wire(6) == 0 && sd_wire(0x10) == 0 && sd_wire(0x107) == 0);
     cp_msg a, b;
     uint8_t with[256], without[256];
     memset(&a, 0, sizeof a);
@@ -85,6 +111,7 @@ int main(void)
     test_receiver();
     test_direction();
     test_wire();
+    test_dash();
     printf("test_stride: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

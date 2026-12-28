@@ -29,7 +29,7 @@ enum os_kind {
     OS_MOVE_OTHER,     /* another uSmMoveBox class */
     OS_SCRIPTED        /* the finale helicopters (uSmLastHelicopter, uSmSoftEventHeli*): moved by the stage's own script and mover units, never mirrored (live allepP16 / P20: replaying their actions killed the game at stage 454) */
     ,OS_LEVER_OP       /* 0.3.2 (pair run g032g4g): levers whose pull / push-back actions (1 OnMove, 3 OffMove) dereference the pulling character without a null check: uSm1840 (a uSmLever: exe+3c4179, `class id & 0xfff == 0x840`) and the uSmLeverOnOff family (exe 0x7c8950 / 0x7c8820); the receiver plays only the end poses (0 Off, 2 On, 4 OnReturn) */
-    ,OS_BOARD_OP       /* 0.3.2 audit: uSmBarBoard (the planks across doors): its Break start (action 1, 0x743130) calls the operator's ChangeAction through a pointer that is null on the receiver (FUN_00743d80(null) = 0 -> (*op)->vf 0xB8): only 1 is skipped */
+    ,OS_BOARD_OP       /* 0.3.2 audit: uSmBarBoard (the planks across doors): its Break start (0x743130) calls the operator's ChangeAction through a pointer that is null on the receiver: only that class is skipped (OS_BOARD_BREAK) */
     ,OS_ROCK_OP        /* 0.3.2 audit: uSmDrilledRock: Breaking (1, 0x786D00) and Cancel (3, 0x786DC0) read the operator (+0x24) with no null check: 1 and 3 are skipped; Wait (0) and Broken (2) are replayed */
     ,OS_REMODEL_OP     /* 0.3.6 (issues #2 / #3 of the public repo, real logs of #1): uSmRemodelTable = the weapon bench (uSm1857 (100,9,0) ...): its Remodel action (1, cSmRemodelTableAction Start 0x7FF910) takes the user from action+0xC and, with the game's own net session off (our co-op), calls the player-number getter 0x6FCDB0 on it with no null check: a bare ChangeAction on the other PC crashed the guest (AV exe+2fcdb0, read 0x790C, 12 ms after `DOOR applied`). The bench screen is each human's own: never sent, never replayed */
     ,OS_DOOR_BREAK_OP  /* Wave 7 (live_ep1_crash_2026-12-28): uSm0140 iron-plate door action 5 (force/break, sm0000PlA/cam) crashed with AV exe+37c915 (read 0, eax=0 esi=0, 3 ms after DOOR applied) without a user actor */
@@ -110,12 +110,19 @@ static int os_door_send(int kind, int act, int actor, int coop_mode)
     return 1;
 }
 
+/* uSmBarBoard's one action table (exe+12e1850, shared by uSm1826): 0..3 Wait, 4 Break, 5..7 BreakFinish, 8 Broken */
+#define OS_BOARD_BREAK 4
+
 /* the receiver got DOOR for a set model that is not co-op: apply it with ChangeAction(act, 1, 0, -1, 0)? (local_actor: the actor of this PC's copy) */
 static int os_door_apply(int kind, int act, int local_actor)
 {
     if (kind == OS_SCRIPTED || kind == OS_REMODEL_OP) return 0;   /* OS_REMODEL_OP (0.3.6): neither the use (1) nor the return to waiting (0) of the bench: a bare ChangeAction has no user and crashed the partner, and a `0` would end the screen this PC's own human may have open */
     if (kind == OS_LEVER_OP) return act != 1 && act != 3;   /* 0.3.2: the pull (1) and the push-back (3) need the puller's character on this PC (a bare ChangeAction crashed the host: AV exe+3c4179, g032g4g); the end poses need none (decompiled starts 0x7c3f00 / 0x7c4040 / 0x7c41f0, OnOff 0x7c87b0 / 0x7c8900 / 0x7c8a20) */
-    if (kind == OS_BOARD_OP) return act != 1;   /* 0.3.2 audit: the board's Break needs the breaking character; Wait 0 / BreakFinish 2 / Broken 3 need none (0x7433E0 / 0x743290 / 0x743330) */
+#ifndef OS_MODEL_BEFORE_BOARD_BREAK
+    if (kind == OS_BOARD_OP) return act != OS_BOARD_BREAK;   /* Wait 0..3 / BreakFinish 5..7 / Broken 8 need no character (starts 0x7433E0 / 0x743290 / 0x743330) */
+#else
+    if (kind == OS_BOARD_OP) return act != 1;
+#endif
     if (kind == OS_ROCK_OP) return act != 1 && act != 3;   /* 0.3.2 audit: Breaking 1 / Cancel 3 need the operator; Wait 0 (0x786DF0, its helper 0x787F40 checks for null) / Broken 2 (0x786D70) need none */
     if (kind == OS_DOOR_BREAK_OP) return act != 5;   /* Wave 7: uSm0140 force/break action 5 needs the operating actor; skip bare ChangeAction(5) */
 #ifndef OS_MODEL_RELEASE020
@@ -151,6 +158,13 @@ static int os_plain_allow(const char *chain, int act)
 #define OS_DTI_OPEN_HAND 0x156CEC0u
 #define OS_DTI_DOOR_WAIT 0x156CFC4u
 static int os_act_is_open_hand(int act) { return act == 4 || act == 13 || act == 14 || act == 17; }
+/* SmWoodBoxActBreak (uSm1420 / uSm1430 / uSmWoodBox) is safe without an actor: its start 0x803380, update 0x800CC0 and the box's vtable calls read only the owner. The start drops the
+ * item unless bit 1 of +0x4530 is set, and it runs a frame after ChangeAction, so the bit is left set: the box is removed and re-reads +0x4530 from the layout when it is created again */
+#define OS_DTI_BOX_BREAK 0x1576D08u
+#define OS_BOX_NO_DROP 2u
+/* a box this PC already broke (or is about to: its Wait update breaks it on bit 31 of +0x37B8) is not broken again */
+static int os_box_stale(unsigned dti, int local_act, unsigned flags37b8) { return dti == OS_DTI_BOX_BREAK && (local_act == 1 || (flags37b8 & 0x80000000u)); }
+
 static int os_act_class_allow(unsigned dti, int act)
 {
 #ifdef OS_MODEL_BEFORE_ACTCLASS
@@ -159,12 +173,30 @@ static int os_act_class_allow(unsigned dti, int act)
 #else
     if (dti == OS_DTI_OPEN_HAND) return os_act_is_open_hand(act);
     if (dti == OS_DTI_DOOR_WAIT) return act == 2;
+#ifndef OS_MODEL_BEFORE_BOXBREAK
+    if (dti == OS_DTI_BOX_BREAK) return act == 1;
+#endif
     return 0;
 #endif
 }
 
 /* an opening that arrives at a copy already open / opening would close the door and open it again */
 static int os_open_stale(unsigned dti, int local_act) { return dti == OS_DTI_OPEN_HAND && (local_act == 2 || os_act_is_open_hand(local_act)); }
+
+/* uSmWindow's table (exe+1335f78): 0 Wait, 1 Break, 2 cSmWindowAction, 3 Broken, 4 Crack. Break lasts one frame, so the sender reports 2, the base class, which draws nothing: on a pane
+ * still whole (Wait / Crack, +0x4358 == 0) the receiver runs Break instead (start 0x7A4420 reads no actor; its update goes to 2). */
+#define OS_DTI_WINDOW_BREAK 0x1570D7Cu
+static int os_window_act(unsigned dti_of_1, int act, int local_act, int broke)
+{
+#ifdef OS_MODEL_BEFORE_WINDOW
+    (void)dti_of_1, (void)local_act, (void)broke;
+    return act;
+#else
+    return dti_of_1 == OS_DTI_WINDOW_BREAK && act == 2 && (local_act == 0 || local_act == 4) && !broke ? 1 : act;
+#endif
+}
+/* the replayed Break ends in 2 by itself a frame later: that step is not sent back */
+static int os_window_echo(int replayed, int prev, int act) { return replayed && prev == 1 && act == 2; }
 
 static int os_door_apply_safe(const char *chain, int kind, int act, int local_actor)
 {
@@ -367,6 +399,55 @@ static int os_shelf_enemy_scripted(int enemy_a, unsigned enemy_b, unsigned enemy
 #else
     if (enemy_a != OS_SHELF_ENEMY_A || enemy_b != OS_SHELF_ENEMY_B || enemy_c != OS_SHELF_ENEMY_C) return 0;
     return shelf_act == 5 || shelf_act == 6;
+#endif
+}
+
+/* The stock turns shelf action 5 into 6 (0x7DB7F0) only when Claire passes vtable+0xE0, which refuses a remote puppet. Where she is one, the turn is repeated once per scene,
+ * whatever the network role (in the measured game Moira's PC hosted). SF[237] is set by action 6 only: rising during this scene while this shelf is still in action 5, it came from the other PC. One already on when the scene
+ * starts (a retried attempt) does not count: the turn would run before Claire's. *step: 0 nothing seen, 1 SF[237] seen off in this scene, 2 turned. */
+#define OS_SHELF_SF_TURNED 237
+typedef struct { unsigned area; int coop, sf206, sf207, sf237, act, state, me_moira, claire_puppet, zombie; } os_shelf_turn_in;
+static int os_shelf_turn_step(int *step, const os_shelf_turn_in *in)
+{
+#ifdef OS_MODEL_BEFORE_SHELF_TURN
+    (void)step, (void)in;
+    return 0;
+#else
+    if (in->area != OS_SHELF_A || !in->sf206 || in->sf207) return *step = 0;
+    if (*step == 2) return 0;
+    if (!in->sf237) return *step = 1, 0;
+#ifndef OS_MODEL_BEFORE_SHELF_FRESH
+    if (*step != 1) return 0;
+#endif
+    if (!in->coop || in->act != 5 || in->state < 3 || !in->me_moira || !in->claire_puppet || !in->zombie) return 0;
+    *step = 2;
+    return 1;
+#endif
+}
+
+/* Action 7 (Claire lifts the shelf) is asked by her own trial action (0x6DCDD0, on a motion event) and shelf moves are never replayed by DOOR, so where she is a puppet nothing guarantees it
+ * comes. The partner's DOOR for this one step is only that news; SF[207] is the fallback for a partner that does not send it. Leaving 6 is also what ends Moira's pinned event. */
+static int os_shelf_end_news(int a, unsigned b, unsigned c, int act)
+{
+#ifdef OS_MODEL_BEFORE_SHELF_END
+    (void)a, (void)b, (void)c, (void)act;
+    return 0;
+#else
+    return os_prop_is_shelf1871(a, b, c) && act == 7;
+#endif
+}
+
+typedef struct { unsigned area; int coop, sf206, sf207, peer_end, act, me_moira, claire_puppet, zombie_alive; } os_shelf_end_in;
+static int os_shelf_end_step(int *done, const os_shelf_end_in *in)
+{
+#ifdef OS_MODEL_BEFORE_SHELF_END
+    (void)done, (void)in;
+    return 0;
+#else
+    if (in->area != OS_SHELF_A || !in->sf206) return *done = 0;
+    if (*done || !in->coop || in->act != 6 || !(in->peer_end || in->sf207) || !in->me_moira || !in->claire_puppet || in->zombie_alive) return 0;
+    *done = 1;
+    return 1;
 #endif
 }
 
