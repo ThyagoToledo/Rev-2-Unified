@@ -15,6 +15,7 @@
 #include "glue_logic.h"
 #include "grapple_logic.h"   /* combat2: the puppet's default animation mask (GP_PUPPET_ANIM_W0/W1) */
 #include "pad_logic.h"       /* flashlive R2-6: pad_seat_writes / pad_cpad_fix (the seats after a load) */
+#include "p2guns.inc"        /* F3/F4 (Rev2CoopPlus): safe defaults 0/0/100/100, console cmd, bench tx */
 
 #define NETLOG_PREFIX "net: "
 
@@ -1273,6 +1274,14 @@ int coop_net_command(const char *arg, char *out, int size)
         pm_command(rest, out, size);
     } else if (!strcmp(cmd, "pitch")) {   /* net pitch [0|1]: 0.3.5, the partner's aim pitch on the puppet (pitch.inc) */
         pit_command(rest, out, (size_t)size);
+    } else if (!strcmp(cmd, "p2guns")) {   /* net p2guns [status | mode 0..2 | loot 0..1 | ammo 100..300 | hp 100..250 | bench]: F3/F4 (p2guns.inc); game thread */
+        if (!lt_on_game_thread()) {
+            char c[200];
+            snprintf(c, sizeof c, "net p2guns %s", rest);
+            lt_post(c, out, size);
+            return 1;
+        }
+        p2g_command(rest, out, size);
     } else if (!strcmp(cmd, "w")) {   /* net w on|off|observe|guard|log|status|obj|spawn: stage 6 world sync (world.inc) */
         w_command(rest, out, size);
     } else if (!strcmp(cmd, "ach")) {   /* net ach status|totals|table|gate|fwd|...: stage 8b achievements (ach.inc); game thread */
@@ -1375,6 +1384,7 @@ static void net_env_autostart(void)
     static int done;
     if (done) return;
     done = 1;
+    p2g_init();   /* F3/F4: initialize safe defaults (0/0/100/100) and bench tx once */
     char v[160], out[600], cmd[200];
     if (r2_env("REV2_NET_AUTO", v, sizeof v) && v[0] == '1') g_auto = 1;
     if (r2_env("REV2_WORLD", v, sizeof v) && v[0] == '1') g_w_env = 1;   /* stage 6: hooks + world sync from the start (tests) */

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "../native/p2guns.inc"
+#include "../native/p2guns_weapons.h"
 
 static int g_checks, g_fails;
 #define CHECK(expr) do { \
@@ -305,12 +306,57 @@ static void test_parser_and_inc(void)
     CHECK(p2g_cfg_ammo_pct() == 100 && p2g_cfg_hp_pct() == 100);
 }
 
+static void test_weapon_bank_catalog(void)
+{
+    CHECK(p2gw_catalog_count() == 8u);
+    CHECK(p2gw_catalog_at(8u) == NULL);
+    CHECK(p2gw_lookup_by_wclass(P2G_WCLASS_SUPPORT) == NULL);
+    CHECK(p2gw_lookup_by_wclass(99) == NULL);
+
+    const p2gw_bank_t *hg = p2gw_lookup_by_wclass(P2G_WCLASS_HANDGUN);
+    const p2gw_bank_t *sg = p2gw_lookup_by_wclass(P2G_WCLASS_SHOTGUN);
+    const p2gw_bank_t *mp = p2gw_lookup_by_wclass(P2G_WCLASS_SMG);
+    const p2gw_bank_t *ar = p2gw_lookup_by_wclass(P2G_WCLASS_RIFLE);
+    const p2gw_bank_t *rf = p2gw_lookup_by_wclass(P2G_WCLASS_SNIPER);
+    const p2gw_bank_t *mg = p2gw_lookup_by_wclass(P2G_WCLASS_MAGNUM);
+    const p2gw_bank_t *bg = p2gw_lookup_by_wclass(P2GW_WCLASS_EXTRA_BOWGUN);
+    const p2gw_bank_t *rl = p2gw_lookup_by_wclass(P2GW_WCLASS_EXTRA_LAUNCHER);
+    CHECK(hg && !strcmp(hg->arc_name, "uWp0100.arc") && !strcmp(hg->stand_lmt, "pl2000HgA") && hg->stand_pop == 45 && !hg->crouch_lmt);
+    CHECK(sg && !strcmp(sg->arc_name, "uWp0200.arc") && !strcmp(sg->stand_lmt, "pl2000SgA") && sg->stand_pop == 50 && sg->crouch_pop == 34);
+    CHECK(mp && !strcmp(mp->arc_name, "uWp0300.arc") && !strcmp(mp->stand_lmt, "pl2000MpA") && mp->stand_pop == 49 && mp->crouch_pop == 20);
+    CHECK(ar && !strcmp(ar->arc_name, "uWp0400.arc") && !strcmp(ar->stand_lmt, "pl2000ArA") && ar->stand_pop == 50 && ar->crouch_pop == 34);
+    CHECK(rf && !strcmp(rf->arc_name, "uWp0500.arc") && !strcmp(rf->stand_lmt, "pl2000RfA") && rf->stand_pop == 51 && rf->crouch_pop == 35);
+    CHECK(mg && !strcmp(mg->arc_name, "uWp0600.arc") && !strcmp(mg->stand_lmt, "pl2000MgA") && mg->stand_pop == 46 && mg->crouch_pop == 31);
+    CHECK(bg && !strcmp(bg->arc_name, "uWp0710.arc") && !strcmp(bg->stand_lmt, "pl2000BgA") && bg->stand_pop == 47 && bg->crouch_pop == 31);
+    CHECK(rl && !strcmp(rl->arc_name, "uWp1100.arc") && !strcmp(rl->stand_lmt, "pl2000RlA") && rl->stand_pop == 51 && !rl->wp_model_lmt);
+
+    /* Per-character pl2000WhA/WrA availability (verified in f1_arc_lmt_deepdive.md) */
+    CHECK(p2gw_char_has_wh_wr(P2G_CHAR_CLAIRE) == 1 && p2gw_char_needs_raid_override(P2G_CHAR_CLAIRE) == 0);
+    CHECK(p2gw_char_has_wh_wr(P2G_CHAR_MOIRA) == 1 && p2gw_char_needs_raid_override(P2G_CHAR_MOIRA) == 0);
+    CHECK(p2gw_char_has_wh_wr(P2G_CHAR_BARRY) == 1 && p2gw_char_needs_raid_override(P2G_CHAR_BARRY) == 0);
+    CHECK(p2gw_char_has_wh_wr(P2G_CHAR_NATALIA) == 0 && p2gw_char_needs_raid_override(P2G_CHAR_NATALIA) == 1);
+    CHECK(p2gw_char_has_wh_wr(9) == 0 && p2gw_char_needs_raid_override(9) == -1);
+    CHECK(p2gw_char_bank_info(P2G_CHAR_BARRY)->own_aca_pop == 28);
+    CHECK(p2gw_char_bank_info(P2G_CHAR_CLAIRE)->own_aca_pop == 18);
+    CHECK(p2gw_char_bank_info(P2G_CHAR_MOIRA)->own_aca_pop == 30);
+    CHECK(p2gw_char_bank_info(P2G_CHAR_NATALIA)->own_aca_pop == 118);
+
+    /* Policy + bank lookup composition */
+    CHECK(!p2gw_can_use_campaign_bank(P2G_MODE_OFF, P2G_CHAR_MOIRA, P2G_WCLASS_HANDGUN));
+    CHECK(p2gw_can_use_campaign_bank(P2G_MODE_COMPACT, P2G_CHAR_MOIRA, P2G_WCLASS_SHOTGUN));
+    CHECK(p2gw_can_use_campaign_bank(P2G_MODE_COMPACT, P2G_CHAR_NATALIA, P2G_WCLASS_SMG));
+    CHECK(!p2gw_can_use_campaign_bank(P2G_MODE_COMPACT, P2G_CHAR_NATALIA, P2G_WCLASS_SHOTGUN));
+    CHECK(p2gw_can_use_campaign_bank(P2G_MODE_FULL, P2G_CHAR_NATALIA, P2G_WCLASS_MAGNUM));
+    CHECK(!p2gw_can_use_campaign_bank(P2G_MODE_FULL, P2G_CHAR_MOIRA, P2G_WCLASS_SUPPORT));
+}
+
 int main(void)
 {
     test_weapon_policy_and_scaling();
     test_progression();
     test_bench_lock_and_tx();
     test_parser_and_inc();
+    test_weapon_bank_catalog();
     printf("p2guns: %d checks, %d failed\n", g_checks, g_fails);
     return g_fails ? 1 : 0;
 }

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/rev2-unified-icon.svg" alt="Rev 2 Unified" width="160" height="160" />
+<img src="docs/assets/rev2-unified-icon.jpg" alt="Rev 2 Unified" width="180" height="180" />
 
 <h1>Rev 2 Unified</h1>
 

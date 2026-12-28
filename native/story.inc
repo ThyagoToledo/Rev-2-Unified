@@ -78,7 +78,7 @@ static int inv_count(int slot)
 typedef void *(__attribute__((thiscall)) *putitem_t)(void *player, void *out, int item, unsigned cnt, unsigned obj, unsigned a6, unsigned a7);
 static putitem_t o_putitem;
 
-static int item_unique(unsigned id) { unsigned c = (id >> 8) & 0xFF; return c == 1 || c == 4 || c == 8; }   /* weapons, key items, files */
+static int item_unique(unsigned id) { unsigned c = (id >> 8) & 0xFF; return c == 1 || c == 4; }   /* weapons, key items; 0x08xx are crafting mats (inventory.ivt), not unique files */
 
 static __attribute__((thiscall)) void *h_putitem(void *self, void *out, int item, unsigned cnt, unsigned obj, unsigned a6, unsigned a7)
 {
@@ -107,7 +107,7 @@ static __attribute__((thiscall)) void *h_putitem(void *self, void *out, int item
             b[16] = (unsigned char)slot;
             w_ev_send(EV_W_PICKUP, b, 17);
             g_w_put_tx++;
-        } else if (!obj && g_w_grant_sync && item_unique((unsigned)item)) {   /* a story grant (weapon / key item / file): the other PC makes sure its copy of this slot holds it too */
+        } else if (!obj && g_w_grant_sync && item_unique((unsigned)item)) {   /* a story grant (weapon / key item; 0x08xx are crafting mats, not unique files): the other PC makes sure its copy of this slot holds it too */
             unsigned char b[16];
             memcpy(b, &item, 4), memcpy(b + 4, &cnt, 4);
             b[8] = (unsigned char)slot;
