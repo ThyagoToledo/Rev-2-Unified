@@ -137,6 +137,7 @@ static unsigned g_row3d_stock[9];                 /* the stock row 0x3D, put bac
 static int g_row3d_ours;
 static unsigned g_out_frames;
 static int g_autoopen = 1;
+static lobby_autoopen_t g_autoopen_st;
 static unsigned g_start_count;
 static CRITICAL_SECTION g_lock;                   /* scene snapshot, note queue */
 static ov_scene g_scene;
@@ -1554,17 +1555,19 @@ void menu_frame(void)
             g_out_frames = 0;
     } else
         g_out_frames = 0;
-    /* an invitation / "Join game" click joined a lobby while the player sits in the menus: open the co-op screen */
-    if (g_autoopen && active && area && !g_obj && !cs_is_host(s) && cs_phase(s) == CP_PHASE_LOBBY && cs_pid(s) >= 0) {
-        unsigned a = area;
-        int id = menu_id();
-        if ((id == 8 || id == 9 || id == MENU_ID_CAMPAIGN) && (rd32(a + 4) & 0xFF) == 4) {
-            static unsigned last_try;
-            if (now - last_try > 3000) {
-                last_try = now;
-                MLOG("a session was joined while in the menus (menu %d): opening the co-op screen", id);
-                set_menu_id(MENU_ID_LOBBY);
-            }
+    /* an invitation / "Join game" click joined a lobby while the player sits in (or enters) the menus: latch until safe and open the co-op screen */
+    {
+        int is_client_lobby = active && !cs_is_host(s) && cs_phase(s) == CP_PHASE_LOBBY && cs_pid(s) >= 0;
+        int id = area ? menu_id() : -1;
+        unsigned ast = area ? (rd32(area + 4) & 0xFFu) : 0u;
+        unsigned cm = area ? common_menu() : 0u;
+        int act = lobby_autoopen_step(&g_autoopen_st, g_autoopen, is_client_lobby, g_obj != NULL, g_closed != NULL, area != 0, cm != 0, id, ast, now);
+        if (act == LAO_WAIT && !g_autoopen_st.wait_logged) {
+            g_autoopen_st.wait_logged = 1;
+            MLOG("autoopen pending: waiting for ready menu (menu %d, area %08x state %u, cm %08x, closed %p)", id, area, ast, cm, g_closed);
+        } else if (act == LAO_OPEN) {
+            MLOG("a session was joined while in the menus (menu %d): opening the co-op screen", id);
+            set_menu_id(MENU_ID_LOBBY);
         }
     }
 }

@@ -211,4 +211,17 @@ int lobby_leave_ask_active(lobby_t *l);
 /* pause menu helper: is a session running that the pause menu should offer "Leave" for */
 int lobby_session_running(cs_t *s);
 
+/* Steam invite / Join game auto-open state machine (pure, tested in tests/test_lobby.c) */
+enum { LAO_NONE = 0, LAO_WAIT = 1, LAO_OPEN = 2 };
+typedef struct {
+    int pending;
+    int wait_logged;
+    int tried;
+    int last_try_id;
+    uint32_t last_try_ms;
+} lobby_autoopen_t;
+int lobby_autoopen_menu_id_ok(int menu_id);
+int lobby_autoopen_step(lobby_autoopen_t *st, int enabled, int is_client_lobby, int screen_open, int closing_stale,
+                        int has_area, int has_cm, int menu_id, unsigned area_state, uint32_t now_ms);
+
 #endif

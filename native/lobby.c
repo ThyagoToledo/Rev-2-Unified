@@ -1130,3 +1130,32 @@ void lobby_update(lobby_t *l)
     default: break;
     }
 }
+
+/* Title menus safe to switch to MENU_ID_LOBBY (0x18): first screen (3), main (8, 9), campaign (0xA), sub-menu (0xC).
+ * Boot/logo state (0) is excluded until an interactive menu is up. */
+int lobby_autoopen_menu_id_ok(int menu_id)
+{
+    return menu_id == 3 || menu_id == 8 || menu_id == 9 || menu_id == 0xA || menu_id == 0xC;
+}
+
+int lobby_autoopen_step(lobby_autoopen_t *st, int enabled, int is_client_lobby, int screen_open, int closing_stale,
+                        int has_area, int has_cm, int menu_id, unsigned area_state, uint32_t now_ms)
+{
+    if (!st) return LAO_NONE;
+    if (!enabled || !is_client_lobby || screen_open) {
+        st->pending = 0;
+        st->wait_logged = 0;
+        st->tried = 0;
+        return LAO_NONE;
+    }
+    st->pending = 1;
+    if (!has_area || !has_cm || closing_stale || !lobby_autoopen_menu_id_ok(menu_id) || area_state != 4u)
+        return LAO_WAIT;
+    if (st->tried && menu_id == st->last_try_id && (uint32_t)(now_ms - st->last_try_ms) <= 3000u)
+        return LAO_NONE;
+    st->tried = 1;
+    st->last_try_id = menu_id;
+    st->last_try_ms = now_ms;
+    st->wait_logged = 0;
+    return LAO_OPEN;
+}

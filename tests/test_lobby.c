@@ -1145,6 +1145,46 @@ static void test_all_episodes(void)
     n_nodes = 0;
 }
 
+static void test_autoopen_invite(void)
+{
+    printf("-- steam invite auto-open state machine\n");
+    lobby_autoopen_t st;
+    memset(&st, 0, sizeof st);
+
+    /* menu id whitelist: first screen (3), main (8, 9), campaign (0xA), sub-menu (0xC); boot logo (0) excluded */
+    CHECK(lobby_autoopen_menu_id_ok(3) && lobby_autoopen_menu_id_ok(8) && lobby_autoopen_menu_id_ok(9));
+    CHECK(lobby_autoopen_menu_id_ok(0xA) && lobby_autoopen_menu_id_ok(0xC));
+    CHECK(!lobby_autoopen_menu_id_ok(0) && !lobby_autoopen_menu_id_ok(1) && !lobby_autoopen_menu_id_ok(0x18));
+
+    /* disabled or not a joined client lobby: clears pending and does nothing */
+    CHECK(lobby_autoopen_step(&st, 0, 1, 0, 0, 1, 1, 3, 4, 100) == LAO_NONE && !st.pending);
+    CHECK(lobby_autoopen_step(&st, 1, 0, 0, 0, 1, 1, 3, 4, 100) == LAO_NONE && !st.pending);
+
+    /* invite accepted during boot / logo (id 0), missing area, missing cm, transition state, or stale g_closed: waits */
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 0, 0, 0, 0, 0, 100) == LAO_WAIT && st.pending);
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 0, 1, 1, 0, 4, 200) == LAO_WAIT && st.pending);
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 0, 1, 0, 3, 4, 300) == LAO_WAIT && st.pending);
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 0, 1, 1, 3, 2, 400) == LAO_WAIT && st.pending);
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 1, 1, 1, 3, 4, 500) == LAO_WAIT && st.pending);
+
+    /* first title screen (id 3) ready even at low uptime (< 3000 ms): opens immediately */
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 0, 1, 1, 3, 4, 600) == LAO_OPEN && st.pending && st.tried);
+    /* same menu within 3 s cooldown: does not spam set_menu_id */
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 0, 1, 1, 3, 4, 1500) == LAO_NONE);
+    /* moving to a new menu (id 8) retries immediately without waiting for cooldown */
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 0, 1, 1, 8, 4, 1600) == LAO_OPEN && st.last_try_id == 8);
+    /* same menu after > 3 s cooldown retries cleanly */
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 0, 1, 1, 8, 4, 4601) == LAO_OPEN);
+
+    /* campaign sub-menu (0xC) opens cleanly; once screen_open=1, pending resets */
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 0, 1, 1, 0xC, 4, 4700) == LAO_OPEN && st.last_try_id == 0xC);
+    CHECK(lobby_autoopen_step(&st, 1, 1, 1, 0, 1, 1, 0x18, 4, 4800) == LAO_NONE && !st.pending && !st.tried);
+
+    /* session ends before opening: pending clears cleanly */
+    CHECK(lobby_autoopen_step(&st, 1, 1, 0, 0, 1, 1, 0, 0, 5000) == LAO_WAIT && st.pending);
+    CHECK(lobby_autoopen_step(&st, 1, 0, 0, 0, 1, 1, 3, 4, 5100) == LAO_NONE && !st.pending && !st.tried);
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -1158,6 +1198,7 @@ int main(void)
     test_continue_rule();
     test_all_episodes();
     test_continue_all();
+    test_autoopen_invite();
     printf("%d checks, %d failures\n", checks, fails);
     return fails ? 1 : 0;
 }
