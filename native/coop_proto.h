@@ -177,7 +177,7 @@ typedef struct {
     uint16_t item[3];       /* item ids in the weapon slots 1..3 (0 = empty): inventory entry +4 of the entry FUN_006fb270(slot) names */
     uint8_t move;           /* locomotion intensity 0..255 (+0x792C: 0 idle, 255 full walk/run blend) */
     uint8_t stride;         /* the stride class the sender's controller plays (+0x7A3C: 7 walk, 8 run, 9 hurt; 0 none), stride_logic.h; the byte was always 0 before, so an older sender reads as 0 */
-    int16_t elev;           /* aim elevation, degrees * 100 (+0x7954) (0.3.5: NOT the pitch: it stays about -153.9 whatever the stick does; kept on the wire for older peers) */
+    int16_t elev;           /* direction of the movement in the world without the aim offset, degrees * 100 (+0x7954); NOT the pitch, frozen while the player stands (stride_logic.h) */
     int16_t aimp;           /* 0.3.5: the sender's aim pitch value (player +0x798C, about -1 looking up .. +1 level / down) * 16384, see cp_aimp_enc; 0 = not sent (an older sender) */
     /* 0.3.2 anim032: the motion tail (forward rule: appended after the 60 bytes, an older decoder ignores it; mo_n = 0: no tail on the wire) */
     uint8_t mo_n;           /* layers in mo[] (0..CP_MO_MAX) */

@@ -55,9 +55,35 @@ static void test_wire(void)
     CHECK(cp_decode(without, n0, &b) && b.u.state.stride == 0);
 }
 
+/* the engine's choice (0x6FBE4A): the sector of direction - yaw. 0 = forward, 1 = left / right (+), 2 = back, 3 = the other side */
+static int sector(float dir, float yaw)
+{
+    return ((int)floorf((remainderf(dir - yaw, 360.0f) + 45.0f + 360.0f) / 90.0f)) & 3;
+}
+
+static void test_direction(void)
+{
+    /* the owner turns and walks every way; the puppet starts with a stale side step */
+    float dir = 90.0f;
+    for (int yaw = -180; yaw < 180; yaw += 15)
+        for (int side = 0; side < 4; side++)
+            for (int aim = -30; aim <= 30; aim += 30) {
+                float want = remainderf((float)(yaw + side * 90), 360.0f);
+                int16_t elev = (int16_t)(remainderf(want - (float)aim, 360.0f) * 100.0f);
+                dir = sd_next_dir(dir, (float)aim, (float)elev / 100.0f);
+                CHECK(sector(dir, (float)yaw) == side);
+                CHECK(dir >= -180.0f && dir <= 180.0f);
+            }
+    /* garbage from the wire keeps the last direction */
+    CHECK(sd_next_dir(12.0f, NAN, 0.0f) == 12.0f);
+    CHECK(sd_next_dir(12.0f, INFINITY, 0.0f) == 12.0f);
+    CHECK(sd_next_dir(12.0f, 1e30f, 0.0f) == 12.0f);
+}
+
 int main(void)
 {
     test_receiver();
+    test_direction();
     test_wire();
     printf("test_stride: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;

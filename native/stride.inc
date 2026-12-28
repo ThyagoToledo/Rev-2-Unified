@@ -36,6 +36,10 @@ static void sd_write(unsigned p, uint32_t action, uint8_t net, float blend, int 
 static void sd_apply(unsigned p, const cp_state *o, float blend, int blocked)
 {
     g_sd_t = GetTickCount();
+    if (sd_enabled()) {
+        float base = (float)o->elev / 100.0f, cur = rdf(p + 0x7958), dir = sd_next_dir(cur, o->aim, base);
+        wr(p + 0x7954, &base, 4), wr(p + 0x7958, &dir, 4);
+    }
     sd_write(p, o->action, o->stride, blend, blocked);
 }
 
@@ -48,7 +52,8 @@ static void sd_expire(unsigned p)
 static void sd_describe(unsigned p, char *out, size_t size)
 {
     unsigned rec = sd_record(p);
-    snprintf(out, size, "stride rec %u state %u class %u motion %u/%u", rec ? rd32(rec + 0x66) & 0xFFu : 999u, p ? rd32(p + 0x7A38) : 0, p ? rd32(p + 0x7A3C) : 0, p ? rd32(p + 0x4A4) & 0xFFFFu : 0,
+    snprintf(out, size, "stride rec %u state %u class %u dir %.0f yaw %.0f motion %u/%u", rec ? rd32(rec + 0x66) & 0xFFu : 999u, p ? rd32(p + 0x7A38) : 0, p ? rd32(p + 0x7A3C) : 0, p ? (double)rdf(p + 0x7958) : 0.0,
+             p ? (double)(player_yaw(p) * 57.29578f) : 0.0, p ? rd32(p + 0x4A4) & 0xFFFFu : 0,
              p ? rd32(p + 0x5E4) & 0xFFFFu : 0);
 }
 
