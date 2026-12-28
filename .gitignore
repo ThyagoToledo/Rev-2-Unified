@@ -5,6 +5,7 @@ tests/build/
 native/build-steam/
 native/build-menu/
 native/build-035/
+tools/rev2-cli/target/
 *.log
 *.dmp
 *.exe

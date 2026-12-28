@@ -1274,7 +1274,7 @@ int coop_net_command(const char *arg, char *out, int size)
         pm_command(rest, out, size);
     } else if (!strcmp(cmd, "pitch")) {   /* net pitch [0|1]: 0.3.5, the partner's aim pitch on the puppet (pitch.inc) */
         pit_command(rest, out, (size_t)size);
-    } else if (!strcmp(cmd, "p2guns")) {   /* net p2guns [status | mode 0..2 | loot 0..1 | ammo 100..300 | hp 100..250 | bench]: F3/F4 (p2guns.inc); game thread */
+    } else if (!strcmp(cmd, "p2guns")) {   /* net p2guns [status|mode|loot|ammo|hp|f3|f4|arm|scale|bench]: F3/F4 (p2guns.inc); game thread */
         if (!lt_on_game_thread()) {
             char c[200];
             snprintf(c, sizeof c, "net p2guns %s", rest);

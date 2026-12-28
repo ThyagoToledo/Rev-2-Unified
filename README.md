@@ -11,6 +11,7 @@
   <img src="https://img.shields.io/badge/x86_32--bit-1F2937?style=for-the-badge&logo=intel&logoColor=white" alt="x86 32-bit" />
   <img src="https://img.shields.io/badge/MT_Framework-9E0B1C?style=for-the-badge&logo=capcom&logoColor=white" alt="MT Framework" />
   <img src="https://img.shields.io/badge/Zig_0.16.0-F7A41D?style=for-the-badge&logo=zig&logoColor=111111" alt="Zig 0.16.0" />
+  <img src="https://img.shields.io/badge/Rust_1.99.1-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust 1.99.1" />
   <img src="https://img.shields.io/badge/Steam_P2P-171A21?style=for-the-badge&logo=steam&logoColor=white" alt="Steam P2P" />
   <img src="https://img.shields.io/badge/ENet_1.3.18-2563EB?style=for-the-badge" alt="ENet 1.3.18" />
   <img src="https://img.shields.io/badge/License-MIT-16A34A?style=for-the-badge" alt="MIT License" />
@@ -51,6 +52,7 @@ Rev-2-Unified/
 │   ├── wrec_prio.h             # Delta encoding e prioridade por distancia (O6)
 │   ├── p2guns_logic.h          # Regras puras F3/F4: armas P2, bancada, Equal Loot
 │   ├── p2guns_weapons.h        # Catalogo estatico uWp*.arc e flags WhA/WrA
+│   ├── p2guns_hooks.inc        # Planner F3 + ancora segura F4 0x7FF919 (default-off)
 │   ├── p2guns.inc              # Modulo autocontido (console net p2guns + lock)
 │   ├── d3d.c                   # Hooks Direct3D 9 + screenshots assincronas (O5)
 │   ├── menu.c / overlay.c      # Lobby, menu de pausa, rev2_coop.ini
@@ -59,12 +61,14 @@ Rev-2-Unified/
 ├── tests/                      # Suites C, modelos negativos, bot headless e benchmarks
 │   ├── build.sh                # Executor principal das suites + modelos negativos
 │   ├── run_net_tests.py        # Testes UDP reais com emulacao de perda/latencia
-│   ├── test_p2guns.c           # 281 checks (armas P2, catalogo, Equal Loot, bancada)
+│   ├── test_p2guns.c           # 322 checks (armas P2, catalogo, F3/F4, Equal Loot, bancada)
 │   ├── test_wrec_prio.c        # 13 checks (delta e prioridade de inimigos)
 │   └── bench_coop_net.c        # Stress test 110.000 pacotes (pool qin / O(1))
-├── tools/                      # Scripts de auditoria read-only, instalador e console
+├── tools/                      # CLI Rust offline, auditoria read-only, instalador e console
+│   ├── rev2-cli/               # CLI Rust (std puro, 0 deps): verify, ini atomico, arc-scan
 │   ├── audit_assets.py         # Inventario read-only de uWp*/uPl*/tabelas
-│   └── inspect_rev2_tables.py  # Parsers verificados de IVT/KEY/MWP/LVT/LMT
+│   ├── inspect_rev2_tables.py  # Parsers verificados de IVT/KEY/MWP/LVT/LMT
+│   └── inspect_arc_lmt.py      # Parser MT Framework ARC v7 / LMT v67 (zlib em memoria)
 └── docs/                       # Especificacao, roadmap F0-F6, relatorios e assets
     ├── spec/                   # Especificacao tecnica do Rev 2 Unified
     ├── plan/                   # Plano refinado e planos detalhados F0-F6
@@ -112,6 +116,18 @@ Para os modulos novos (compilados com `-Wall -Wextra -Werror`):
 "$ZIG" cc -target x86_64-windows-gnu -O1 -Wall -Wextra -Werror -o tests/build/test_wrec_prio.exe tests/test_wrec_prio.c && ./tests/build/test_wrec_prio.exe
 ```
 
+### Utilitario CLI Rust offline (`tools/rev2-cli/`)
+
+Sem dependencias externas (apenas `std`, `edition = 2021`). Verifica integridade SHA-256 da instalacao, gerencia `rev2_coop.ini` com backup `.bak` e escrita atomica, e escaneia arquivos `.arc` v7 em modo read-only:
+
+```powershell
+cargo test --manifest-path tools/rev2-cli/Cargo.toml
+cargo build --release --manifest-path tools/rev2-cli/Cargo.toml
+.\tools\rev2-cli\target\release\rev2-cli.exe verify "E:\SteamLibrary\steamapps\common\RESIDENT EVIL REVELATIONS 2"
+.\tools\rev2-cli\target\release\rev2-cli.exe ini status "$env:LOCALAPPDATA\CAPCOM\RESIDENT EVIL REVELATIONS2\rev2_coop.ini"
+.\tools\rev2-cli\target\release\rev2-cli.exe arc-scan "E:\SteamLibrary\steamapps\common\RESIDENT EVIL REVELATIONS 2\nativePCNext\arc\DX9NEXT\uPl2300.arc"
+```
+
 </details>
 
 <details>
@@ -130,8 +146,9 @@ Para os modulos novos (compilados com `-Wall -Wextra -Werror`):
 
 ### Comandos previstos / disponiveis via console UDP (`tools/r2console.py`)
 
-- `net p2guns status` — estado de configuracao e lock da bancada (integrado em `coop_game.inc` via `lt_post`, validado ao vivo na Steam)
-- `net p2guns mode <0|1|2>` / `loot <0|1>` / `ammo <100..300>` / `hp <100..250>` / `bench`
+- `net p2guns status` -- estado de configuracao e lock da bancada (integrado em `coop_game.inc` via `lt_post`, validado ao vivo na Steam)
+- `net p2guns mode <0|1|2>` / `loot <0|1>` / `ammo <100..300>` / `hp <100..250>` / `scale <n>`
+- `net p2guns f3` / `f4` / `arm <0|1>` / `bench <status|lock|commit|abort>` (camada F3/F4 default-off; ancora segura `0x7FF919`)
 - `net host` / `net join` / `net status` / `net w status` — gerenciamento da sessao co-op e sincronizacao de mundo
 
 Detalhes completos do protocolo de rede em [docs/protocol.md](docs/protocol.md) e [docs/world.md](docs/world.md).
@@ -145,18 +162,19 @@ Detalhes completos do protocolo de rede em [docs/protocol.md](docs/protocol.md) 
 | --- | --- | --- |
 | **F0** | Concluida | Toolchain instalada (JDK 25, Ghidra 12.2, Zig 0.16.0, ENet 1.3.18, x32dbg), baseline compilada e suites 100% verdes |
 | **F1 (assets)** | Concluida | Parsers exatos de `inventory.ivt` (7353 B), `key_item.key` (5932 B), `.mwp` (2248 B), `WeaponPartsTable.lvt` (4436 B) e headers `.lmt` |
-| **F1 (runtime)** | Em fechamento | Boot, `iat 31/31`, 20/20 probes read-only, bytes de `0x7FF910`/`0x718610` e smoke `net p2guns` validados ao vivo (`PID 20896` e `PID 17544`); pendente apenas sessao humana guiada no Ep 1 |
+| **F1 (runtime)** | Em fechamento | Boot, `iat 31/31`, 25 comandos UDP `rc=0`, bytes de `0x7FF910`/`0x718610`, probe seguro `0x7FF919` (`PID 18916`) e smoke `net p2guns` validados ao vivo; pendente apenas sessao humana guiada no Ep 1 |
 | **F2** | Concluida | O2 (log persistente), O3 (pool `qin` + drop O(1) + timer 1 ms), O4 (arena RX), O5 (screenshots async), O6 (delta/prioridade) |
-| **F3/F4 (base)** | Integrada | `p2guns_logic.h`, `p2guns_weapons.h`, `p2guns.inc` (`lt_post`, `281/0`), chaves em `rev2_coop.ini`, fix `story.inc:81/110` e hook `Equal Loot` conservador em `EV_W_PICKUP` |
+| **F3/F4 (base + hooks)** | Default-OFF | `p2guns_logic.h`, `p2guns_weapons.h`, `p2guns_hooks.inc` (ancora `0x7FF919`, `bench_hook=0`, `dry_run=1`), `p2guns.inc` (`lt_post`, `322/0`), `tools/rev2-cli/` (`16/0`), chaves em `rev2_coop.ini`, fix `story.inc:81/110` e `Equal Loot` conservador em `EV_W_PICKUP` |
 | **F5** | Planejada | Issue #4, Ep 2–4, cutscene pos-load, poses `pmot.inc`, rejoin, split-screen + FusionFix |
 | **F6** | Planejada | Playtest completo, revisao multi-agente e empacotamento `.zip` final |
 
-Ultima bateria validada:
-- `native/build.sh`: exit `0` (`1,190,912` B, x86 32-bit, SHA-256 `03F8A0C6090AF8C8230991221EFFFE8CEB705574B971632B20D13A7C08E01BF1`)
+Ultima bateria validada (Onda 4):
+- `native/build.sh`: exit `0` (`1,200,640` B, x86 32-bit, SHA-256 `18DEC1D61B477248CC7112C1F16CAF9B3CB27A0183D14594C29C75652841F70F`)
 - `tests/build.sh`: exit `0` (todas as suites C e modelos negativos aprovados)
-- `test_p2guns`: `281 checks, 0 failed`
+- `test_p2guns`: `322 checks, 0 failed`
 - `test_wrec_prio`: `13 checks, 0 failed`
-- `bench_coop_net`: `36 checks, 0 failed` (`110,000` pacotes, melhor marca `222 ns/pkt`)
+- `bench_coop_net`: `36 checks, 0 failed` (`110,000` pacotes, melhor marca `221 ns/pkt`)
+- `tools/rev2-cli` (`cargo test` / `release`): `16 passed; 0 failed` (zero deps, `331,776` B, SHA-256 `ADFDCA132A50C147B78619B6468A64903A9BBA9766F81AF7711C37E132979D68`)
 - `run_net_tests.py`: `RESULT: all passed` (`clean`, `lan`, `wan`, `loss15`, `harsh`, `build-gate`, `tag-ok`, `downed`, `bot-ctl`)
 
 Consulte o planejamento completo em [docs/plan/plano-refinado-pos-f2-2026-12-28.md](docs/plan/plano-refinado-pos-f2-2026-12-28.md).

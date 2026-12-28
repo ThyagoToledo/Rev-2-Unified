@@ -93,7 +93,8 @@ static inline int p2g_scale_ammo(int base_count, int mult_pct)
     if (base_count <= 0) return 0;
     if (mult_pct < P2G_AMMO_MIN_PCT) mult_pct = P2G_AMMO_MIN_PCT;
     if (mult_pct > P2G_AMMO_MAX_PCT) mult_pct = P2G_AMMO_MAX_PCT;
-    return (base_count * mult_pct + 99) / 100;
+    int64_t scaled = ((int64_t)base_count * (int64_t)mult_pct + 99) / 100;
+    return scaled > 2147483647 ? 2147483647 : (int)scaled;
 }
 
 static inline int p2g_scale_enemy_hp(int base_hp, int mult_pct)
@@ -101,7 +102,8 @@ static inline int p2g_scale_enemy_hp(int base_hp, int mult_pct)
     if (base_hp <= 0) return base_hp;
     if (mult_pct < P2G_HP_MIN_PCT) mult_pct = P2G_HP_MIN_PCT;
     if (mult_pct > P2G_HP_MAX_PCT) mult_pct = P2G_HP_MAX_PCT;
-    return (base_hp * mult_pct + 50) / 100;
+    int64_t scaled = ((int64_t)base_hp * (int64_t)mult_pct + 50) / 100;
+    return scaled > 2147483647 ? 2147483647 : (int)scaled;
 }
 
 static inline int p2g_effective_stack_limit(int vanilla_limit, int ammo_mult_pct, int loot_mode)

@@ -87,10 +87,12 @@ static void test_weapon_policy_and_scaling(void)
     CHECK(p2g_scale_ammo(1, 150) == 2);
     CHECK(p2g_scale_ammo(10, 50) == 10);
     CHECK(p2g_scale_ammo(10, 900) == 30);
+    CHECK(p2g_scale_ammo(2000000000, 300) == 2147483647); /* no int overflow */
     CHECK(p2g_scale_enemy_hp(1000, 100) == 1000);
     CHECK(p2g_scale_enemy_hp(1000, 130) == 1300);
     CHECK(p2g_scale_enemy_hp(1000, 150) == 1500);
     CHECK(p2g_scale_enemy_hp(1000, 500) == 2500);
+    CHECK(p2g_scale_enemy_hp(2000000000, 250) == 2147483647); /* no int overflow */
     CHECK(p2g_effective_stack_limit(50, 100, P2G_LOOT_SHARED) == 50);
     CHECK(p2g_effective_stack_limit(50, 200, P2G_LOOT_SHARED) == 100);
     CHECK(p2g_effective_stack_limit(50, 900, P2G_LOOT_SHARED) == 150); /* clamped 300% */
@@ -350,6 +352,83 @@ static void test_weapon_bank_catalog(void)
     CHECK(!p2gw_can_use_campaign_bank(P2G_MODE_FULL, P2G_CHAR_MOIRA, P2G_WCLASS_SUPPORT));
 }
 
+static void test_f3_f4_hooks(void)
+{
+    static const uint8_t ok_bytes[7] = {0x8B, 0x43, 0x0C, 0x33, 0xFF, 0x85, 0xC0};
+    static const uint8_t bad_bytes[7] = {0x8B, 0x43, 0x0C, 0xE8, 0x00, 0x00, 0x00};
+    static const uint8_t pro_bytes[7] = {0x53, 0x57, 0x8B, 0xD9, 0xE8, 0xF7, 0x00};
+
+    /* F3 planner: Moira native vs Natalia needs_raid_override; rollback on mode 0 */
+    p2g_f3_state_t f3;
+    p2g_f3_init(&f3);
+    CHECK(f3.state == P2G_F3_IDLE && f3.slot4_preserved == 1 && !strcmp(f3.bank_arc, "none"));
+    CHECK(p2g_f3_plan(&f3, P2G_MODE_COMPACT, P2G_CHAR_MOIRA, P2G_WCLASS_SHOTGUN));
+    CHECK(f3.state == P2G_F3_PLANNED && f3.needs_raid_override == 0 && f3.slot4_preserved == 1);
+    CHECK(!strcmp(f3.bank_arc, "uWp0200.arc") && !strcmp(f3.bank_lmt, "pl2000SgA"));
+    CHECK(p2g_f3_plan(&f3, P2G_MODE_COMPACT, P2G_CHAR_NATALIA, P2G_WCLASS_HANDGUN));
+    CHECK(f3.state == P2G_F3_NEEDS_RAID && f3.needs_raid_override == 1 && f3.slot4_preserved == 1);
+    CHECK(!strcmp(f3.bank_arc, "uWp0100.arc") && !strcmp(f3.bank_lmt, "pl2000HgA"));
+    CHECK(!p2g_f3_plan(&f3, P2G_MODE_COMPACT, P2G_CHAR_NATALIA, P2G_WCLASS_SHOTGUN));
+    CHECK(f3.state == P2G_F3_IDLE && f3.slot4_preserved == 1);
+    CHECK(p2g_f3_plan(&f3, P2G_MODE_FULL, P2G_CHAR_NATALIA, P2G_WCLASS_MAGNUM));
+    CHECK(f3.state == P2G_F3_NEEDS_RAID && !strcmp(f3.bank_arc, "uWp0600.arc"));
+    CHECK(p2g_f3_plan(&f3, P2G_MODE_OFF, P2G_CHAR_NATALIA, P2G_WCLASS_HANDGUN));
+    CHECK(f3.state == P2G_F3_IDLE && f3.needs_raid_override == 0 && f3.slot4_preserved == 1 && !strcmp(f3.bank_arc, "none"));
+
+    /* F4 anchor verification: strictly 0x7FF919 exact bytes, never 0x7FF910 */
+    p2g_f4_state_t f4;
+    p2g_f4_init(&f4);
+    CHECK(f4.bench_hook == 0 && f4.dry_run == 1 && f4.anchor_addr == 0x7FF919u);
+    CHECK(!p2g_f4_verify_anchor(ok_bytes, 7, 0x7FF910u));
+    CHECK(!p2g_f4_verify_anchor(pro_bytes, 7, 0x7FF910u));
+    CHECK(!p2g_f4_verify_anchor(bad_bytes, 7, 0x7FF919u));
+    CHECK(!p2g_f4_verify_anchor(ok_bytes, 6, 0x7FF919u));
+    CHECK(p2g_f4_verify_anchor(ok_bytes, 7, 0x7FF919u));
+    CHECK(!p2g_f4_arm(&f4, 1, bad_bytes, 7, 0x7FF919u));
+    CHECK(f4.bench_hook == 0 && f4.sig_ok == 0 && f4.sig_mismatch == 1);
+    CHECK(p2g_f4_arm(&f4, 1, ok_bytes, 7, 0x7FF919u));
+    CHECK(f4.bench_hook == 1 && f4.dry_run == 1 && f4.sig_ok == 1);
+    CHECK(p2g_f4_arm(&f4, 0, NULL, 0, 0));
+    CHECK(f4.bench_hook == 0 && f4.dry_run == 1);
+
+    /* F4 scaling preview int64_t safety */
+    p2g_f4_scale_t sc;
+    CHECK(p2g_f4_scale_preview(2000000000, 300, 250, P2G_LOOT_EQUAL, &sc));
+    CHECK(sc.ammo_scaled == 2147483647 && sc.hp_scaled == 2147483647 && sc.stack_limit == 999);
+    CHECK(!p2g_f4_scale_preview(-1, 150, 150, P2G_LOOT_SHARED, &sc));
+
+    /* Console integration via p2guns.inc: f3, f4, arm, scale, bench lock/commit/abort */
+    char out[256];
+    p2g_init();
+    p2g_command("f3", out, (int)sizeof out);
+    CHECK(strstr(out, "state idle") != NULL && strstr(out, "slot4_preserved 1") != NULL);
+    p2g_command("mode 1", out, (int)sizeof out);
+    p2g_command("f3", out, (int)sizeof out);
+    CHECK(strstr(out, "uWp0100.arc/pl2000HgA") != NULL && strstr(out, "needs_raid_override 0") != NULL);
+    p2g_command("mode 0", out, (int)sizeof out);
+    p2g_command("f3", out, (int)sizeof out);
+    CHECK(strstr(out, "state idle") != NULL && strstr(out, "bank none/none") != NULL);
+    p2g_command("f4", out, (int)sizeof out);
+    CHECK(strstr(out, "bench_hook 0") != NULL && strstr(out, "0x007ff919") != NULL);
+    p2g_command("arm 1", out, (int)sizeof out);
+    CHECK(strstr(out, "rejected") != NULL && strstr(out, "bench_hook 0") != NULL);
+    p2g_command("ammo 200", out, (int)sizeof out);
+    p2g_command("scale 50", out, (int)sizeof out);
+    CHECK(strstr(out, "ammo_scaled 100") != NULL && strstr(out, "stack_limit 100") != NULL);
+    p2g_command("bench lock 0", out, (int)sizeof out);
+    CHECK(strstr(out, "-> ok") != NULL && strstr(out, "holder 0") != NULL);
+    p2g_command("bench lock 1", out, (int)sizeof out);
+    CHECK(strstr(out, "-> busy") != NULL);
+    p2g_command("bench abort 0", out, (int)sizeof out);
+    CHECK(strstr(out, "-> ok") != NULL && strstr(out, "last aborted") != NULL);
+    p2g_command("bench lock 1", out, (int)sizeof out);
+    p2g_command("bench commit 1", out, (int)sizeof out);
+    CHECK(strstr(out, "-> ok") != NULL && strstr(out, "last committed") != NULL);
+    p2g_command("bench lock 9", out, (int)sizeof out);
+    CHECK(strstr(out, "usage:") != NULL);
+    p2g_init();
+}
+
 int main(void)
 {
     test_weapon_policy_and_scaling();
@@ -357,6 +436,7 @@ int main(void)
     test_bench_lock_and_tx();
     test_parser_and_inc();
     test_weapon_bank_catalog();
+    test_f3_f4_hooks();
     printf("p2guns: %d checks, %d failed\n", g_checks, g_fails);
     return g_fails ? 1 : 0;
 }
