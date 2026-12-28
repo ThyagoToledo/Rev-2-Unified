@@ -17,35 +17,75 @@
   <img src="https://img.shields.io/badge/License-MIT-16A34A?style=for-the-badge" alt="MIT License" />
 </p>
 
+<br />
+
+<p>
+  <a href="https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest">
+    <img src="https://img.shields.io/badge/BAIXAR_MOD_PRONTO_(JOGADORES)-FF2E43?style=for-the-badge&logo=github&logoColor=white" alt="Baixar mod pronto para jogar" />
+  </a>
+  <a href="https://github.com/ThyagoToledo/Rev-2-Unified/archive/refs/heads/main.zip">
+    <img src="https://img.shields.io/badge/CODIGO--FONTE_(DEVS)-334155?style=for-the-badge&logo=git&logoColor=white" alt="Baixar codigo-fonte" />
+  </a>
+  <a href="https://github.com/ThyagoToledo/Rev-2-Unified/issues">
+    <img src="https://img.shields.io/badge/REPORTAR_BUG-1F2937?style=for-the-badge&logo=github&logoColor=white" alt="Reportar bug" />
+  </a>
+</p>
+
+<p><sub><strong>Dica rapida:</strong> se voce quer apenas instalar e jogar com seu amigo, clique no botao vermelho <strong>BAIXAR MOD PRONTO</strong> acima e pegue o arquivo <code>rev2-unified-0.3.7.zip</code>.</sub></p>
+
 </div>
+
+---
+
+## Qual Download Devo Escolher?
+
+| Meu objetivo | Onde clicar | O que vem no pacote |
+| --- | --- | --- |
+| **Quero apenas jogar** | **[Releases (rev2-unified-0.3.7.zip)](https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest)** | Mod ja compilado e configurado (`files\dinput8.dll`) + instalador em 1 clique (`Install Co-op.bat`) + atualizador automatico |
+| **Quero estudar, compilar ou modificar** | **[Codigo-fonte (main.zip)](https://github.com/ThyagoToledo/Rev-2-Unified/archive/refs/heads/main.zip)** | Codigo C do proxy `dinput8.dll`, CLI em Rust (`tools/rev2-cli/`), testes, scripts de auditoria e documentacao (sem DLL compilada) |
+
+---
+
+## Instalacao em 30 Segundos (Para Jogadores)
+
+> **Atencao:** nao use o botao verde `Code -> Download ZIP` do GitHub para jogar. O codigo-fonte nao traz a pasta `files\` nem a `dinput8.dll` compilada (rodar `tools\installer.ps1` direto do codigo-fonte gera o erro `A pasta "files" esta faltando ao lado do instalador`).
+
+1. Abra **[Releases](https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest)** e baixe **`rev2-unified-0.3.7.zip`** (nao o `Source code`).
+2. Extraia **todo** o conteudo do `.zip` para uma pasta qualquer (ex.: Area de Trabalho).
+3. Clique duas vezes em **`Install Co-op.bat`**.
+4. O instalador encontra a pasta do jogo na Steam automaticamente (ou clique em **Procurar...**), faz backup de qualquer `dinput8.dll` anterior e instala tudo.
+5. Inicie pelo atalho **`Resident Evil Revelations 2 Co-op`** ou pela Steam. No menu inicial voce vera a tag **Rev 2 Unified** no canto inferior esquerdo.
+6. Para jogar online: **Campanha Principal -> Jogo Cooperativo -> Encontrar um parceiro / Juntar-se a um parceiro** (Steam ou IP direto).
+
+> **Desinstalar:** execute `Uninstall Co-op.bat` dentro da pasta do jogo. Seus saves originais nunca sao alterados.
 
 ---
 
 ## Visao Geral
 
-**Rev 2 Unified** evolui a base MIT `revelations2-coop` v0.3.7 para unificar completamente a experiencia cooperativa da campanha no PC sem modificar arquivos originais do jogo em disco:
+**Rev 2 Unified** evolui a base MIT `revelations2-coop` v0.3.7 para unificar a experiencia cooperativa da campanha no PC sem modificar executaveis ou arquivos originais em disco:
 
-- **Co-op online real da campanha:** dois jogadores em PCs distintos via Steam Relay (`ISteamNetworkingMessages002`) ou IP direto (ENet UDP porta `28410`), Episodios 1 a 4 e extras (*The Struggle* e *Little Miss*), saves co-op isolados e auto-desativacao no Raid Mode.
-- **Armas de fogo para Moira e Natalia (`p2_guns`):** politica modular em desenvolvimento para liberar combate completo ao Jogador 2 reaproveitando animacoes oficiais `.lmt` do proprio jogo (Raid Mode / *The Struggle*), preservando lanterna, pe-de-cabra, visao e tijolo no slot 4.
-- **Bancada compartilhada P2 e `Equal Loot`:** maquina transacional de exclusao mutua (`LOCK -> EQUIP/SWAP -> COMMIT/ABORT`), municao/ervas/pecas instanciadas por jogador (chaves e arquivos seguem compartilhados), `ammo_mult`, `enemy_hp_mult` e expansao segura de empilhamento.
-- **Otimizacoes de rede e runtime (O2–O6):** handle de log persistente bufferizado, pool free-list `qin` com descarte `O(1)` e timer de `1 ms` no `net_thread`, arena unica de trampolines selada em `PAGE_EXECUTE_READ` (RX), screenshots F11 assincronas e delta encoding + prioridade por distancia para inimigos.
-- **Qualidade de vida e compatibilidade:** convivio com `FusionFix` (`winmm.dll`), suporte a split-screen local com teclado + mouse para P1 + 1 controle para P2, layout side-by-side e textos em 12 idiomas.
+- **Co-op online real da campanha:** dois jogadores em PCs distintos via Steam Relay (`ISteamNetworkingMessages002`) ou IP direto (ENet UDP porta `28410`), Episodios 1 a 4 e extras (*The Struggle* e *Little Miss*), saves co-op isolados (`coopsave`) e auto-desativacao no Raid Mode.
+- **Armas de fogo para Moira e Natalia (`p2_guns`, em validacao F3/F4):** estrutura modular default-off para liberar combate ao Jogador 2 reaproveitando animacoes oficiais `.lmt` do proprio jogo, preservando lanterna, pe-de-cabra, visao e tijolo no slot 4.
+- **Bancada compartilhada P2 e `Equal Loot` (em validacao F4):** maquina transacional de exclusao mutua (`LOCK -> EQUIP/SWAP -> COMMIT/ABORT`), municao/ervas/pecas instanciadas por jogador (chaves e arquivos compartilhados), `ammo_mult`, `enemy_hp_mult` e clamp seguro de empilhamento.
+- **Otimizacoes de rede e runtime (O2-O6):** log persistente bufferizado, pool free-list `qin` com descarte `O(1)` e timer de `1 ms` no `net_thread`, arena unica de trampolines selada em `PAGE_EXECUTE_READ` (RX), screenshots F11 assincronas e delta encoding + prioridade por distancia para inimigos.
+- **Qualidade de vida e compatibilidade:** convivio automatico com `FusionFix` (`winmm.dll`), split-screen local com teclado + mouse para P1 + 1 controle para P2, layout side-by-side e textos em 12 idiomas.
+- **CLI auxiliar em Rust (`tools/rev2-cli/`):** utilitario offline sem dependencias externas para verificar SHA-256 do jogo, editar `rev2_coop.ini` com backup atomico e inspecionar headers `.arc` v7.
 
 > **Aviso de seguranca e integridade:** este repositorio nao contem executaveis, assets, saves nem bypass de DRM da Capcom. O mod opera exclusivamente via proxy `dinput8.dll` x86 em copias legais do jogo.
 
 ---
 
-## Instalacao Facil (Para Jogadores)
+## Perguntas Frequentes (FAQ)
 
-> **Importante:** NAO use o botao `Code -> Download ZIP` do GitHub para jogar — o codigo-fonte nao inclui a pasta `files\` nem a `dinput8.dll` compilada (rodar `tools\installer.ps1` direto do codigo-fonte causara o erro `A pasta "files" esta faltando ao lado do instalador`).
-
-1. Acesse a pagina de Releases: **[github.com/ThyagoToledo/Rev-2-Unified/releases/latest](https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest)**.
-2. Baixe o arquivo **`rev2-unified-0.3.7.zip`** (nao o `Source code`).
-3. Extraia **todo** o conteudo do `.zip` em uma pasta.
-4. Clique duas vezes em **`Install Co-op.bat`**, selecione a pasta do jogo (se nao for detectada automaticamente) e conclua a instalacao.
-5. Inicie pelo atalho **`Resident Evil Revelations 2 Co-op`** ou pela Steam (ambos os jogadores precisam da mesma versao do mod).
-
-Se voce ja compilou a DLL localmente (`sh native/build.sh`), basta executar **`Install Rev 2 Unified.bat`** na raiz do repositorio — ele empacota e abre o instalador automaticamente.
+| Duvida / Mensagem | Resposta |
+| --- | --- |
+| **`ERROR: A pasta "files" esta faltando ao lado do instalador`** | Voce baixou o codigo-fonte em vez do pacote pronto. Baixe `rev2-unified-0.3.7.zip` em **[Releases](https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest)**, extraia tudo e rode `Install Co-op.bat`. |
+| **Meu amigo precisa instalar o mod tambem?** | Sim. Os dois PCs precisam da **mesma versao** do Rev 2 Unified instalada para conectar e sincronizar a campanha. |
+| **Aviso "Servidor de Resident Evil nao esta respondendo"** | Normal. Refere-se aos servicos online legados da Capcom (RE.NET) e nao impede o co-op do mod via Steam ou IP direto. |
+| **Meu save original corre risco?** | Nao. Durante sessoes co-op o mod isola o progresso em arquivos `rev2_coop_save_*` separados e nunca sobrescreve o `DATA0.DAT` da campanha solo. |
+| **Funciona junto com FusionFix / mods ASI?** | Sim. Se o instalador detectar outro `dinput8.dll` (Ultimate ASI Loader), ele move automaticamente uma copia para `winmm.dll` mantendo seus plugins ativos. |
+| **As armas da Moira e Natalia ja vem ligadas?** | Ainda nao por padrao (`p2_guns = 0`). A arquitetura e os hooks F3/F4 ja estao prontos em modo seguro (`default-off`) aguardando os testes finais do Episodio 1 para ativacao oficial. |
 
 ---
 
@@ -54,6 +94,7 @@ Se voce ja compilou a DLL localmente (`sh native/build.sh`), basta executar **`I
 
 <pre>
 Rev-2-Unified/
+├── Install Rev 2 Unified.bat   # Instalador inteligente na raiz (detecta dist/ ou build local)
 ├── native/                     # Proxy dinput8.dll (C, x86 32-bit)
 │   ├── proxy.c                 # Gate SHA-256, log persistente (O2), IAT, crashlog
 │   ├── coop_net.c / .h         # Transporte ENet + Steam, pool qin O(1) + timer 1 ms (O3)
@@ -69,7 +110,7 @@ Rev-2-Unified/
 │   ├── p2guns_hooks.inc        # Planner F3 + ancora segura F4 0x7FF919 (default-off)
 │   ├── p2guns.inc              # Modulo autocontido (console net p2guns + lock)
 │   ├── d3d.c                   # Hooks Direct3D 9 + screenshots assincronas (O5)
-│   ├── menu.c / overlay.c      # Lobby, menu de pausa, rev2_coop.ini
+│   ├── menu.c / overlay.c      # Tag Rev 2 Unified, lobby, menu de pausa, rev2_coop.ini
 │   ├── splitlay.inc / kbsplit.inc / layout_logic.h
 │   └── pitch.inc / pmot.inc / scene.inc / door.inc / raise2.inc / downed.inc
 ├── tests/                      # Suites C, modelos negativos, bot headless e benchmarks
@@ -78,8 +119,12 @@ Rev-2-Unified/
 │   ├── test_p2guns.c           # 322 checks (armas P2, catalogo, F3/F4, Equal Loot, bancada)
 │   ├── test_wrec_prio.c        # 13 checks (delta e prioridade de inimigos)
 │   └── bench_coop_net.c        # Stress test 110.000 pacotes (pool qin / O(1))
-├── tools/                      # CLI Rust offline, auditoria read-only, instalador e console
+├── tools/                      # CLI Rust offline, instalador, empacotador e auditoria
 │   ├── rev2-cli/               # CLI Rust (std puro, 0 deps): verify, ini atomico, arc-scan
+│   ├── quick-install.ps1       # Helper chamado por Install Rev 2 Unified.bat
+│   ├── package.ps1             # Gera dist/rev2-unified-<versao>.zip
+│   ├── installer.ps1           # Instalador/desinstalador grafico (12 idiomas)
+│   ├── launcher.ps1            # Auto-updater apontado para ThyagoToledo/Rev-2-Unified
 │   ├── audit_assets.py         # Inventario read-only de uWp*/uPl*/tabelas
 │   ├── inspect_rev2_tables.py  # Parsers verificados de IVT/KEY/MWP/LVT/LMT
 │   └── inspect_arc_lmt.py      # Parser MT Framework ARC v7 / LMT v67 (zlib em memoria)
@@ -101,9 +146,10 @@ Rev-2-Unified/
 - **Zig `0.16.0`** (x86_64-windows)
 - Fontes do **ENet `v1.3.18`** (`lsalzman/enet`)
 - **Git Bash** e **Python 3.11+**
-- Para analise runtime futura (F1): **JDK 25**, **Ghidra 12.2** e **x32dbg**
+- Para o utilitario auxiliar CLI: **Rust `1.99.1`** (`cargo`)
+- Para analise runtime (F1): **JDK 25**, **Ghidra 12.2** e **x32dbg**
 
-### Compilar a DLL x86 (`dinput8.dll`)
+### Compilar e instalar a partir do codigo-fonte
 
 ```bash
 export ZIG="/c/dev/tools/zig/zig-x86_64-windows-0.16.0/zig.exe"
@@ -111,7 +157,13 @@ export ENET="/c/dev/tools/enet/enet-1.3.18"
 sh native/build.sh
 ```
 
-A DLL e gerada em `native/build/dinput8.dll` (32-bit, ~1,13 MB).
+A DLL e gerada em `native/build/dinput8.dll` (32-bit, ~1,14 MB). Em seguida, basta rodar **`Install Rev 2 Unified.bat`** na raiz do repositorio (ele empacota `dist\rev2-unified-0.3.7.zip` e abre o instalador automaticamente).
+
+### Gerar pacote de Release manualmente
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1 -Version 0.3.7
+```
 
 ### Executar a bateria de testes offline
 
@@ -158,12 +210,12 @@ cargo build --release --manifest-path tools/rev2-cli/Cargo.toml
 | `split_keyboard` | `0` / `1` | `0` | Split-screen local: teclado + mouse para P1 e 1 gamepad para P2 |
 | `split_layout` | `0` / `1` | `0` | Split-screen local: `0` layout original, `1` side-by-side |
 
-### Comandos previstos / disponiveis via console UDP (`tools/r2console.py`)
+### Comandos disponiveis via console UDP (`tools/r2console.py`)
 
 - `net p2guns status` -- estado de configuracao e lock da bancada (integrado em `coop_game.inc` via `lt_post`, validado ao vivo na Steam)
 - `net p2guns mode <0|1|2>` / `loot <0|1>` / `ammo <100..300>` / `hp <100..250>` / `scale <n>`
 - `net p2guns f3` / `f4` / `arm <0|1>` / `bench <status|lock|commit|abort>` (camada F3/F4 default-off; ancora segura `0x7FF919`)
-- `net host` / `net join` / `net status` / `net w status` — gerenciamento da sessao co-op e sincronizacao de mundo
+- `net host` / `net join` / `net status` / `net w status` -- gerenciamento da sessao co-op e sincronizacao de mundo
 
 Detalhes completos do protocolo de rede em [docs/protocol.md](docs/protocol.md) e [docs/world.md](docs/world.md).
 
@@ -176,15 +228,16 @@ Detalhes completos do protocolo de rede em [docs/protocol.md](docs/protocol.md) 
 | --- | --- | --- |
 | **F0** | Concluida | Toolchain instalada (JDK 25, Ghidra 12.2, Zig 0.16.0, ENet 1.3.18, x32dbg), baseline compilada e suites 100% verdes |
 | **F1 (assets)** | Concluida | Parsers exatos de `inventory.ivt` (7353 B), `key_item.key` (5932 B), `.mwp` (2248 B), `WeaponPartsTable.lvt` (4436 B) e headers `.lmt` |
-| **F1 (runtime)** | Em fechamento | Boot, `iat 31/31`, 25 comandos UDP `rc=0`, bytes de `0x7FF910`/`0x718610`, probe seguro `0x7FF919` (`PID 18916`) e smoke `net p2guns` validados ao vivo; pendente apenas sessao humana guiada no Ep 1 |
+| **F1 (runtime)** | Em fechamento | Boot, `iat 31/31`, 25 comandos UDP `rc=0`, bytes de `0x7FF910`/`0x718610`, probe seguro `0x7FF919` (`PID 18916`), smoke `net p2guns f3/f4` e tag `Rev 2 Unified` (`PID 16056`) validados ao vivo; pendente apenas sessao co-op no Ep 1 |
 | **F2** | Concluida | O2 (log persistente), O3 (pool `qin` + drop O(1) + timer 1 ms), O4 (arena RX), O5 (screenshots async), O6 (delta/prioridade) |
 | **F3/F4 (base + hooks)** | Default-OFF | `p2guns_logic.h`, `p2guns_weapons.h`, `p2guns_hooks.inc` (ancora `0x7FF919`, `bench_hook=0`, `dry_run=1`), `p2guns.inc` (`lt_post`, `322/0`), `tools/rev2-cli/` (`16/0`), chaves em `rev2_coop.ini`, fix `story.inc:81/110` e `Equal Loot` conservador em `EV_W_PICKUP` |
-| **F5** | Planejada | Issue #4, Ep 2–4, cutscene pos-load, poses `pmot.inc`, rejoin, split-screen + FusionFix |
-| **F6** | Planejada | Playtest completo, revisao multi-agente e empacotamento `.zip` final |
+| **F5** | Planejada | Issue #4, Ep 2-4, cutscene pos-load, poses `pmot.inc`, rejoin, split-screen + FusionFix |
+| **F6** | Planejada | Playtest completo, revisao multi-agente, Launcher grafico em Rust (backlog) e empacotamento `.zip` final |
 
-Ultima bateria validada (Onda 4):
-- `native/build.sh`: exit `0` (`1,200,640` B, x86 32-bit, SHA-256 `18DEC1D61B477248CC7112C1F16CAF9B3CB27A0183D14594C29C75652841F70F`)
-- `tests/build.sh`: exit `0` (todas as suites C e modelos negativos aprovados)
+Ultima bateria validada (Onda 5 + empacotador):
+- `native/build.sh`: exit `0` (`1,200,640` B, x86 32-bit, SHA-256 `BB3B5DF23331656E36E007DB0015242BD6DDC4BE4BB7C7D1827C452C1CDD09F4`)
+- `tools/package.ps1 -Version 0.3.7`: exit `0` (`dist/rev2-unified-0.3.7.zip`, SHA-256 `16D7A50B526FF9DFE6C72AEA60F091F4EDE94167C3B9FFC130F1CF02061A7F36`)
+- `tests/build.sh`: exit `0` (`banner fit` `672/0`, `overlay_preview` `943/0`, todas as suites C e modelos negativos aprovados)
 - `test_p2guns`: `322 checks, 0 failed`
 - `test_wrec_prio`: `13 checks, 0 failed`
 - `bench_coop_net`: `36 checks, 0 failed` (`110,000` pacotes, melhor marca `221 ns/pkt`)
