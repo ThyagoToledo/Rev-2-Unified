@@ -596,11 +596,15 @@ static void hold_watch(unsigned now)
     } else if (g_hold_feed_until && (int)(now - g_hold_feed_until) >= 0)
         g_hold_feed_until = 0;
     int r = glue_hold_step(&g_hold, now, &in);
+    static os_shelf_scene_t shelf;   /* stepped every pass, so that the time of SF[207] is seen when it rises */
+    unsigned area = story_area_id();
+    int in_shelf_area = area == OS_SHELF_A;
+    int shelf_scene = os_shelf_scene_step(&shelf, area, in_shelf_area && scen_get(OS_SHELF_SF_AMBUSH), in_shelf_area && scen_get(OS_SHELF_SF_END), now);
     int no_holder_escape = 0;
     if (r == GLUE_HOLD_NONE && in.held && !in.holder_found && !in.holder_seen && g_hold.held_since) {
         int retry_ok = !g_hold.last_release || (unsigned)(now - g_hold.last_release) >= GLUE_HOLD_RETRY_MS;
         unsigned held_ms = (unsigned)(now - g_hold.held_since);
-        if (os_hold_no_holder_escape(in.held, in.holder_found, in.holder_seen, w_player_demo_running(), held_ms, retry_ok)) {
+        if (os_hold_no_holder_escape(in.held, in.holder_found, in.holder_seen, w_player_demo_running(), held_ms, retry_ok, shelf_scene)) {
             g_hold.last_release = now ? now : 1;
             g_hold.releases++;
             r = GLUE_HOLD_REL_MAX;
@@ -611,8 +615,10 @@ static void hold_watch(unsigned now)
         if (r == GLUE_HOLD_REL_ORPHAN) g_hold_rel_orphan++;
         else g_hold_rel_max++;
         int odd = (g_hold.releases & 1) != 0;
+        char escape[96];
+        snprintf(escape, sizeof escape, "no enemy holder and no player demo after %u s (set-model trap escape)", os_no_holder_escape_ms(shelf_scene) / 1000u);
         r2_log(NETLOG_PREFIX "hold %u: %s (holder %s: %s hp %d act %u, held %u ms): attempt %u = %s", g_hold_n,
-               no_holder_escape ? "no enemy holder and no player demo after 15 s (set-model trap escape)"
+               no_holder_escape ? escape
                                 : (r == GLUE_HOLD_REL_ORPHAN ? "the holder is gone / dead / out of the grab chain" : "the hold passed the cap"),
                in.holder_found ? "found" : "NOT FOUND", cls, in.holder_hp, hact, now - g_hold_t0, g_hold.releases,
                no_holder_escape ? "release 0xB9 (+ idle fallback)" : (odd ? "the stock release action 0xB9" : "the break-free input bits for 1 s"));

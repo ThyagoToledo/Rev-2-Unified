@@ -71,11 +71,31 @@ static void refusals(void)
     CHECK(us_decide(&f) == US_OK, "after the cooldown");
 }
 
+static void walk_lock(void)
+{
+    us_walk_lock w = {0};
+    CHECK(!us_walk_lock_step(&w, 100, 1, 1, 1000) && !us_walk_lock_step(&w, 100, 1, 1, 3999), "2999 ms: wait");
+    CHECK(us_walk_lock_step(&w, 100, 1, 1, 4000) == 1, "3 s locked past the markers: unlock");
+    CHECK(!us_walk_lock_step(&w, 100, 1, 1, 4001) && !us_walk_lock_step(&w, 100, 1, 1, 6999), "no second try before 3 more seconds");
+    CHECK(us_walk_lock_step(&w, 100, 1, 1, 7000) == 1, "still locked: try again");
+    static const struct { unsigned area; int locked, marker; const char *what; } drop[] = {{101, 1, 1, "another area"}, {100, 0, 1, "the bit went off"}, {100, 1, 0, "no marker"}};
+    for (unsigned i = 0; i < 3; i++) {
+        w = (us_walk_lock){0};
+        us_walk_lock_step(&w, 100, 1, 1, 1000);
+        CHECK(!us_walk_lock_step(&w, drop[i].area, drop[i].locked, drop[i].marker, 3000), "%s: never fires", drop[i].what);
+        CHECK(!us_walk_lock_step(&w, 100, 1, 1, 4000) && !us_walk_lock_step(&w, 100, 1, 1, 6999), "%s: the clock starts again", drop[i].what);
+    }
+    w = (us_walk_lock){0};
+    CHECK(!us_walk_lock_step(&w, 100, 1, 1, 0xFFFFFC18u) && !us_walk_lock_step(&w, 100, 1, 1, 1999u), "tick wrap: 2999 ms");
+    CHECK(us_walk_lock_step(&w, 100, 1, 1, 2000u) == 1, "tick wrap: 3000 ms");
+}
+
 int main(void)
 {
     settings();
     hold();
     refusals();
+    walk_lock();
     printf("unstuck: %d checks, %d failed\n", n, bad);
     return bad != 0;
 }

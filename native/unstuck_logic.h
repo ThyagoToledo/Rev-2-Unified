@@ -1,6 +1,7 @@
 /* unstuck_logic.h: the "free my character" key, the pure part (unstuck.inc; tests/test_unstuck.c). No windows.h, no game memory.
  * Hold the key 1 s: the local human goes back to idle. Keep holding to 3 s: it also moves to the partner (stuck in geometry).
- * -DUS_MODEL_NO_REFUSAL (a rule that never refuses) must FAIL the tests. */
+ * Also the walk lock a script left on (us_walk_lock_step).
+ * -DUS_MODEL_NO_REFUSAL (a rule that never refuses) and -DUS_MODEL_BEFORE_WALK_LOCK (never unlocks) must FAIL the tests. */
 #ifndef UNSTUCK_LOGIC_H
 #define UNSTUCK_LOGIC_H
 
@@ -67,6 +68,26 @@ static int us_hold_step(us_hold *h, int down, uint32_t now)
     if (h->fired == 0 && now - h->t0 >= US_HOLD_IDLE_MS) return h->fired = 1;
     if (h->fired == 1 && now - h->t0 >= US_HOLD_MOVE_MS) return h->fired = 2;
     return 0;
+}
+
+/* ---- the walk lock (player+0x7900, PlayerAttr type 9) that Voice_GinaSerch switches off only when its second voice line ends ---- */
+#define US_WALK_BIT 0x20000000u
+#define US_WALK_AREA 100u           /* no other script of this area sets type 9: past the markers no lock is legitimate */
+#define US_WALK_LOCK_MS 3000u
+typedef struct { uint32_t t0; int running; } us_walk_lock;
+/* 1 = switch the lock off now; marker = SF[129], SF[196] or SF[219] */
+static int us_walk_lock_step(us_walk_lock *w, unsigned area, int locked, int marker, uint32_t now)
+{
+#ifdef US_MODEL_BEFORE_WALK_LOCK
+    (void)w, (void)area, (void)locked, (void)marker, (void)now;
+    return 0;
+#else
+    if (area != US_WALK_AREA || !locked || !marker) return w->running = 0;
+    if (!w->running) w->running = 1, w->t0 = now;
+    if (now - w->t0 < US_WALK_LOCK_MS) return 0;
+    w->t0 = now;   /* still locked after this try: again only after another full wait */
+    return 1;
+#endif
 }
 
 /* ---- may the key act now? ---- */

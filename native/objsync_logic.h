@@ -14,6 +14,7 @@
 #ifndef OBJSYNC_LOGIC_H
 #define OBJSYNC_LOGIC_H
 
+#include <stdint.h>
 #include <string.h>
 
 /* ---------------------------------------------------------------- class kinds */
@@ -336,6 +337,8 @@ static void os_prop_applied(os_prop_t *e, const os_xf_t *xf) { e->base = *xf; }
 #define OS_SHELF_ENEMY_B 140u
 #define OS_SHELF_ENEMY_C 0u
 #define OS_NO_HOLDER_ESCAPE_MS 15000u
+#define OS_SHELF_SF_END 207
+#define OS_SHELF_SCENE_ESCAPE_MS 45000u   /* the stock shelf scene holds Moira for 21..24 s */
 
 static int os_prop_is_shelf1871(int a, unsigned b, unsigned c)
 {
@@ -367,18 +370,59 @@ static int os_shelf_enemy_scripted(int enemy_a, unsigned enemy_b, unsigned enemy
 #endif
 }
 
+/* what h_intel_update does with a client's replica */
+enum { OS_AI_MHIT = 1, OS_AI_RUN = 2, OS_AI_SKIP = 4 };
+static int os_replica_ai_plan(int shelf_scripted)
+{
+#ifdef OS_MODEL_BEFORE_SHELF_MHIT
+    if (shelf_scripted) return OS_AI_RUN;
+#endif
+    return OS_AI_MHIT | (shelf_scripted ? OS_AI_RUN : OS_AI_SKIP);
+}
+
+/* the shelf scene still counts for a moment past SF[207]: the stock releases Moira right after it, the escape must not get there first */
+#define OS_SHELF_END_GRACE_MS 5000u
+typedef struct { uint32_t t_end; int ended; } os_shelf_scene_t;   /* ended: 0 no, 1 in the grace time, 2 over */
+static int os_shelf_scene_step(os_shelf_scene_t *s, unsigned area, int sf206, int sf207, uint32_t now)
+{
+    if (area != OS_SHELF_A || !sf206) return s->ended = 0;
+    if (!sf207) {
+        s->ended = 0;
+        return 1;
+    }
+#ifdef OS_MODEL_BEFORE_SHELF_GRACE
+    (void)now;
+    return 0;
+#else
+    if (!s->ended) s->ended = 1, s->t_end = now;
+    if (s->ended == 1 && now - s->t_end < OS_SHELF_END_GRACE_MS) return 1;
+    s->ended = 2;   /* latched: the tick wrapping round does not open the grace time again */
+    return 0;
+#endif
+}
+
+static unsigned os_no_holder_escape_ms(int shelf_scene)
+{
+#ifdef OS_MODEL_BEFORE_SHELF_HOLD
+    (void)shelf_scene;
+    return OS_NO_HOLDER_ESCAPE_MS;
+#else
+    return shelf_scene ? OS_SHELF_SCENE_ESCAPE_MS : OS_NO_HOLDER_ESCAPE_MS;
+#endif
+}
+
 /* Bounded safety escape for set-model traps (such as uSm1871 sDemo slot 4 holding Moira)
  * where act == INT_MIN && (flags7900 & 0x2000), no enemy holder was ever found, and no
  * uSmPlayerDemo cutscene is running. Normal enemy grabs keep glue_hold_step semantics. */
 static int os_hold_no_holder_escape(int held, int holder_found, int holder_seen, int player_demo_running,
-                                    unsigned held_ms, int retry_ok)
+                                    unsigned held_ms, int retry_ok, int shelf_scene)
 {
 #if defined(OS_MODEL_RELEASE020) || defined(OS_MODEL_BEFORE_SHELF)
-    (void)held, (void)holder_found, (void)holder_seen, (void)player_demo_running, (void)held_ms, (void)retry_ok;
+    (void)held, (void)holder_found, (void)holder_seen, (void)player_demo_running, (void)held_ms, (void)retry_ok, (void)shelf_scene;
     return 0;
 #else
     if (!held || holder_found || holder_seen || player_demo_running || !retry_ok) return 0;
-    return held_ms >= OS_NO_HOLDER_ESCAPE_MS;
+    return held_ms >= os_no_holder_escape_ms(shelf_scene);
 #endif
 }
 

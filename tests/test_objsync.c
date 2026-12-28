@@ -662,14 +662,52 @@ static void t_shelf_ambush(void)
     CHECK(!os_shelf_enemy_scripted(100, 140, 1, 5));
 
     /* 3. Bounded 15s no-holder safety escape (Moira uSm1871 trap), normal grabs and real cutscenes untouched */
-    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 14999u, 1));
-    CHECK(os_hold_no_holder_escape(1, 0, 0, 0, 15000u, 1));
-    CHECK(os_hold_no_holder_escape(1, 0, 0, 0, 20000u, 1));
-    CHECK(!os_hold_no_holder_escape(0, 0, 0, 0, 20000u, 1));   /* not held */
-    CHECK(!os_hold_no_holder_escape(1, 1, 0, 0, 20000u, 1));   /* normal enemy grab: holder found */
-    CHECK(!os_hold_no_holder_escape(1, 0, 1, 0, 20000u, 1));   /* normal enemy grab: holder was seen */
-    CHECK(!os_hold_no_holder_escape(1, 0, 0, 1, 20000u, 1));   /* real uSmPlayerDemo cutscene running */
-    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 20000u, 0));   /* retry cooldown active */
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 14999u, 1, 0));
+    CHECK(os_hold_no_holder_escape(1, 0, 0, 0, 15000u, 1, 0));
+    CHECK(os_hold_no_holder_escape(1, 0, 0, 0, 20000u, 1, 0));
+    CHECK(!os_hold_no_holder_escape(0, 0, 0, 0, 20000u, 1, 0));   /* not held */
+    CHECK(!os_hold_no_holder_escape(1, 1, 0, 0, 20000u, 1, 0));   /* normal enemy grab: holder found */
+    CHECK(!os_hold_no_holder_escape(1, 0, 1, 0, 20000u, 1, 0));   /* normal enemy grab: holder was seen */
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 1, 20000u, 1, 0));   /* real uSmPlayerDemo cutscene running */
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 20000u, 0, 0));   /* retry cooldown active */
+}
+
+static void t_shelf_scene(void)
+{
+    /* the client's replica the shelf sequence drives runs its own AI and still reports the partner's blows */
+    CHECK(os_replica_ai_plan(1) == (OS_AI_MHIT | OS_AI_RUN));
+    CHECK(os_replica_ai_plan(0) == (OS_AI_MHIT | OS_AI_SKIP));
+
+    /* the no-holder escape does not cut the 21..24 s shelf scene */
+    os_shelf_scene_t s = {0};
+    CHECK(os_shelf_scene_step(&s, 100, 1, 0, 1000u));
+    CHECK(!os_shelf_scene_step(&s, 100, 0, 0, 1000u));
+    CHECK(!os_shelf_scene_step(&s, 101, 1, 0, 1000u));
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 15000u, 1, 1));
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 24000u, 1, 1));
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 44999u, 1, 1));
+    CHECK(os_hold_no_holder_escape(1, 0, 0, 0, 45000u, 1, 1));   /* safety cap */
+    CHECK(os_no_holder_escape_ms(0) == 15000u);
+
+    /* held 22 s when SF[207] rises: the stock releases her, the escape waits 5 s more */
+    s = (os_shelf_scene_t){0};
+    CHECK(os_shelf_scene_step(&s, 100, 1, 0, 22000u));
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 22000u, 1, os_shelf_scene_step(&s, 100, 1, 1, 22000u)));
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 26999u, 1, os_shelf_scene_step(&s, 100, 1, 1, 26999u)));
+    CHECK(os_hold_no_holder_escape(1, 0, 0, 0, 27000u, 1, os_shelf_scene_step(&s, 100, 1, 1, 27000u)));
+    CHECK(!os_shelf_scene_step(&s, 100, 1, 1, 22000u));   /* over stays over, also after a whole turn of the tick */
+
+    /* across the tick wrap */
+    s = (os_shelf_scene_t){0};
+    CHECK(os_shelf_scene_step(&s, 100, 1, 1, 0xFFFFF000u));
+    CHECK(os_shelf_scene_step(&s, 100, 1, 1, 903u));
+    CHECK(!os_shelf_scene_step(&s, 100, 1, 1, 904u));
+
+    /* another area or SF[206] off starts over */
+    CHECK(!os_shelf_scene_step(&s, 101, 1, 1, 2000u));
+    CHECK(os_shelf_scene_step(&s, 100, 1, 1, 3000u));
+    CHECK(!os_shelf_scene_step(&s, 100, 0, 1, 3001u));
+    CHECK(os_shelf_scene_step(&s, 100, 1, 1, 9000u));
 }
 
 int main(void)
@@ -692,6 +730,7 @@ int main(void)
     t_allowlist();
     t_actclass();
     t_shelf_ambush();
+    t_shelf_scene();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else

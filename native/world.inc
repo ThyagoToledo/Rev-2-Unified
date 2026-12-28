@@ -87,6 +87,7 @@ enum { EV_W_THROW = 0x134, EV_W_BOOM = 0x135 };   /* combat4: the thrower's PC -
 #include "objsync_logic.h"  /* shelf ambush pure guards used by h_intel_update and w_apply_enemy_record */
 static volatile int g_w_shelf_act;
 static unsigned g_w_shelf_world_skips, g_w_shelf_ai_allowed;
+static struct { char last[192]; uint32_t end_t; int live, n; } g_w_shelf_log;
 static int g_w_alert = 1;           /* 0.2.0 (grapple_logic.h): the replica's +0x37B8 bit 30 (alerted) follows the host's record; `net w alert 0|1`, REV2_ALERT=0 */
 static unsigned g_w_alert_set, g_w_alert_clr, g_w_notice_fix;
 
@@ -454,17 +455,15 @@ static __attribute__((thiscall)) void h_intel_update(void *self)
 {
     if (!g_w_replica_ai && g_w_on && g_w_guard && g_cs && cs_active(g_cs) && !cs_is_host(g_cs)) {
         unsigned en = rd32((unsigned)self + 0x30);
-        int sact = g_w_shelf_act;
+        int sact = g_w_shelf_act, shelf = 0;
         if (sact == 5 || sact == 6) {
             layout_t l = {0, 0, 0};
-            if (en && layout_of(en, &l) && os_shelf_enemy_scripted(l.a, l.b, l.c, sact)) {
-                g_w_shelf_ai_allowed++;
-                o_intel_upd(self);
-                return;
-            }
+            shelf = en && layout_of(en, &l) && os_shelf_enemy_scripted(l.a, l.b, l.c, sact);
         }
-        g_w_ai_skipped++;
-        if (g_mh_on) mh_client_scan(en);
+        int plan = os_replica_ai_plan(shelf);
+        if ((plan & OS_AI_MHIT) && g_mh_on) mh_client_scan(en);   /* before the stock update: it consumes the DamageInfo */
+        if (plan & OS_AI_RUN) g_w_shelf_ai_allowed++, o_intel_upd(self);
+        else g_w_ai_skipped++;
         return;
     }
     if (g_w_on && g_cs && cs_active(g_cs) && cs_is_host(g_cs)) {
@@ -596,6 +595,7 @@ static void w_orphan_status(char *out, int size);
  * REV2_WORLD_DEFAULTS=0 (or `net w defaults 0` before the start). Explicit values typed earlier are kept (sync > 0, coop > 0). */
 static void session_defaults(void)
 {
+    memset(&g_w_shelf_log, 0, sizeof g_w_shelf_log);
     if (g_defaults_off) return;
     if (!g_w_on) {
         if (w_install()) {
@@ -2131,6 +2131,37 @@ static void w_shelf_event_update(void)
     g_w_shelf_act = sm ? (int)rd32(sm + 0x1A54) : 0;
 }
 
+static unsigned pm_rd16(unsigned a);   /* pmot.inc, included after this file */
+static unsigned pm_rec(unsigned unit, unsigned l);
+
+/* diagnostics, both roles, reads only: what the shelf scene (SF[202] .. 5 s past SF[207]) does on this PC, a line per change */
+static void w_shelf_log(void)
+{
+    if (g_w_shelf_log.n >= 60 || story_area_id() != OS_SHELF_A) return;
+    uint32_t now = GetTickCount();
+    int running = scen_get(202), ended = scen_get(OS_SHELF_SF_END);
+    if (running && !ended) g_w_shelf_log.live = 1, g_w_shelf_log.end_t = 0;
+    else if (g_w_shelf_log.live && ended && (!g_w_shelf_log.end_t || now - g_w_shelf_log.end_t <= 5000u)) {
+        if (!g_w_shelf_log.end_t) g_w_shelf_log.end_t = now ? now : 1;
+    } else {
+        g_w_shelf_log.live = 0;
+        return;
+    }
+    unsigned sm = w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C);
+    unsigned en = w_find_active(SENEMY_CELL, OS_SHELF_ENEMY_A, OS_SHELF_ENEMY_B, OS_SHELF_ENEMY_C);
+    unsigned p = player_obj(g_my_slot), inst = sm ? rd32(sm + 0x1A38 + 0x30) : 0;
+    int rel = sm ? w_sm_actor_rel(sm) : OS_ACT_NONE, state = -1;
+    if (inst >= 0x10000 && inst < 0x7FFF0000u) r2_safe_read((void *)(inst + 0x14), &state, 4);
+    char line[sizeof g_w_shelf_log.last];
+    snprintf(line, sizeof line, "SF207 %d; shelf act %d actor %s state %d; zombie %s hp %d act %d; my act %d bit13 %d anim0 %04x", ended, sm ? (int)rd32(sm + 0x1A54) : -1,
+             rel == OS_ACT_LOCAL ? "local" : (rel == OS_ACT_REMOTE ? "partner" : "none"), state, en ? "found" : "gone", en ? (int)rd32(en + 0x1A08) : -1, en ? (int)rd32(en + 0x1A54) : -1,
+             p ? (int)rd32(p + 0x1A54) : -1, p ? (rd32(p + 0x7900) & GLUE_HOLD_FLAG) != 0 : -1, p ? pm_rd16(pm_rec(p, 0) + 4) : 0xFFFFu);
+    if (!strcmp(line, g_w_shelf_log.last)) return;
+    memcpy(g_w_shelf_log.last, line, sizeof line);
+    g_w_shelf_log.n++;
+    r2_log(W_LOG "SHELF: %s", line);
+}
+
 /* True when a mini/linked demo (w_demo_running) or any uSmPlayerDemo / uSmOtherDemo
  * set model is actively playing (action 1 = Move). Distinguished from non-cutscene
  * set-model events like uSm1871 that occupy an sDemo slot without a uSmPlayerDemo. */
@@ -2337,6 +2368,7 @@ static void w_tick(void)
         return;
     }
     w_shelf_event_update();
+    w_shelf_log();
     if (cs_is_host(g_cs)) w_send_enemies(), story_send_digest(), mh_tick();
     story_send_items();
     story_inv_tick();   /* combat4: the inventory mirror (both roles) */

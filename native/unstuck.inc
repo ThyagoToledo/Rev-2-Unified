@@ -3,7 +3,8 @@
  *   hold 1 s  the game's own ChangeAction on the local human: 0 (idle), or 0xB9 (the stock end of a grab) out of a hold without a living holder
  *   hold 3 s  also moves it to the partner with the game's own teleport (stuck in the geometry)
  *   then      one event (CP_EV_USER + 0x74): the partner's PC takes its puppet of this human out of a scripted action and follows the new place at once
- * No flag word, set model or scene state is written: no native call is known that ends a stuck sequence. */
+ * The walk lock (PlayerAttr type 9) is switched off only by the game's own function, by itself or with the key, never by writing its bit.
+ * No set model or scene state is written: no native call is known that ends a stuck sequence. */
 #include "unstuck_logic.h"
 #define US_LOG "unstuck: "
 
@@ -11,6 +12,8 @@ enum { EV_US = 0x174 };   /* CP_EV_USER + 0x74 UNSTUCK (docs\protocol.md): u8 le
 
 static us_hold g_us_hold;
 static int g_us_armed;   /* level 1 of this press was accepted */
+static us_walk_lock g_us_walk;
+static unsigned g_us_walk_n;
 static uint32_t g_us_use_t, g_us_act_t;
 static unsigned g_us_act_prev, g_us_n, g_us_moved, g_us_refused, g_us_rx;
 
@@ -65,9 +68,21 @@ static void us_stop_overlay_layers(unsigned p)
         if (pm_rd16(pm_rec(p, l) + 4) != PM_NO_ID) pm_stop(p, l);
 }
 
+/* the call the scripts make: PlayerAttr type 9, off (stdcall, 2 args; +4 = player index, +5 = type, +6 = on; 1 = no such player) */
+static void us_walk_unlock(unsigned p, const char *why)
+{
+    unsigned char attr[16] = {0};
+    attr[4] = (unsigned char)g_my_slot, attr[5] = 9, attr[6] = 0;
+    unsigned args[2] = {(unsigned)attr, 0}, before = rd32(p + 0x7900);
+    unsigned r = do_call(1, 0x875270, args, 2);
+    if (g_us_walk_n++ < 30)
+        r2_log(US_LOG "walk lock off (%s): area %u, slot %d, flags7900 %08x -> %08x, result %u", why, story_area_id(), g_my_slot, before, rd32(p + 0x7900), r);
+}
+
 static void us_idle(unsigned p, int holder_alive)
 {
     int held = glue_is_held(rd32(p + 0x1A54), rd32(p + 0x7900));
+    if (rd32(p + 0x7900) & US_WALK_BIT) us_walk_unlock(p, "key");
     /* arg5=1 matches cEm1100ActGrapPL grab release (0xB9); arg2=1 forces idle reset even when already in action 0 */
     if (held) us_change_action(p, 0xB9u, 0u, 1u);
     else us_change_action(p, 0u, 1u, 0u);
@@ -160,8 +175,13 @@ static void us_frame(void)
     if (!p || g_state != G_RUN || !game_in_episode() || game_paused()) {
         us_hold_step(&g_us_hold, 0, now);
         g_us_act_t = now;
+        g_us_walk.running = 0;
         return;
     }
+    unsigned area = story_area_id();
+    int locked = (rd32(p + 0x7900) & US_WALK_BIT) != 0;
+    int marker = locked && area == US_WALK_AREA && (scen_get(129) || scen_get(196) || scen_get(219));
+    if (us_walk_lock_step(&g_us_walk, area, locked, marker, now)) us_walk_unlock(p, "the script's voice line never ended");
     unsigned act = rd32(p + 0x1A54);
     if (act != g_us_act_prev) g_us_act_prev = act, g_us_act_t = now;
     int level = us_hold_step(&g_us_hold, menu_unstuck_input(), now);
