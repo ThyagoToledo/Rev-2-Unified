@@ -167,7 +167,7 @@ Consulte o planejamento completo em [docs/plan/plano-refinado-pos-f2-2026-12-28.
 
 ## Licenca e Creditos
 
-- Coautoria e colaboracao do projeto **Rev 2 Unified**: **FeronZerbana** (junto ao autor e mantenedor **ThyagoToledo**).
+- Coautoria e colaboracao do projeto **Rev 2 Unified**: [**FeronZerbana**](https://github.com/FeronZerbana) (junto ao autor e mantenedor [**ThyagoToledo**](https://github.com/ThyagoToledo)).
 - Este projeto e distribuido sob a licenca **MIT** ([LICENSE](LICENSE)).
 - Baseado no trabalho open-source MIT `revelations2-coop` (avisos de copyright preservados em `LICENSE`) e na biblioteca **ENet 1.3.18** (MIT, [docs/enet-license.txt](docs/enet-license.txt)).
 - Padroes de compatibilidade e pesquisa apoiados em `FusionFix` (ThirteenAG, MIT) e `RERevFix` (Lyall, MIT).
@@ -177,10 +177,25 @@ Consulte o planejamento completo em [docs/plan/plano-refinado-pos-f2-2026-12-28.
 
 <div align="center">
 
-<a href="https://github.com/ThyagoToledo">
-  <img src="https://github.com/ThyagoToledo.png" alt="ThyagoToledo" width="110" height="110" style="border-radius: 12px; border: 3px solid #ff2e43; box-shadow: 0 0 18px rgba(255, 46, 67, 0.55);" />
-</a>
+<table align="center">
+  <tr>
+    <td align="center">
+      <a href="https://github.com/ThyagoToledo">
+        <img src="https://github.com/ThyagoToledo.png" alt="ThyagoToledo" width="110" height="110" style="border-radius: 12px; border: 3px solid #ff2e43; box-shadow: 0 0 18px rgba(255, 46, 67, 0.55);" />
+      </a>
+      <br />
+      <sub><strong><a href="https://github.com/ThyagoToledo">ThyagoToledo</a></strong></sub>
+    </td>
+    <td align="center">
+      <a href="https://github.com/FeronZerbana">
+        <img src="https://github.com/FeronZerbana.png" alt="FeronZerbana" width="110" height="110" style="border-radius: 12px; border: 3px solid #ff2e43; box-shadow: 0 0 18px rgba(255, 46, 67, 0.55);" />
+      </a>
+      <br />
+      <sub><strong><a href="https://github.com/FeronZerbana">FeronZerbana</a></strong></sub>
+    </td>
+  </tr>
+</table>
 
-<p><strong>Desenvolvido e mantido por <a href="https://github.com/ThyagoToledo">ThyagoToledo</a></strong></p>
+<p><strong>Desenvolvido e mantido por <a href="https://github.com/ThyagoToledo">ThyagoToledo</a> em coautoria com <a href="https://github.com/FeronZerbana">FeronZerbana</a></strong></p>
 
 </div>
