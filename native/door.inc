@@ -13,7 +13,7 @@
  * Break / Broken. A co-op change whose actor is the partner's puppet is this PC's replay and is not sent back. Shutters and pair co-op models get the stock press handler's steps before Act. */
 #define SSETMODEL_CELL 0x1581920u
 #include "objsync_logic.h"
-typedef struct { unsigned obj; int a; unsigned b, c; int act; unsigned char used, ok, kind; unsigned seen; os_prop_t prop; unsigned rp_t; } wsm_t;   /* seen: tick of the last scan that found the object; rp_t: when the partner's press was replayed on it here (os_replay_echo) */
+typedef struct { unsigned obj; int a; unsigned b, c; int act; unsigned char used, ok, kind; unsigned seen; os_prop_t prop; unsigned rp_t; unsigned char win_rp; } wsm_t;   /* seen: tick of the last scan that found the object; rp_t: when the partner's press was replayed on it here (os_replay_echo) */
 static wsm_t g_wsm[192];
 static void os_sm_learn_xf(wsm_t *e, unsigned o);   /* objsync.inc */
 static unsigned pm_sm_fill(unsigned o, int kind, int act, unsigned char *body, unsigned len, unsigned cap);   /* 0.3.2 anim032 (pmot.inc): a skipped lever / board / rock step carries the handle's motion */
@@ -160,6 +160,7 @@ static void w_sm_scan(int send)
             wsm_t *e = &g_wsm[slot];
             e->seen = now;
             if (e->obj != o) {   /* the object was re-created: learn */
+                e->win_rp = 0;
                 e->obj = o, e->act = act, e->kind = (unsigned char)w_sm_kind(o), e->ok = !os_is_coop(e->kind);
                 os_sm_learn_xf(e, o);
                 continue;
@@ -167,7 +168,9 @@ static void w_sm_scan(int send)
             if (e->act == act) continue;
             int prev = e->act;
             e->act = act;
-            if (!send || (int)(now - g_w_sm_quiet_until) < 0) continue;
+            int win = os_window_echo(e->win_rp, prev, act);
+            e->win_rp = 0;
+            if (win || !send || (int)(now - g_w_sm_quiet_until) < 0) continue;
             int actor = os_is_coop(e->kind) || os_is_move(e->kind) ? w_sm_actor_rel(o) : OS_ACT_NONE;
             if (os_replay_echo(e->kind, act, actor, e->rp_t, now)) {   /* our own replay of the partner's press, whatever the action instance says (osPB 07:22:56) */
                 g_w_sm_echo_skip++;
@@ -387,6 +390,8 @@ static void w_sm_event(const cp_event *e)
     }
     unsigned vt = rd32(o), fn = rd32(vt + 0xB8);
     if (fn < 0x400000 || fn > 0x1400000) return;
+    int asked = act;
+    if (!coop && act == 2) act = os_window_act(w_sm_act_dti(o, 1), act, (int)rd32(o + 0x1A54), (int)(rd32(o + 0x4358) & 0xFFu));
     unsigned args[6] = {o, (unsigned)act, 1, 0, 0xFFFFFFFFu, 0};
     char cn[100];
     int before = (int)rd32(o + 0x1A54);
@@ -399,9 +404,9 @@ static void w_sm_event(const cp_event *e)
     g_w_replay--;
     int after = (int)rd32(o + 0x1A54);
     for (int j = 0; j < (int)g_w_sm_cap; j++)   /* the scan must not send what this replay changed */
-        if (g_wsm[j].used && g_wsm[j].a == a && g_wsm[j].b == b && g_wsm[j].c == c) g_wsm[j].act = after;
+        if (g_wsm[j].used && g_wsm[j].a == a && g_wsm[j].b == b && g_wsm[j].c == c) g_wsm[j].act = after, g_wsm[j].win_rp = act != asked;
     g_w_sm_applied++;
-    if ((int)g_w_sm_applied < g_w_sm_log) r2_log(W_LOG "DOOR applied: %s layout (%d,%u,%u) action %d -> %d (asked %d, sender had %d before)", w_class(o, cn, sizeof cn), a, b, c, before, after, act, prev);
+    if ((int)g_w_sm_applied < g_w_sm_log) r2_log(W_LOG "DOOR applied: %s layout (%d,%u,%u) action %d -> %d (asked %d, sender had %d before)", w_class(o, cn, sizeof cn), a, b, c, before, after, asked, prev);
 }
 
 /* Stage 6f: `net w smtrace <a> <b> <c> [lines]` / `net w smtrace off`: a per-frame change log of ONE set model (the co-op door chain, 6e left no timeline): the words of its embedded action manager

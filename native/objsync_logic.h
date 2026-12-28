@@ -183,6 +183,21 @@ static int os_act_class_allow(unsigned dti, int act)
 /* an opening that arrives at a copy already open / opening would close the door and open it again */
 static int os_open_stale(unsigned dti, int local_act) { return dti == OS_DTI_OPEN_HAND && (local_act == 2 || os_act_is_open_hand(local_act)); }
 
+/* uSmWindow's table (exe+1335f78): 0 Wait, 1 Break, 2 cSmWindowAction, 3 Broken, 4 Crack. Break lasts one frame, so the sender reports 2, the base class, which draws nothing: on a pane
+ * still whole (Wait / Crack, +0x4358 == 0) the receiver runs Break instead (start 0x7A4420 reads no actor; its update goes to 2). */
+#define OS_DTI_WINDOW_BREAK 0x1570D7Cu
+static int os_window_act(unsigned dti_of_1, int act, int local_act, int broke)
+{
+#ifdef OS_MODEL_BEFORE_WINDOW
+    (void)dti_of_1, (void)local_act, (void)broke;
+    return act;
+#else
+    return dti_of_1 == OS_DTI_WINDOW_BREAK && act == 2 && (local_act == 0 || local_act == 4) && !broke ? 1 : act;
+#endif
+}
+/* the replayed Break ends in 2 by itself a frame later: that step is not sent back */
+static int os_window_echo(int replayed, int prev, int act) { return replayed && prev == 1 && act == 2; }
+
 static int os_door_apply_safe(const char *chain, int kind, int act, int local_actor)
 {
     if (!os_door_apply(kind, act, local_actor)) return 0;

@@ -532,6 +532,17 @@ static void t_box_break(void)
     CHECK(!os_box_stale(0x156CEC0u, 1, 0x80000000u));
 }
 
+/* glass: a received 2 on a whole pane runs Break, and Break's own step to 2 stays here */
+static void t_window(void)
+{
+    CHECK(os_window_act(0x1570D7Cu, 2, 0, 0) == 1 && os_window_act(0x1570D7Cu, 2, 4, 0) == 1);
+    CHECK(os_window_act(0x1570D7Cu, 2, 0, 1) == 2 && os_window_act(0x1570D7Cu, 2, 3, 0) == 2 && os_window_act(0x1570D7Cu, 2, 1, 0) == 2);
+    CHECK(os_window_act(0x1570D7Cu, 4, 0, 0) == 4 && os_window_act(0x1570D7Cu, 0, 4, 0) == 0);
+    CHECK(os_window_act(0x1570D1Cu, 2, 0, 0) == 2 && os_window_act(0, 2, 0, 0) == 2);   /* other set models keep their 2 */
+    CHECK(os_window_echo(1, 1, 2));
+    CHECK(!os_window_echo(0, 1, 2) && !os_window_echo(1, 0, 2) && !os_window_echo(1, 1, 3));
+}
+
 static void t_operated(void)
 {
     const char *board = "vtable exe+ee1520, DTI 0156a2dc: uSm1826(43a0) : uSmBarBoard(43a0) : uSetModel(4350)";       /* (100,0,16), (101,1,4), (203,0,9), ... 9 layouts */
@@ -791,6 +802,7 @@ int main(void)
     t_levers();
     t_operated();
     t_box_break();
+    t_window();
     t_remodel();
     t_door140();
     t_allowlist();
