@@ -25,6 +25,7 @@
 #include "r2.h"
 #include "coopsave.h"
 #include "pausepanel_logic.h"
+#include "unstuck_logic.h"
 
 #define THISCALL __attribute__((thiscall))
 #define MLOG(...) r2_log("menu: " __VA_ARGS__)
@@ -97,6 +98,8 @@ static int wr_data(unsigned a, const void *p, unsigned n)
 static void wr32(unsigned a, unsigned v) { wr_data(a, &v, 4); }
 
 /* ------------------------------------------------------------------ state */
+static int g_us_vk = US_DEFAULT_VK;   /* rev2_coop.ini unstuck_key (unstuck_logic.h) */
+static unsigned g_us_pad = US_DEFAULT_PAD;
 static int g_split_kb;   /* 0.3.4: rev2_coop.ini split_keyboard=1 (kbsplit.inc) */
 static int g_split_layout;   /* 0.3.4: rev2_coop.ini split_layout=0|1 (0 the game's own top / bottom, 1 side by side: splitlay.inc) */
 static int g_p2_guns;        /* Rev2CoopPlus: p2_guns=0|1|2 (default 0 = vanilla/v0.3.7) */
@@ -206,6 +209,8 @@ static void settings_load(void)
         else if (!_stricmp(k, "hide_menu")) g_hide_cm = atoi(v) != 0;
         else if (!_stricmp(k, "input_gate")) g_gate = atoi(v) != 0;
         else if (!_stricmp(k, "enabled")) g_enabled = atoi(v) != 0;
+        else if (!_stricmp(k, "unstuck_key")) g_us_vk = us_key_parse(v);
+        else if (!_stricmp(k, "unstuck_pad")) g_us_pad = us_pad_parse(v);
         else if (!_stricmp(k, "split_keyboard")) g_split_kb = atoi(v) != 0;
         else if (!_stricmp(k, "split_layout")) g_split_layout = atoi(v) == 1 ? 1 : 0;
         else if (!_stricmp(k, "p2_guns")) { int x = atoi(v); g_p2_guns = x < 0 ? 0 : x > 2 ? 2 : x; }
@@ -230,6 +235,9 @@ static void settings_save(const lobby_settings *s)
             s->transport ? "direct" : "steam", s->episode, s->difficulty);
     fprintf(f, "; switches: enabled=1 (0 removes the Co-Op entry), autoopen=1 (open the lobby when a friend's invitation joins), hide_menu=1, input_gate=1, solo=0 (1: the host may start alone)\r\n");
     fprintf(f, "enabled=%d\r\nautoopen=%d\r\nhide_menu=%d\r\ninput_gate=%d\r\nsolo=%d\r\n", g_enabled, g_autoopen, g_hide_cm, g_gate, s->solo);
+    char us_key[8];
+    us_key_name(g_us_vk, us_key, sizeof us_key);
+    fprintf(f, "; free my stuck character (hold 1 s; 3 s also moves to the partner): unstuck_key=F1..F12, a letter, a digit or off; unstuck_pad=XInput button mask (0x0380 = LB+RB+R3, 0 off)\r\nunstuck_key=%s\r\nunstuck_pad=0x%04X\r\n", us_key, g_us_pad);
     fprintf(f, "; the game's own split screen on one PC: split_keyboard=1 = player 1 plays with the keyboard and the mouse, player 2 joins with ONE gamepad (its Start button) (0.3.4; REV2_SPLITKB=0|1 overrides it)\r\nsplit_keyboard=%d\r\n", g_split_kb);
     fprintf(f, "; the game's own split screen on one PC: split_layout=0 the game's own two views (top and bottom), 1 side by side (0.3.4; also a row of the pause menu's co-op page; REV2_SPLITLAYOUT=0|1 overrides it)\r\nsplit_layout=%d\r\n", g_split_layout);
     fprintf(f, "; the host's downed / revive rule (also a row in the room): downed=1 on, downed_bleed=0..3 (60 s, 30 s, 120 s, never)\r\ndowned=%d\r\ndowned_bleed=%d\r\n", s->sflags & 1, (s->sflags >> 1) & 3);
@@ -570,6 +578,15 @@ int menu_call_input(void)
     return 0;
 }
 
+int menu_unstuck_input(void)
+{
+    if (!g_installed) return 0;
+    if (g_us_vk && vk_down(g_us_vk, in_foreground())) return 1;
+    unsigned short pb = 0;
+    short lx = 0, ly = 0;
+    return testmode_pad_snapshot(&pb, &lx, &ly) && us_pad_down(pb, g_us_pad);
+}
+
 static int edge_or_repeat(unsigned char *prev, unsigned *next, int down, unsigned now, int repeat)
 {
     int fire = 0;
@@ -752,6 +769,11 @@ void menu_present(void *dev)
             char line[200];
             snprintf(line, sizeof line, lobby_own_text(bk == MB_WAIT ? LT_WAIT_LOAD : bk == MB_DOWN_SELF ? LT_DOWN_SELF : bk == MB_DOWN_PARTNER ? LT_DOWN_PARTNER : bk == MB_SKIP_WAIT ? LT_SKIP_WAIT :
                                        bk == MB_GATE_WAIT ? LT_GATE_WAIT : bk == MB_GATE_ME ? LT_GATE_ME : bk == MB_GATE_CALL ? LT_GATE_CALL : LT_SKIP_PARTNER, lang), who);
+            overlay_banner(dev, line, lang);
+        } else if (bk >= MB_US_DONE && bk <= MB_US_WAIT) {
+            int lang = lobby_lang_from_game(game_lang());
+            char line[200];
+            lobby_format(lobby_own_text(LT_US_DONE + (bk - MB_US_DONE), lang), who, NULL, line, sizeof line);
             overlay_banner(dev, line, lang);
         } else if (bk >= MB_PARTNER_LEFT && bk <= MB_EP_END) {   /* 0.2.0: partner left / lost, host ended / lost, the end of Episode 1 */
             static const int lt[5] = {LT_PARTNER_LEFT, LT_PARTNER_LOST, LT_HOST_ENDED, LT_HOST_LOST, LT_EP1_END};
@@ -1094,6 +1116,12 @@ static void pp_facts_get(pp_facts *f)
     memset(f, 0, sizeof *f);
     f->mode = pp_mode(), f->partner_ping = -1, f->input_pref = coop_input_pref(), f->split_kb = coop_splitkb_on(), f->p2_on = split_coop_flag(), f->layout = coop_layout();
     snprintf(f->version, sizeof f->version, "Resident Evil Revelations 2 Co-op %s", R2_VERSION);
+    if (g_us_vk || g_us_pad) {
+        char key[8], pad[40];
+        us_key_name(g_us_vk, key, sizeof key);
+        us_pad_name(g_us_pad, pad, sizeof pad);
+        snprintf(f->unstuck, sizeof f->unstuck, "%s%s%s", g_us_vk ? key : "", g_us_vk && g_us_pad ? " / " : "", pad);
+    }
     cs_t *s = coop_net_session_peek();
     if ((f->mode == PPM_HOST || f->mode == PPM_GUEST) && s) {
         cp_session ss;

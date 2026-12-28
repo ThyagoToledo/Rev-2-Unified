@@ -37,6 +37,9 @@ What it does
   "Waiting for <name> at the next area. Call: G / L3+R3." and the PC whose player is still behind shows "<name> is waiting for you at the next area." The hold lasts up
   to 90 seconds (it was 25 seconds and silent). Press G (keyboard) or both stick clicks L3+R3 (pad) to call: the partner reads "<name> is calling you! The next area
   waits for you." After the hold limit the area changes as in 0.3.3.
+- Your character is stuck in place but the game runs: hold F8 (pad: LB+RB+R3) for 1 second and it goes back to idle; keep holding to 3 seconds and it also moves to
+  your partner. Each PC frees its own character only. It refuses while you are dead or down, held by a living enemy, or in a running scene (a scene stuck for more
+  than a minute, with your partner already playing, is accepted). Keys: unstuck_key / unstuck_pad in rev2_coop.ini.
 - A "Co-op settings" page in the game's own pause menu (0.3.4), in the game's own style: the mod's name and version, the partner and the connection (network game);
   "Downed / revive" (the host changes it while playing: Off, 30, 60, 120 seconds, No limit; the guest sees the host's choice); "Controls" (Auto, Keyboard + mouse,
   Gamepad of this PC); "Remove partner" (host, the game's own End Co-Op question) or "Leave" (guest). In the game's split screen (below) it has the keyboard / gamepad

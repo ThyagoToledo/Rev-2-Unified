@@ -509,6 +509,7 @@ void s3_run(const char *cmd, char *out, int size)
 #include "world.inc"
 #include "pmot.inc"   /* 0.3.2 anim032: the motion mirror (needs world.inc / door.inc) */
 #include "downed.inc"
+#include "unstuck.inc"   /* the "free my character" key (needs downed.inc, scene.inc, world.inc) */
 #include "ach.inc"
 #include "aim.inc"   /* LAB: `net aim` (needs world.inc) */
 #include "bot.inc"

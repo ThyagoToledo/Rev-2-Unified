@@ -4,6 +4,8 @@
 
 **0.3.2, still version 3** (a new event kind, no changed field: section 1 "Extensibility"): event `0x172` SCENE_SYNC (cutscene sync: start points, skip votes, scene keys, clock pings; body in `world.md` "Messages", rules in `world.md` "Cutscenes (0.3.2)"). An older peer drops the unknown kind; a peer that never sends CAPS (or sends CAPS off) is not waited for (10 s at most); the first-scene gate waits only for a peer whose CAPS version is 2.
 
+**Unstuck (still version 3, a new event kind)**: `0x174` UNSTUCK, any -> other, `u8 level` (1 = back to idle, 2 = also moved to the partner): the sender freed its own human (`native/unstuck.inc`); the receiver takes its puppet of it out of a scripted action and teleports it with the next sample. An older peer drops the unknown kind.
+
 History: version 2 (stage 5)
 
 Source of truth: `native/coop_proto.h` / `coop_proto.c` (encode and decode, shared by the proxy, the headless bot and the tests), session rules in

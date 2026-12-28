@@ -184,7 +184,8 @@ static int reset_cycle(const char *arcdir, int w, int h)
 static int banner_fit(void)
 {
     static const int texts[] = {LT_PARTNER_LEFT, LT_PARTNER_LOST, LT_HOST_ENDED, LT_HOST_LOST, LT_EP1_END, LT_WAIT_LOAD, LT_PARTNER_SILENT, LT_DOWN_SELF, LT_DOWN_PARTNER,
-                                LT_SKIP_WAIT, LT_SKIP_PARTNER, LT_GATE_WAIT, LT_GATE_ME, LT_GATE_CALL};   /* scene032: the skip vote strips */
+                                LT_SKIP_WAIT, LT_SKIP_PARTNER, LT_GATE_WAIT, LT_GATE_ME, LT_GATE_CALL,   /* scene032: the skip vote strips */
+                                LT_US_DONE, LT_US_MOVED, LT_US_NOPARTNER, LT_US_DEAD, LT_US_GRAB, LT_US_SCENE, LT_US_BUSY, LT_US_WAIT};
     static const struct { int w, h; const char *name; } screens[] = {{1920, 1080, "16:9"}, {1920, 1200, "16:10"}, {1440, 1080, "4:3"}, {1280, 1024, "5:4"}};
     const char *name = "Maximilian Grossmann 12";
     int bad = 0, n = 0, worst = 0;
@@ -192,7 +193,7 @@ static int banner_fit(void)
         for (unsigned k = 0; k < sizeof texts / sizeof texts[0]; k++) {
             char line[240];
             if (texts[k] == LT_PARTNER_SILENT) lobby_silent_text(name, 599, lang, line, sizeof line);
-            else if (texts[k] == LT_DOWN_SELF || texts[k] == LT_DOWN_PARTNER) lobby_format(lobby_own_text(texts[k], lang), "59", NULL, line, sizeof line);
+            else if (texts[k] == LT_DOWN_SELF || texts[k] == LT_DOWN_PARTNER || texts[k] == LT_US_WAIT) lobby_format(lobby_own_text(texts[k], lang), "59", NULL, line, sizeof line);
             else lobby_loss_line(texts[k], name, "Player", lang, line, sizeof line);
             for (unsigned sc = 0; sc < sizeof screens / sizeof screens[0]; sc++) {
                 int room = 0, w = overlay_banner_measure(line, lang, screens[sc].w, screens[sc].h, &room);

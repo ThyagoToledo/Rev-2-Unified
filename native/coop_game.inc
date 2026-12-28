@@ -831,6 +831,8 @@ static int game_tuple_changed(void)
 }
 
 /* ---------------------------------------------------------------- per pass */
+static void us_on_event(const cp_event *e);   /* unstuck.inc */
+static void us_frame(void);
 static void retry_on_event(const cp_event *e);   /* warp.inc: the retry coupling (the pause menu's Retry, the lab warp) */
 static void sh_ok_on_event(const cp_event *e);   /* warp.inc: 0.3.1 R1, the partner is in Barry's half */
 static void handle_notes(void)
@@ -845,6 +847,7 @@ static void handle_notes(void)
         if (ev.kind == CP_EV_USER + 0x70) { retry_on_event(&ev); continue; }   /* RETRY: in any glue state (see warp.inc) */
         if (ev.kind == CP_EV_USER + 0x71) { sh_ok_on_event(&ev); continue; }   /* HALF_OK (0.3.1 R1): in any glue state */
         if (ev.kind == CP_EV_USER + 0x73) { pgate_on_event(&ev); continue; }   /* PGATE (0.3.4): the partner's call, in any glue state */
+        if (ev.kind == CP_EV_USER + 0x74) { us_on_event(&ev); continue; }   /* UNSTUCK: the partner freed its character */
         if (ev.kind == CP_EV_USER + 0x72) { scene_on_event(&ev); continue; }   /* SCENE_SYNC (scene032): in any glue state (the movies play inside loads) */
         if (ev.kind == CP_EV_USER + 0x27 && g_sc_on && g_state >= G_SETUP && g_state != G_RUN && game_in_episode()) { w_on_event(&ev); continue; }   /* scene032 (live sc032a): the
                                                      partner's SCENE also while this PC's glue still sets up / waits after the load (the game plays: the opening scene came 4 s later here) */
@@ -972,6 +975,7 @@ static void coop_game_frame(void)
     aim_frame();
     cs_poll(g_cs);
     handle_notes();
+    us_frame();
     scene_frame();   /* scene032: CAPS / clock pings, the movie's end, the skip strips (nothing while `net scene 0`) */
     pgate_frame();   /* 0.3.4: the partner gate's strip and call (nothing while `net pgate 0`) */
     if (!cs_active(g_cs)) {

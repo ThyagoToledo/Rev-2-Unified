@@ -124,6 +124,11 @@ if ./build/test_scene_prereqptr.exe > build/test_scene_prereqptr.txt; then echo 
 # the guest stuck after the knife / lantern scene (playtest 2026-12-28 15:56): built as the logic that applied the partner's scenario markers at once the checks have to fail
 "$ZIG" cc $CF -DSC_MODEL_BEFORE_SFHOLD -o build/test_scene_presfhold.exe test_scene.c
 if ./build/test_scene_presfhold.exe > build/test_scene_presfhold.txt; then echo "FAIL: test_scene passes on the model before the scenario marker hold"; exit 1; fi
+# the "free my character" key (native/unstuck_logic.h); built as a rule that never refuses the checks have to fail
+"$ZIG" cc $CF -o build/test_unstuck.exe test_unstuck.c
+if ./build/test_unstuck.exe > build/test_unstuck.txt; then tail -1 build/test_unstuck.txt; else grep "^FAIL" build/test_unstuck.txt; echo "FAIL: test_unstuck"; exit 1; fi
+"$ZIG" cc $CF -DUS_MODEL_NO_REFUSAL -o build/test_unstuck_pre.exe test_unstuck.c
+if ./build/test_unstuck_pre.exe > build/test_unstuck_pre.txt; then echo "FAIL: test_unstuck passes on a rule that never refuses"; exit 1; fi
 "$ZIG" cc $CF -o build/test_radio.exe test_radio.c
 "$ZIG" cc $CF -o build/test_warp.exe test_warp.c
 # the warp back to a part start (run w1 2026-11-07 13:10: no player, black screen): built as the first version the checks have to fail

@@ -70,6 +70,8 @@ enum lobby_text {
     LT_PP_CONTROLS, LT_PP_AUTO, LT_PP_KBM, LT_PP_PAD,   /* the input device row */
     LT_PP_SPLIT, LT_PP_SPLIT_END,   /* stock pause rows "Split Screen" / "End Split Screen" (m09 #59 / #119) */
     LT_PP_LAYOUT, LT_PP_LAYOUT_TB, LT_PP_LAYOUT_SBS,   /* the split-screen layout row (splitlay.inc): label, "Top and bottom" (the game's own two views), "Side by side" */
+    /* ---- the "free my character" key (unstuck.inc): the strips in the order of MB_US_* (LT_US_WAIT: one %s = seconds), then the pause page's row ---- */
+    LT_US_DONE, LT_US_MOVED, LT_US_NOPARTNER, LT_US_DEAD, LT_US_GRAB, LT_US_SCENE, LT_US_BUSY, LT_US_WAIT, LT_US_ROW,
     LT_COUNT
 };
 /* the own text for a backend's English failure reason (coop_steam.c "Steam: ..."; CS_N_REFUSED a = 0), -1 when none fits (the caller then shows no reason) */

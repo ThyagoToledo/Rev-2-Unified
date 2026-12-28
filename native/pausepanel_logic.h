@@ -4,7 +4,7 @@
  *
  * Rows are shown only when they apply:
  *   every mode starts with a grey line: the mod's name and version (owner request 2026-11-24)
- *   network, host:  [partner name + ping, grey]  Downed / revive: <Off|30 s|60 s|120 s|No limit>   Controls: <Auto|Keyboard + mouse|Gamepad>   [Remove partner]   Back
+ *   network, host:  [partner name + ping, grey]  Downed / revive: <Off|30 s|60 s|120 s|No limit>   Controls: <Auto|Keyboard + mouse|Gamepad>   [the unstuck keys, grey]   [Remove partner]   Back
  *   network, guest: [partner name + ping, grey]  Downed / revive: <host's value, grey>              Controls: <...>                            Leave   Back
  *   split (one PC): Player 1: <Keyboard + mouse|Gamepad>   [Player 2: <Gamepad|->, grey]   Split layout: <Top and bottom|Side by side>   Split Screen | End Split Screen   Back
  * Selecting a value row cycles it. "Remove partner", "Leave", "Split Screen" and "End Split Screen" are the pause menu's own rows (the glue hands the selection to
@@ -33,6 +33,7 @@ typedef struct {
     int p2_on;               /* split: the second human is in */
     int layout;              /* split: the layout of the two views, 0 = the game's own (top and bottom), 1 = side by side (splitlay.inc) */
     char version[64];        /* "Resident Evil Revelations 2 Co-op 0.3.4": the first (grey) line of every mode; a name and a number, never translated */
+    char unstuck[56];        /* network: the keys of "free my character" (unstuck_logic.h), empty = both off; key names, never translated */
 } pp_facts;
 
 typedef struct {
@@ -108,6 +109,7 @@ static inline int pp_build(const pp_facts *f, pp_text_fn tx, void *u, pp_row *ro
         }
         pp_put(rows, &n, PPA_DOWNED, f->mode == PPM_GUEST, tx(u, LT_DOWNED), pp_downed_text(f->flags, tx, u, v, sizeof v));
         pp_put(rows, &n, PPA_INPUT, 0, tx(u, LT_PP_CONTROLS), pp_input_text(f, tx, u));
+        if (f->unstuck[0]) pp_put(rows, &n, PPA_NONE, 1, tx(u, LT_US_ROW), f->unstuck);
         if (f->mode == PPM_HOST && f->partner_here) pp_put(rows, &n, PPA_REMOVE, 0, tx(u, LT_KICK), NULL);
         if (f->mode == PPM_GUEST) pp_put(rows, &n, PPA_LEAVE, 0, tx(u, LT_LEAVE), NULL);
         pp_put(rows, &n, PPA_BACK, 0, tx(u, LT_BACK), NULL);

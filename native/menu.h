@@ -25,9 +25,11 @@ void menu_on_note(const cs_note *n);
 enum { MB_NONE = 0, MB_WAIT = 1, MB_DOWN_SELF = 2, MB_DOWN_PARTNER = 3,   /* stage 9: the downed / revive strips; `who` carries the seconds left as text */
        MB_PARTNER_LEFT = 4, MB_PARTNER_LOST = 5, MB_HOST_ENDED = 6, MB_HOST_LOST = 7, MB_EP_END = 8,   /* 0.2.0 (lobbymust_logic.h LM_S_*): who = the partner's name */
        MB_SKIP_WAIT = 9, MB_SKIP_PARTNER = 10,
-       MB_GATE_WAIT = 11, MB_GATE_ME = 12, MB_GATE_CALL = 13 };   /* 0.3.4 partner gate (pgate_logic.h): who = the partner's name; weak strips like MB_WAIT */   /* scene032: the skip vote (who = the partner's name); below MB_PARTNER_LEFT in rank: drawn as the MB_WAIT kind */
+       MB_GATE_WAIT = 11, MB_GATE_ME = 12, MB_GATE_CALL = 13,
+       MB_US_DONE = 14, MB_US_MOVED, MB_US_NOPARTNER, MB_US_DEAD, MB_US_GRAB, MB_US_SCENE, MB_US_BUSY, MB_US_WAIT };   /* unstuck.inc, the order of LT_US_*; MB_US_WAIT: who = seconds */   /* 0.3.4 partner gate (pgate_logic.h): who = the partner's name; weak strips like MB_WAIT */   /* scene032: the skip vote (who = the partner's name); below MB_PARTNER_LEFT in rank: drawn as the MB_WAIT kind */
 void menu_banner(int kind, const char *who, unsigned ms);
 int menu_call_input(void);   /* 0.3.4: the partner call is held down now: key G (real or injected) while the game window is in front, or the two stick clicks L3+R3 of the local pad */
+int menu_unstuck_input(void);   /* rev2_coop.ini unstuck_key / unstuck_pad held now (game thread) */
 int menu_split_keyboard(void);   /* 0.3.4: rev2_coop.ini split_keyboard=1 */
 int menu_split_layout(void);   /* 0.3.4: rev2_coop.ini split_layout=0|1 (splitlay.inc) */
 void menu_split_layout_save(int v);   /* 0.3.4: remember the layout in the settings file */

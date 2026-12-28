@@ -41,6 +41,10 @@ int main(void)
         CHECK(has(r, k, PPA_INPUT) && has(r, k, PPA_REMOVE) && has(r, k, PPA_BACK) && !has(r, k, PPA_LEAVE), "host rows");
         CHECK(strstr(find(r, k, PPA_DOWNED)->text, "60"), "60 s shown: '%s'", find(r, k, PPA_DOWNED)->text);
         for (int i = 0; i < k; i++) CHECK(r[i].text[0] && !strchr(r[i].text, '%'), "row %d has text without a stray percent: '%s'", i, r[i].text);
+        snprintf(f.unstuck, sizeof f.unstuck, "F8 / LB+RB+R3");
+        k = pp_build(&f, tx, NULL, r);
+        CHECK(k == 7 && r[4].grey && strstr(r[4].text, "F8 / LB+RB+R3") && strstr(r[4].text, tx(NULL, LT_US_ROW)) && r[k - 1].action == PPA_BACK, "the unstuck keys' row (lang %d)", g_lang);
+        f.unstuck[0] = 0;
         f.partner_here = 0;
         k = pp_build(&f, tx, NULL, r);
         CHECK(k == 4 && !has(r, k, PPA_REMOVE) && r[1].action == PPA_DOWNED, "host alone: no partner row, no remove (%d rows)", k);

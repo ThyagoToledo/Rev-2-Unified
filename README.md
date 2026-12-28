@@ -85,6 +85,7 @@
 | **Aviso "Servidor de Resident Evil nao esta respondendo"** | Normal. Refere-se aos servicos online legados da Capcom (RE.NET) e nao impede o co-op do mod via Steam ou IP direto. |
 | **Meu save original corre risco?** | Nao. Durante sessoes co-op o mod isola o progresso em arquivos `rev2_coop_save_*` separados e nunca sobrescreve o `DATA0.DAT` da campanha solo. |
 | **Funciona junto com FusionFix / mods ASI?** | Sim. Se o instalador detectar outro `dinput8.dll` (Ultimate ASI Loader), ele move automaticamente uma copia para `winmm.dll` mantendo seus plugins ativos. |
+| **Meu personagem travou no lugar, e o jogo continua rodando** | Segure `F8` (ou `LB+RB+R3`) por 1 segundo para ele voltar ao estado parado; continue ate 3 segundos para ir ate o parceiro. Cada PC destrava so o proprio personagem. Nao funciona morto, caido, agarrado por inimigo vivo ou durante uma cena em andamento (uma cena presa ha mais de 1 minuto, com o parceiro ja jogando, e aceita). |
 | **As armas da Moira e Natalia ja vem ligadas?** | Ainda nao por padrao (`p2_guns = 0`). A arquitetura e os hooks F3/F4 ja estao prontos em modo seguro (`default-off`) aguardando os testes finais do Episodio 1 para ativacao oficial. |
 
 ---
@@ -209,6 +210,8 @@ cargo build --release --manifest-path tools/rev2-cli/Cargo.toml
 | `enemy_hp_mult` | `100..250` | `100` | Multiplicador percentual de vida dos inimigos para equilibrar 2 atiradores |
 | `split_keyboard` | `0` / `1` | `0` | Split-screen local: teclado + mouse para P1 e 1 gamepad para P2 |
 | `split_layout` | `0` / `1` | `0` | Split-screen local: `0` layout original, `1` side-by-side |
+| `unstuck_key` | `F1..F12`, letra, digito ou `off` | `F8` | Tecla para destravar o proprio personagem |
+| `unstuck_pad` | mascara XInput (`0` desliga) | `0x0380` | Combinacao no controle (`LB+RB+R3`) |
 
 ### Comandos disponiveis via console UDP (`tools/r2console.py`)
 
