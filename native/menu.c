@@ -734,10 +734,10 @@ void menu_present(void *dev)
     snprintf(sil_who, sizeof sil_who, "%s", g_sil_who);
     if (bk && (int)(g_banner_until - GetTickCount()) <= 0) bk = g_banner_kind = 0;
     LeaveCriticalSection(&g_lock);
-    if (!ok && g_tag_on) {   /* 0.3.4: the title menus: the mod's name, version and repository (top-left, 1:1) */
+    if (!ok && g_tag_on) {   /* 0.3.4: the title menus: the mod's name, version and repository (bottom-left, 1:1) */
         char l1[100];
-        snprintf(l1, sizeof l1, "Resident Evil Revelations 2 Co-op %s", R2_VERSION);
-        overlay_tag(dev, l1, "github.com/dolbaras/revelations2-coop");
+        snprintf(l1, sizeof l1, "Rev 2 Unified %s", R2_VERSION);
+        overlay_tag(dev, l1, "github.com/ThyagoToledo/Rev-2-Unified");
     }
     if (!ok && !bk && sil) {   /* no lobby, no other strip: "No answer from <name> for N s ..." */
         int lang = lobby_lang_from_game(game_lang());

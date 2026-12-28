@@ -109,6 +109,20 @@ Executar com testes de regressao antes/depois (sem quebrar nada da v0.3.7):
 
 ---
 
+## Backlog Futuro (Pos-F4 / F6 -- Nao Bloqueia F1 Runtime)
+
+### Launcher Grafico em Rust (sobre `tools/rev2-cli/`)
+
+Evolucao opcional e desacoplada da DLL `dinput8.dll`, reutilizando a base zero-deps de `tools/rev2-cli/` (`sha256`, `ini`, `arc`) para oferecer uma experiencia unificada fora do jogo:
+
+- [ ] **Perfil local e nickname:** configuracao de nickname/personagem padrao e integridade da instalacao (`verify` SHA-256) antes de lancar o jogo.
+- [ ] **Leitor read-only de progresso (`coopsave`):** exibicao segura (somente leitura) de episodio, metade e checkpoint salvos em `rev2_coop_save_<n>.dat` sem tocar em `DATA0.DAT`.
+- [ ] **Toggles de mods e presets:** perfis prontos (ex.: Vanilla v0.3.7 `0/0/100/100`, Co-op Equilibrado `1/1/100/130`, Arsenal Completo `2/1/150/150`) gravados de forma atomica em `rev2_coop.ini` (com backup `.bak`).
+- [ ] **Manifesto declarativo multi-mod (ecossistema Resident Evil):** formato simples (ex.: TOML/JSON local) para futuros mods da franquia reutilizarem verificador de versao, backups e toggles.
+- [ ] **Transporte de rede mantido:** continuar utilizando **`ISteamNetworkingMessages002`** como camada principal cross-NAT/relay (e ENet UDP apenas como fallback LAN/IP direto); nao criar servidor relay proprietario sem necessidade comprovada.
+
+---
+
 ## Modo de Execucao em Loop
 
 - Ao receber confirmacao para instalar as ferramentas da **F0**, podemos executar as fases sequencialmente usando `/goal` para um loop longo e disciplinado (fechando cada fase com testes verdes e registro no vault antes de avancar para a proxima).
