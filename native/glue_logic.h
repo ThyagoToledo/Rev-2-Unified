@@ -228,6 +228,20 @@ typedef struct {
 enum { GLUE_HOLD_NONE = 0, GLUE_HOLD_REL_ORPHAN = 1, GLUE_HOLD_REL_MAX = 2 };
 
 /* every pass; returns GLUE_HOLD_REL_* when the victim's action must be ended now */
+/* An enemy keeps the catch id (+0x73E8) after its grab is over, and a door's scripted hold matches it again: the holder counts only once it has been in the grab chain during THIS hold */
+static inline void glue_hold_sight(int *seen, glue_hold_in_t *in, int new_hold)
+{
+#ifdef GLUE_MODEL_BEFORE_HOLD_CHAIN
+    (void)new_hold;
+    if (in->held && in->holder_found) *seen = 1;
+#else
+    if (new_hold || !in->held) *seen = 0;
+    if (in->held && in->holder_found && in->holder_in_chain) *seen = 1;
+    if (!*seen) in->holder_found = 0;
+#endif
+    in->holder_seen = *seen;
+}
+
 static inline int glue_hold_step(glue_hold_t *h, unsigned now, const glue_hold_in_t *in)
 {
     if (!in->held) {

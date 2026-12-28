@@ -559,11 +559,10 @@ static void hold_watch(unsigned now)
     r2_safe_read((void *)(p + 0x4A6), &b4a6, 1);
     int shake = (b4a6 & 4) != 0, b31 = (int)(rd32(p + 0x5B0) >> 31);
     if (in.held) w_holder_info(rd32(p + 0x3788), &in, &hact, cls, sizeof cls);
-    if (in.held && in.holder_found) g_hold_seen = 1;   /* 6g: only a hold that had a holder at some time is an enemy hold (the opening scene of a retry looks like a hold and has none) */
-    in.holder_seen = g_hold_seen;
+    glue_hold_sight(&g_hold_seen, &in, !g_hold_was);   /* 6g: only a hold that had a holder at some time is an enemy hold (the opening scene of a retry looks like a hold and has none) */
     if (in.held && g_hold_test_orphan) in.holder_found = 0;
     if (in.held && !g_hold_was) {
-        g_hold_seen = 0, g_hold_t0 = now ? now : 1, g_hold_n++, g_hold_prev_shake = shake, g_hold_prev_b31 = b31, g_hold_tag = rd32(p + 0x3788);
+        g_hold_t0 = now ? now : 1, g_hold_n++, g_hold_prev_shake = shake, g_hold_prev_b31 = b31, g_hold_tag = rd32(p + 0x3788);
         r2_log(NETLOG_PREFIX "hold %u start: my character is in the held state (act INT_MIN, flags7900 bit 13; a scripted scene looks the same until a holder is found) (catch id %08x, hp %d), holder %s: %s hp %d act %u, input bits at start: shake %d, 5B0.31 %d", g_hold_n, g_hold_tag, (int)rd32(p + 0x1A08), in.holder_found ? "found" : "not found yet", cls, in.holder_hp, hact, shake, b31);
     } else if (!in.held && g_hold_was) {
         unsigned dur = now - g_hold_t0;

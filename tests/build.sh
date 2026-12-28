@@ -34,6 +34,9 @@ if ./build/test_steam_pregap.exe > build/test_steam_pregap.txt; then echo "FAIL:
 # playtest 2026-12-28: a request made only once (uSm1871 press down) is created on the client; built as the logic before it the checks have to fail
 "$ZIG" cc $CF -DGLUE_MODEL_BEFORE_ONESHOT -o build/test_glue_preoneshot.exe test_glue.c
 if ./build/test_glue_preoneshot.exe > build/test_glue_preoneshot.txt; then echo "FAIL: test_glue passes on the model before the one-shot request rule"; exit 1; fi
+# playtest 2026-12-28: a zombie that grabbed before made the watcher cut a door's scripted hold; built as the logic before it the checks have to fail
+"$ZIG" cc $CF -DGLUE_MODEL_BEFORE_HOLD_CHAIN -o build/test_glue_prechain.exe test_glue.c
+if ./build/test_glue_prechain.exe > build/test_glue_prechain.txt; then echo "FAIL: test_glue passes on the model before the hold chain rule"; exit 1; fi
 "$ZIG" cc $CF -o build/test_bgl.exe test_bgl.c
 # 0.3.7 cabinet hand-over (issue #4): the second press reaches the other PC; the 0.3.6 model (nothing sent) must fail
 "$ZIG" cc $CF -o build/test_raise2.exe test_raise2.c

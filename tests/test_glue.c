@@ -428,6 +428,38 @@ static void test_hold(void)
     CHECK(glue_hold_step(&h, base + 9000, &ok) == GLUE_HOLD_NONE && h.held_since == base + 9000);
 }
 
+/* one hold as hold_watch runs it: the enemy the catch id names does `acts` in turn (500 ms each, the last one stays); returns the ms of the first release, 0 = none */
+static unsigned hold_run(const unsigned *acts, unsigned n, unsigned dies_at, unsigned until, glue_hold_in_t *last)
+{
+    glue_hold_t h = {0};
+    int seen = 1;   /* left over from the grab before */
+    for (unsigned t = 0; t <= until; t += 16) {
+        unsigned k = t / 500 < n ? t / 500 : n - 1;
+        glue_hold_in_t in = hin(1, 1, dies_at && t >= dies_at ? 0 : 216, glue_grab_family(acts[k]));
+        glue_hold_sight(&seen, &in, t == 0);
+        if (last) *last = in;
+        if (glue_hold_step(&h, 1000 + t, &in)) return t ? t : 1;
+    }
+    return 0;
+}
+
+static void test_hold_door(void)
+{
+    printf("-- hold: a zombie that grabbed before is not the holder of a door's hold\n");
+    const unsigned door8[] = {17, 0}, door9[] = {3}, door10[] = {1, 0};   /* 0.3.9 playtest, three doors */
+    glue_hold_in_t in;
+    CHECK(!hold_run(door8, 2, 0, 6000, &in));
+    CHECK(!in.holder_found && !in.holder_seen);   /* as with no holder: the 15 s escape stays */
+    CHECK(!hold_run(door9, 1, 0, 6000, 0));
+    CHECK(!hold_run(door10, 2, 0, 6000, 0));
+    CHECK(!hold_run(door9, 1, 2000, 6000, 0));
+    const unsigned left[] = {77, 3}, late[] = {3, 3, 77, 3}, grab[] = {77};
+    CHECK(hold_run(left, 2, 0, 6000, 0) >= 500 + GLUE_HOLD_ORPHAN_MS);
+    CHECK(hold_run(late, 4, 0, 6000, 0) >= 1500 + GLUE_HOLD_ORPHAN_MS);   /* a replica's action arrives late */
+    CHECK(hold_run(grab, 1, 700, 6000, 0) >= 700 + GLUE_HOLD_ORPHAN_MS);
+    CHECK(!hold_run(grab, 1, 0, 6000, 0));
+}
+
 /* ---- stage 6g, task a: a replica inside the grab chain is not re-forced ---- */
 static void test_replica_force(void)
 {
@@ -459,6 +491,7 @@ int main(void)
 {
     test_dead();
     test_hold();
+    test_hold_door();
     test_replica_force();
     test_demand();
     test_oneshot();
