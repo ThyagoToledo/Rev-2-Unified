@@ -1,0 +1,804 @@
+{
+  "uWp_arcs": [
+    {
+      "path": "arc/DX9NEXT/uWp0000.arc",
+      "size": 32780
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0010.arc",
+      "size": 34215
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0100.arc",
+      "size": 2552224
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0110.arc",
+      "size": 1939102
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0120.arc",
+      "size": 4257960
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0140.arc",
+      "size": 2120745
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0141.arc",
+      "size": 340242
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0150.arc",
+      "size": 2346729
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0200.arc",
+      "size": 2916386
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0210.arc",
+      "size": 2808263
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0230.arc",
+      "size": 3306432
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0240.arc",
+      "size": 2334156
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0300.arc",
+      "size": 2221665
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0310.arc",
+      "size": 2896737
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0320.arc",
+      "size": 2956356
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0330.arc",
+      "size": 2161182
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0400.arc",
+      "size": 2349577
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0410.arc",
+      "size": 2847903
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0430.arc",
+      "size": 2400083
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0500.arc",
+      "size": 2728631
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0510.arc",
+      "size": 2986108
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0530.arc",
+      "size": 2703864
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0540.arc",
+      "size": 3208071
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0600.arc",
+      "size": 2813021
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0610.arc",
+      "size": 2635984
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0620.arc",
+      "size": 1926332
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0630.arc",
+      "size": 2769228
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0640.arc",
+      "size": 2977043
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0710.arc",
+      "size": 2357581
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0711.arc",
+      "size": 1065847
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0800.arc",
+      "size": 2627243
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0810.arc",
+      "size": 1598491
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0830.arc",
+      "size": 117172
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0840.arc",
+      "size": 1775041
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0850.arc",
+      "size": 112876
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0950.arc",
+      "size": 1475965
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0960.arc",
+      "size": 1421024
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0980.arc",
+      "size": 1499679
+    },
+    {
+      "path": "arc/DX9NEXT/uWp0990.arc",
+      "size": 1904212
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1000.arc",
+      "size": 1435703
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1010.arc",
+      "size": 1638102
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1100.arc",
+      "size": 4305310
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1101.arc",
+      "size": 1698378
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1120.arc",
+      "size": 1452368
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1200.arc",
+      "size": 1263595
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1210.arc",
+      "size": 607367
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1230.arc",
+      "size": 583861
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1240.arc",
+      "size": 680706
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1250.arc",
+      "size": 776356
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1260.arc",
+      "size": 583862
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1400.arc",
+      "size": 1357187
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1410.arc",
+      "size": 663426
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1420.arc",
+      "size": 2410232
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1430.arc",
+      "size": 549736
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1440.arc",
+      "size": 542797
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1450.arc",
+      "size": 466261
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1460.arc",
+      "size": 1732266
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1500.arc",
+      "size": 3531308
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1510.arc",
+      "size": 305215
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1600.arc",
+      "size": 701007
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1610.arc",
+      "size": 949343
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1700.arc",
+      "size": 1224849
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1710.arc",
+      "size": 846539
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1800.arc",
+      "size": 1802574
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1840.arc",
+      "size": 65532
+    },
+    {
+      "path": "arc/DX9NEXT/uWp1900.arc",
+      "size": 585464
+    },
+    {
+      "path": "arc/DX9NEXT/uWp3000.arc",
+      "size": 1788627
+    },
+    {
+      "path": "arc/DX9NEXT/uWp3010.arc",
+      "size": 2444167
+    },
+    {
+      "path": "arc/DX9NEXT/uWp6000.arc",
+      "size": 3171989
+    },
+    {
+      "path": "arc/DX9NEXT/uWp6010.arc",
+      "size": 3121914
+    },
+    {
+      "path": "arc/DX9NEXT/uWp6020.arc",
+      "size": 1901335
+    },
+    {
+      "path": "arc/DX9NEXT/uWp6030.arc",
+      "size": 3153112
+    },
+    {
+      "path": "arc/DX9NEXT/uWp6040.arc",
+      "size": 3179411
+    },
+    {
+      "path": "arc/DX9NEXT/uWpShellRifle.arc",
+      "size": 32780
+    },
+    {
+      "path": "arc/DX9NEXT/uWpSmInteractive.arc",
+      "size": 32892
+    }
+  ],
+  "uPl_body_arcs": [
+    {
+      "path": "arc/DX9NEXT/uPl2100.arc",
+      "size": 13292705
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2140.arc",
+      "size": 13557806
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2150.arc",
+      "size": 11122923
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2160.arc",
+      "size": 13654713
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2200.arc",
+      "size": 10747826
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2210.arc",
+      "size": 12417621
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2240.arc",
+      "size": 11098389
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2250.arc",
+      "size": 10150008
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2260.arc",
+      "size": 12397171
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2270.arc",
+      "size": 9906806
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2300.arc",
+      "size": 9801887
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2310.arc",
+      "size": 11351313
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2340.arc",
+      "size": 12439284
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2350.arc",
+      "size": 7699347
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2400.arc",
+      "size": 8987991
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2450.arc",
+      "size": 15399065
+    },
+    {
+      "path": "arc/DX9NEXT/uPl2490.arc",
+      "size": 7738145
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3110.arc",
+      "size": 8646461
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3210.arc",
+      "size": 10178421
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3220.arc",
+      "size": 9098490
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3310.arc",
+      "size": 13816501
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3410.arc",
+      "size": 8900327
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3500.arc",
+      "size": 14765899
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3610.arc",
+      "size": 9155851
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3700.arc",
+      "size": 10340926
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3710.arc",
+      "size": 7765589
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3720.arc",
+      "size": 15605798
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3730.arc",
+      "size": 13258176
+    },
+    {
+      "path": "arc/DX9NEXT/uPl3740.arc",
+      "size": 12596770
+    },
+    {
+      "path": "arc/DX9NEXT/uPl5000.arc",
+      "size": 13320091
+    },
+    {
+      "path": "arc/DX9NEXT/uPl5100.arc",
+      "size": 10160324
+    },
+    {
+      "path": "arc/DX9NEXT/uPl5200.arc",
+      "size": 7699768
+    },
+    {
+      "path": "arc/DX9NEXT/uPl5300.arc",
+      "size": 7878642
+    },
+    {
+      "path": "arc/DX9NEXT/uPl5400.arc",
+      "size": 12161724
+    },
+    {
+      "path": "arc/DX9NEXT/uPl5500.arc",
+      "size": 6033366
+    },
+    {
+      "path": "arc/DX9NEXT/uPl5510.arc",
+      "size": 13974995
+    },
+    {
+      "path": "arc/DX9NEXT/uPl5520.arc",
+      "size": 13765408
+    },
+    {
+      "path": "arc/DX9NEXT/uPlRaidCommon.arc",
+      "size": 1925569
+    }
+  ],
+  "wp_table_files": [
+    {
+      "path": "soft/chara/wp/TableData/MenuWeaponParamCampaign.mwp",
+      "size": 2248
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0010.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0100.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0110.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0120.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0140.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0150.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0200.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0210.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0230.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0240.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0300.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0310.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0320.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0330.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0400.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0410.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0430.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0500.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0510.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0530.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0540.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0600.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0610.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0620.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0630.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0640.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0710.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0810.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0830.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0840.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0850.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0950.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0960.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0980.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp0990.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1000.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1010.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1100.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1120.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1200.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1210.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1230.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1240.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1250.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1260.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp1300.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp6000.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp6010.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp6020.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp6030.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wp6040.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/TableData/wpSmInteractive.pwp",
+      "size": 438
+    },
+    {
+      "path": "soft/chara/wp/WeaponPartsTable/WeaponPartsTable.lvt",
+      "size": 4436
+    }
+  ],
+  "em9999_files": [
+    {
+      "path": "soft/chara/em/em9999/em9999_local.tbl",
+      "size": 1152
+    }
+  ],
+  "test_stage_dirs": {
+    "s0001": {
+      "count": 1,
+      "sample": [
+        {
+          "path": "soft/stage/s0001/s0001.stp",
+          "size": 910
+        }
+      ]
+    },
+    "s0002": {
+      "count": 1,
+      "sample": [
+        {
+          "path": "soft/stage/s0002/s0002.stp",
+          "size": 1211
+        }
+      ]
+    },
+    "s0003": {
+      "count": 1,
+      "sample": [
+        {
+          "path": "soft/stage/s0003/s0003.stp",
+          "size": 1211
+        }
+      ]
+    },
+    "s0004": {
+      "count": 1,
+      "sample": [
+        {
+          "path": "soft/stage/s0004/s0004.stp",
+          "size": 910
+        }
+      ]
+    },
+    "s0006": {
+      "count": 1,
+      "sample": [
+        {
+          "path": "soft/stage/s0006/s0006.stp",
+          "size": 910
+        }
+      ]
+    },
+    "s0007": {
+      "count": 1,
+      "sample": [
+        {
+          "path": "soft/stage/s0007/s0007.stp",
+          "size": 1211
+        }
+      ]
+    },
+    "s0060": {
+      "count": 1,
+      "sample": [
+        {
+          "path": "soft/stage/s0060/s0060.stp",
+          "size": 910
+        }
+      ]
+    },
+    "s0061": {
+      "count": 2,
+      "sample": [
+        {
+          "path": "soft/stage/s0061/s0061.cap",
+          "size": 2377
+        },
+        {
+          "path": "soft/stage/s0061/s0061.stp",
+          "size": 3106
+        }
+      ]
+    },
+    "s0062": {
+      "count": 1,
+      "sample": [
+        {
+          "path": "soft/stage/s0062/s0062.stp",
+          "size": 910
+        }
+      ]
+    },
+    "s0071": {
+      "count": 1,
+      "sample": [
+        {
+          "path": "soft/stage/s0071/s0071.stp",
+          "size": 1211
+        }
+      ]
+    }
+  },
+  "extra_candidates": [
+    {
+      "path": "damage_check.gdm",
+      "size": 32
+    },
+    {
+      "path": "inventory.ivt",
+      "size": 7353
+    },
+    {
+      "path": "key_item.key",
+      "size": 5932
+    },
+    {
+      "path": "swap_path.sap",
+      "size": 764785
+    },
+    {
+      "path": "soft/chara/sm/sm1846/laserSightTest.sdl",
+      "size": 1713
+    },
+    {
+      "path": "sound/se/em/em_cmn/source/em_cmn_soldier_death.xsew",
+      "size": 108394
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Guia do projeto (instalacao, rede, saves, limites)
+    url: https://github.com/ThyagoToledo/Rev-2-Unified/blob/main/README.md
+    about: Consulte o README e docs/plan/ para status das fases, limites conhecidos e como reportar problemas.

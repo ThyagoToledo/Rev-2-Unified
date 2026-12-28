@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Rev 2 Unified Emblem">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#2a0a0e"/>
+      <stop offset="100%" stop-color="#0b0c10"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff2e43"/>
+      <stop offset="100%" stop-color="#9e0b1c"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#e5e7eb"/>
+      <stop offset="100%" stop-color="#6b7280"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y="10" width="236" height="236" rx="44" fill="url(#bg)" stroke="#ff2e43" stroke-width="5"/>
+  <rect x="22" y="22" width="212" height="212" rx="34" fill="none" stroke="#ff2e43" stroke-opacity="0.28" stroke-width="2"/>
+  <circle cx="128" cy="116" r="64" fill="none" stroke="url(#accent)" stroke-width="6"/>
+  <circle cx="128" cy="116" r="50" fill="none" stroke="#ff2e43" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="10 6"/>
+  <path d="M128 40 L128 66 M128 166 L128 192 M52 116 L78 116 M178 116 L204 116" stroke="#ff2e43" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="106" cy="116" r="14" fill="none" stroke="url(#steel)" stroke-width="5"/>
+  <circle cx="150" cy="116" r="14" fill="none" stroke="url(#steel)" stroke-width="5"/>
+  <path d="M120 116 L136 116" stroke="#ff2e43" stroke-width="5" stroke-linecap="round"/>
+  <text x="128" y="218" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="22" letter-spacing="4" fill="#f3f4f6">REV2 UNIFIED</text>
+</svg>

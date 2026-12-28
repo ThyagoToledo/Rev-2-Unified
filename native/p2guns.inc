@@ -1,0 +1,163 @@
+/*
+ * p2guns.inc: self-contained runtime state, console command handler, and
+ * transactional workbench lock adapter for Rev2CoopPlus F3/F4.
+ *
+ * Ready to be included in coop_game.inc after review/approval.
+ * Safe defaults: mode=0 (off), loot=0 (shared), ammo=100%, hp=100%.
+ *
+ * Author: ThyagoToledo
+ */
+#ifndef P2GUNS_INC_INCLUDED
+#define P2GUNS_INC_INCLUDED
+
+#include <stdint.h>
+#include <stdio.h>
+#include "p2guns_logic.h"
+
+#define P2G_LOG "p2guns: "
+
+static int g_p2g_mode = P2G_DEF_MODE;
+static int g_p2g_loot = P2G_DEF_LOOT;
+static int g_p2g_ammo_pct = P2G_DEF_AMMO_PCT;
+static int g_p2g_hp_pct = P2G_DEF_HP_PCT;
+static int g_p2g_inited;
+static p2g_bench_tx_t g_p2g_btx;
+
+static void p2g_ensure_init(void)
+{
+    if (!g_p2g_inited) {
+        p2g_btx_init(&g_p2g_btx);
+        g_p2g_inited = 1;
+    }
+}
+
+static void p2g_init(void)
+{
+    g_p2g_mode = P2G_DEF_MODE;
+    g_p2g_loot = P2G_DEF_LOOT;
+    g_p2g_ammo_pct = P2G_DEF_AMMO_PCT;
+    g_p2g_hp_pct = P2G_DEF_HP_PCT;
+    p2g_btx_init(&g_p2g_btx);
+    g_p2g_inited = 1;
+#ifdef R2_H
+    r2_log(P2G_LOG "initialized safe defaults (mode=%d loot=%d ammo=%d%% hp=%d%%)",
+           g_p2g_mode, g_p2g_loot, g_p2g_ammo_pct, g_p2g_hp_pct);
+#endif
+}
+
+static int p2g_cfg_mode(void) { return g_p2g_mode; }
+static int p2g_cfg_loot(void) { return g_p2g_loot; }
+static int p2g_cfg_ammo_pct(void) { return g_p2g_ammo_pct; }
+static int p2g_cfg_hp_pct(void) { return g_p2g_hp_pct; }
+
+static const char *p2g_mode_name(int mode)
+{
+    if (mode == P2G_MODE_COMPACT)
+        return "compact";
+    if (mode == P2G_MODE_FULL)
+        return "full";
+    return "off";
+}
+
+static const char *p2g_btx_state_name(int state)
+{
+    switch (state) {
+    case P2G_BTX_LOCKED: return "locked";
+    case P2G_BTX_DIRTY: return "dirty";
+    case P2G_BTX_COMMITTED: return "committed";
+    case P2G_BTX_ABORTED: return "aborted";
+    default: return "idle";
+    }
+}
+
+static int p2g_bench_lock_req(int slot, uint32_t now_ms, const p2g_bench_inv_t *live)
+{
+    p2g_ensure_init();
+    return p2g_btx_lock(&g_p2g_btx, slot, now_ms, live);
+}
+
+static int p2g_bench_equip_req(int slot, uint8_t part_idx, int weapon_idx, uint32_t now_ms)
+{
+    p2g_ensure_init();
+    return p2g_btx_equip(&g_p2g_btx, slot, part_idx, weapon_idx, now_ms);
+}
+
+static int p2g_bench_swap_req(int slot, uint8_t part_a, uint8_t part_b, uint32_t now_ms)
+{
+    p2g_ensure_init();
+    return p2g_btx_swap(&g_p2g_btx, slot, part_a, part_b, now_ms);
+}
+
+static int p2g_bench_commit_req(int slot, uint32_t now_ms, p2g_bench_inv_t *live_out)
+{
+    p2g_ensure_init();
+    return p2g_btx_commit(&g_p2g_btx, slot, now_ms, live_out);
+}
+
+static int p2g_bench_abort_req(int slot, p2g_bench_inv_t *live_out)
+{
+    p2g_ensure_init();
+    return p2g_btx_abort(&g_p2g_btx, slot, live_out);
+}
+
+static void p2g_format_status(char *out, int size)
+{
+    if (!out || size <= 0)
+        return;
+    snprintf(out, (size_t)size,
+             "p2guns: mode %d (%s), loot %d (%s), ammo %d%%, hp %d%%, bench %s (holder %d, tx %u)",
+             g_p2g_mode, p2g_mode_name(g_p2g_mode),
+             g_p2g_loot, g_p2g_loot == P2G_LOOT_EQUAL ? "equal" : "shared",
+             g_p2g_ammo_pct, g_p2g_hp_pct,
+             p2g_btx_state_name(g_p2g_btx.state), g_p2g_btx.lock.holder_slot, g_p2g_btx.tx_id);
+}
+
+static void p2g_format_bench(char *out, int size)
+{
+    if (!out || size <= 0)
+        return;
+    snprintf(out, (size_t)size,
+             "p2guns bench: state %s, last %s, holder %d, acquired_ms %u, tx %u, parts %u, timeout %u ms",
+             p2g_btx_state_name(g_p2g_btx.state),
+             p2g_btx_state_name(g_p2g_btx.last_result),
+             g_p2g_btx.lock.holder_slot,
+             g_p2g_btx.lock.acquired_ms,
+             g_p2g_btx.tx_id,
+             (unsigned)g_p2g_btx.staged.count,
+             P2G_BENCH_TIMEOUT_MS);
+}
+
+static void p2g_command(const char *arg, char *out, int size)
+{
+    p2g_ensure_init();
+    if (!out || size <= 0)
+        return;
+    p2g_cmd_t cmd;
+    if (!p2g_parse_cmd(arg, &cmd)) {
+        snprintf(out, (size_t)size,
+                 "usage: net p2guns [status | mode 0..2 | loot 0..1 | ammo 100..300 | hp 100..250 | bench]");
+        return;
+    }
+    switch (cmd.kind) {
+    case P2G_CMD_MODE:
+        g_p2g_mode = cmd.value;
+        break;
+    case P2G_CMD_LOOT:
+        g_p2g_loot = cmd.value;
+        break;
+    case P2G_CMD_AMMO:
+        g_p2g_ammo_pct = cmd.value;
+        break;
+    case P2G_CMD_HP:
+        g_p2g_hp_pct = cmd.value;
+        break;
+    case P2G_CMD_BENCH:
+        p2g_format_bench(out, size);
+        return;
+    default:
+        break;
+    }
+    p2g_format_status(out, size);
+}
+
+#endif /* P2GUNS_INC_INCLUDED */
