@@ -165,7 +165,10 @@ The story is data: the stage archives hold the scenario FSMs (`soft/stage/sNNNN/
 
 **Grabs** (shown on the pair: a replica that attaches the hold to the victim named by the record gives the CLIENT's real human the stock hold with the QTE camera and prompt, the host's puppet and the client's puppet show the hold as the scripted action INT_MIN for the same 5 s; open: the victim of a replica enemy that dies or leaves the grab): the enemy's grab-start action finds its victim by an id the player and the enemy share (`player+0x3788 == enemy+0x73E8`, set by the enemy's catch collision, never for a puppet); a replica that starts a grab action now gives the victim named by the record that id first (`net w grab 0|1`). The hold ends when the held player's own input says "break free" (`player+0x4A6` bit 2 or `player+0x5B0` bit 31, read by `cEm1100ActGrapPL`); a puppet has no input, so when the owner's HELD flag falls the puppet gets those bits for 1.5 s (`net qte 0|1`).
 
-Console additions: `net w smtrace <a> <b> <c> [lines] | off`, `net w demand`, `net w grab`, `net qte`, `net gate [0|1|open]`, `shot <n> <ms>` (burst of screenshots inside the Present hook).
+**One-shot requests (playtest 2026-12-28).** `uSm1871` PressDownEnemy / PressEnemy and the two soft event actions ask for their enemy once and keep the pointer; a refused NULL restarted the press event for ever. When one of their return addresses is on the stack the client creates the enemy itself (`net w oneshot 0|1`).
+**Ordinary doors (same playtest).** Besides the class + action list, an action whose class is `cSmDoorAct_OpenHand` (4 / 13 / 14 / 17) or `cSmDoorAct_Wait` (2) is replayed; OpenKick stays refused.
+
+Console additions: `net w smtrace <a> <b> <c> [lines] | off`, `net w demand`, `net w oneshot`, `net w grab`, `net qte`, `net gate [0|1|open]`, `shot <n> <ms>` (burst of screenshots inside the Present hook).
 
 ## 6g: the engine's game-over state, holds (2026-11-04)
 

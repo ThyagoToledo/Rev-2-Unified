@@ -605,6 +605,32 @@ static void t_allowlist(void)
     CHECK(!os_door_apply_safe(s8610, os_kind_of(s8610), 1, OS_ACT_NONE) && os_door_apply_safe(s8610, os_kind_of(s8610), 2, OS_ACT_NONE));
 }
 
+/* playtest 2026-12-28: an ordinary door opened by hand (action 4) was dropped by the class + action list; the rule by the action's class lets it through */
+static void t_actclass(void)
+{
+    static const int open[4] = {4, 13, 14, 17};
+    for (int i = 0; i < 4; i++) CHECK(os_act_class_allow(0x156CEC0u, open[i]));
+    CHECK(os_act_class_allow(0x156CFC4u, 2));
+    for (int a = -1; a <= 32; a++) {
+        CHECK(os_act_class_allow(0x156CEC0u, a) == (a == 4 || a == 13 || a == 14 || a == 17));
+        CHECK(os_act_class_allow(0x156CFC4u, a) == (a == 2));
+    }
+    CHECK(!os_act_class_allow(0x156CFA4u, 5));   /* OpenKick: AV exe+37c915 without an actor */
+    CHECK(!os_act_class_allow(0x156CFA4u, 4));
+    CHECK(!os_act_class_allow(0, 4));
+    CHECK(!os_act_class_allow(0, 2));
+    CHECK(!os_act_class_allow(0x156B824u, 4));
+    CHECK(!os_act_class_allow(0x156CEC0u, (int)0x80000000u));
+    CHECK(!os_act_class_allow(0x156CFC4u, (int)0x80000000u));
+    /* the door never goes back: an opening for a copy that is open / opening is not applied */
+    CHECK(os_open_stale(0x156CEC0u, 2));
+    for (int i = 0; i < 4; i++) CHECK(os_open_stale(0x156CEC0u, open[i]));
+    CHECK(!os_open_stale(0x156CEC0u, 0));
+    CHECK(!os_open_stale(0x156CEC0u, 1));
+    CHECK(!os_open_stale(0x156CFC4u, 4));   /* the open pose itself still follows */
+    CHECK(!os_open_stale(0, 2));
+}
+
 int main(void)
 {
     t_kinds();
@@ -623,6 +649,7 @@ int main(void)
     t_remodel();
     t_door140();
     t_allowlist();
+    t_actclass();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else

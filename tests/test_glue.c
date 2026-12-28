@@ -206,6 +206,34 @@ static void test_demand(void)
     CHECK(a1 > 0 && a2 > 0);
 }
 
+/* playtest 2026-12-28 15:42: the callers that ask once and keep the pointer are recognised by their return address on the stack */
+static void test_oneshot(void)
+{
+    printf("-- a request that is made only once is recognised by its caller\n");
+    static const unsigned callers[4] = {0x7DA87Au, 0x7DA8CAu, 0x806DCAu, 0x80EC9Du};
+    static const unsigned others[3] = {0x7DA8C5u, 0x732F19u, 0x856DD9u};
+    unsigned stk[128];
+    for (int c = 0; c < 4; c++)
+        for (int pos = 0; pos < 128; pos++) {
+            memset(stk, 0, sizeof stk);
+            stk[pos] = callers[c];
+            if (glue_oneshot_caller(stk, 128) != callers[c]) {
+                CHECK(glue_oneshot_caller(stk, 128) == callers[c]);
+                pos = 128;
+            }
+            else CHECK(1);
+        }
+    for (int o = 0; o < 3; o++) {
+        for (int i = 0; i < 128; i++) stk[i] = others[o];
+        CHECK(!glue_oneshot_caller(stk, 128));
+    }
+    memset(stk, 0, sizeof stk);
+    CHECK(!glue_oneshot_caller(stk, 128));
+    stk[5] = 0x7DA87Au;
+    CHECK(!glue_oneshot_caller(stk, 5));   /* beyond what was read */
+    CHECK(!glue_oneshot_caller(stk, 0));
+}
+
 /* ---- stage 6g, task b: the engine's own game-over state ---- */
 static glue_dead_t alive(void)
 {
@@ -433,6 +461,7 @@ int main(void)
     test_hold();
     test_replica_force();
     test_demand();
+    test_oneshot();
     test_retry_scene();
     test_gate_caps_and_states();
     test_watchdog();

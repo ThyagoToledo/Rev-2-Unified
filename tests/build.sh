@@ -31,6 +31,9 @@ if ./build/test_steam_pregap.exe > build/test_steam_pregap.txt; then echo "FAIL:
 "$ZIG" cc $CF -I"$ENET/include" -o build/test_lobby.exe test_lobby.c ../native/lobby.c ../native/lobby_text.c ../native/coop_proto.c ../native/coop_net.c ../native/coop_steam.c ../native/coop_steam_real.c ../native/coop_session.c "$@" -lws2_32 -lwinmm
 "$ZIG" cc $CF -o build/test_ach.exe test_ach.c
 "$ZIG" cc $CF -o build/test_glue.exe test_glue.c
+# playtest 2026-12-28: a request made only once (uSm1871 press down) is created on the client; built as the logic before it the checks have to fail
+"$ZIG" cc $CF -DGLUE_MODEL_BEFORE_ONESHOT -o build/test_glue_preoneshot.exe test_glue.c
+if ./build/test_glue_preoneshot.exe > build/test_glue_preoneshot.txt; then echo "FAIL: test_glue passes on the model before the one-shot request rule"; exit 1; fi
 "$ZIG" cc $CF -o build/test_bgl.exe test_bgl.c
 # 0.3.7 cabinet hand-over (issue #4): the second press reaches the other PC; the 0.3.6 model (nothing sent) must fail
 "$ZIG" cc $CF -o build/test_raise2.exe test_raise2.c
@@ -73,6 +76,9 @@ if ./build/test_objsync_preops.exe > build/test_objsync_preops.txt; then echo "F
 # 0.3.6 (issues #2 / #3, real logs of issue #1): the weapon bench uSmRemodelTable is never mirrored (a bare ChangeAction has no user: AV exe+2fcdb0 on the guest); built as a plain set model the checks have to fail
 "$ZIG" cc $CF -DOS_MODEL_BEFORE_REMODEL -o build/test_objsync_preremodel.exe test_objsync.c
 if ./build/test_objsync_preremodel.exe > build/test_objsync_preremodel.txt; then echo "FAIL: test_objsync passes on the model before the weapon bench rule"; exit 1; fi
+# playtest 2026-12-28: a door opened by hand is replayed by its action class; built as the class + action list alone the checks have to fail
+"$ZIG" cc $CF -DOS_MODEL_BEFORE_ACTCLASS -o build/test_objsync_preactclass.exe test_objsync.c
+if ./build/test_objsync_preactclass.exe > build/test_objsync_preactclass.txt; then echo "FAIL: test_objsync passes on the model before the action class rule"; exit 1; fi
 # 0.2.1 coopsave (native/coopsave_logic.h): a co-op game uses its own save; the solo save (Steam's DATA0.DAT) is never written by it. Built as the 0.2.0 model
 # (no routing: the co-op checkpoints go into the solo save) the checks have to fail
 "$ZIG" cc $CF -o build/test_coopsave.exe test_coopsave.c

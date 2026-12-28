@@ -125,6 +125,20 @@ static inline int glue_demand_check(glue_demand_t *tab, int a, unsigned bc, unsi
     return 0;
 }
 
+/* Some callers of the enemy request (0x5FDC00) ask ONCE and keep the returned pointer (playtest 2026-12-28 15:42): uSm1871 PressDownEnemy / PressEnemy keep it in the action and, with NULL,
+ * restart the press event every frame for ever; the host's SPAWN comes too late. These are their return addresses (the only four that keep it): the client creates such an enemy here. */
+static inline unsigned glue_oneshot_caller(const unsigned *stack, int n)
+{
+#ifdef GLUE_MODEL_BEFORE_ONESHOT
+    (void)stack, (void)n;
+    return 0;
+#else
+    for (int i = 0; i < n; i++)
+        if (stack[i] == 0x7DA87Au || stack[i] == 0x7DA8CAu || stack[i] == 0x806DCAu || stack[i] == 0x80EC9Du) return stack[i];
+    return 0;
+#endif
+}
+
 /* ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
  * Stage 6g, task b: the engine's OWN game-over state instead of guesses from hp / action id.
  *

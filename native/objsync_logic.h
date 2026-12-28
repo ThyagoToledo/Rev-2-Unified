@@ -145,6 +145,26 @@ static int os_plain_allow(const char *chain, int act)
 #endif
 }
 
+/* Rule by ACTION CLASS (DTI of the entry in the set model's own action table), for the set models the list above does not name. cSmDoorAct_OpenHand accepts a null actor (start 0x77B600 tests it;
+ * the update 0x77C770 plays the opening itself and ends in action 2); cSmDoorAct_Wait 2 is the open pose. OpenKick (0x156CFA4) is NOT safe (AV exe+37c915 without an actor). */
+#define OS_DTI_OPEN_HAND 0x156CEC0u
+#define OS_DTI_DOOR_WAIT 0x156CFC4u
+static int os_act_is_open_hand(int act) { return act == 4 || act == 13 || act == 14 || act == 17; }
+static int os_act_class_allow(unsigned dti, int act)
+{
+#ifdef OS_MODEL_BEFORE_ACTCLASS
+    (void)dti, (void)act;
+    return 0;
+#else
+    if (dti == OS_DTI_OPEN_HAND) return os_act_is_open_hand(act);
+    if (dti == OS_DTI_DOOR_WAIT) return act == 2;
+    return 0;
+#endif
+}
+
+/* an opening that arrives at a copy already open / opening would close the door and open it again */
+static int os_open_stale(unsigned dti, int local_act) { return dti == OS_DTI_OPEN_HAND && (local_act == 2 || os_act_is_open_hand(local_act)); }
+
 static int os_door_apply_safe(const char *chain, int kind, int act, int local_actor)
 {
     if (!os_door_apply(kind, act, local_actor)) return 0;

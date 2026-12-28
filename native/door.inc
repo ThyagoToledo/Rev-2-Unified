@@ -56,6 +56,19 @@ static int w_sm_actor_rel(unsigned o)
     return OS_ACT_NONE;
 }
 
+/* DTI of the action class that ChangeAction(act) would start on this set model: vtable +0x138 returns its action table (8-byte entries {DTI*, parameter}), +0x13C the count; 0 when anything does not fit */
+static unsigned w_sm_act_dti(unsigned o, int act)
+{
+    unsigned vt = 0, f_tab = 0, f_n = 0, dti = 0;
+    if (!r2_safe_read((void *)o, &vt, 4) || !r2_safe_read((void *)(vt + 0x138), &f_tab, 4) || !r2_safe_read((void *)(vt + 0x13C), &f_n, 4)) return 0;
+    if (f_tab < 0x400000 || f_tab > 0x1400000 || f_n < 0x400000 || f_n > 0x1400000) return 0;
+    unsigned self[1] = {o};
+    unsigned n = do_call(2, f_n, self, 1), tab = do_call(2, f_tab, self, 1);
+    if (act < 0 || (unsigned)act >= n || n > 256 || tab < 0x400000 || tab >= 0x7FFF0000u) return 0;
+    if (!r2_safe_read((void *)(tab + 8 * (unsigned)act), &dti, 4)) return 0;
+    return dti;
+}
+
 /* the learned entry of a set model (NULL when it was not seen by a scan yet) */
 static wsm_t *w_sm_entry(int a, unsigned b, unsigned c)
 {
@@ -336,11 +349,17 @@ static void w_sm_event(const cp_event *e)
             static char chain_buf[4096];
             classes_name(o, chain_buf, sizeof chain_buf - 1);
             chain_buf[sizeof chain_buf - 1] = 0;
-            if (!os_plain_allow(chain_buf, act)) {
+            int listed = os_plain_allow(chain_buf, act);
+            unsigned dti = listed ? 0 : w_sm_act_dti(o, act);
+            if (!listed && !os_act_class_allow(dti, act)) {
                 static unsigned unsafe_logs;
                 char ucn[100];
                 g_w_sm_unsafe_skip++;
-                if (unsafe_logs++ < 80) r2_log(W_LOG "DOOR skipped unsafe replay: %s (%d,%u,%u) action %d -> %d (fail-closed allowlist)", w_class(o, ucn, sizeof ucn), a, b, c, (int)rd32(o + 0x1A54), act);
+                if (unsafe_logs++ < 80) r2_log(W_LOG "DOOR skipped unsafe replay: %s (%d,%u,%u) action %d -> %d (fail-closed allowlist, action class DTI %08x)", w_class(o, ucn, sizeof ucn), a, b, c, (int)rd32(o + 0x1A54), act, dti);
+                return;
+            }
+            if (!listed && os_open_stale(dti, (int)rd32(o + 0x1A54))) {
+                g_w_sm_same++;
                 return;
             }
         }

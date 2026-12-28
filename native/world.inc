@@ -101,6 +101,8 @@ static unsigned g_w_grab_n, g_w_grab_last_tag;
 static glue_demand_t g_w_demand[GLUE_DEMAND_SLOTS];
 static int g_w_demand_on = 1;               /* 6f: `net w demand 0|1` */
 static unsigned g_w_demand_allowed;
+static int g_w_oneshot_on = 1;              /* `net w oneshot 0|1` (glue_oneshot_caller) */
+static unsigned g_w_oneshot_allowed;
 static int g_w_guard = 1;                  /* client: enemies the FSM wants to create on its own are refused (the host's SPAWN creates them) */
 static unsigned g_w_refused;
 static FILE *g_w_trace;                       /* `net w trace <file>`: 10 Hz CSV of enemies and humans */
@@ -607,13 +609,26 @@ static void w_announce_spawn(unsigned obj, const layout_t *l)
     r2_log(W_LOG "SPAWN sent: %s layout (%d,%u,%u) at (%.0f,%.0f,%.0f) hp %u", cn, l->a, l->b, l->c, pos[0], pos[1], pos[2], hp);
 }
 
+/* the request's caller sits a few frames above the hook: copy the stack from sp and look for it */
+static unsigned w_oneshot_on_stack(unsigned sp)
+{
+    unsigned stk[128];
+    int n = 0;
+    while (n < 128 && r2_safe_read((void *)(sp + 4 * (unsigned)n), &stk[n], 4)) n++;
+    return glue_oneshot_caller(stk, n);
+}
+
 static __attribute__((thiscall)) void *h_create(void *self, unsigned vtbl, int a, unsigned bc, unsigned p5, unsigned p6)
 {
     const void *ret = __builtin_return_address(0);
     g_w_n_create++;
     int client = g_w_on && g_cs && cs_active(g_cs) && !cs_is_host(g_cs);
     int sc_actor = 0;
+    unsigned oneshot = 0;
     if (client && g_w_guard && !g_w_from_host && (sc_actor = scene_actor_allowed(a, bc))) {   /* scene032: the actor of this PC's own in-engine scene (scene.inc; its units wait for it) */
+    } else if (client && g_w_guard && !g_w_from_host && g_w_oneshot_on && (oneshot = w_oneshot_on_stack((unsigned)__builtin_frame_address(0) + 4))) {   /* the caller never asks again: created here, the host's SPAWN finds it by its layout id */
+        g_w_oneshot_allowed++;
+        if (g_w_oneshot_allowed <= (unsigned)g_w_log_calls) r2_log(W_LOG "CreateEnemy(layout (%d,%u,%u)): one-shot request, created on this PC, request caller exe+%x", a, bc & 0xFFFF, bc >> 16, oneshot - 0x400000);
     } else if (client && g_w_guard && !g_w_from_host) {   /* the host decides when an enemy appears ... */
         if (!g_w_demand_on || !glue_demand_check(g_w_demand, a, bc, GetTickCount())) {
             g_w_refused++;
@@ -832,7 +847,11 @@ static void w_command(const char *rest, char *out, int size)
         }
     } else if (!strcmp(sub, "demand")) {   /* net w demand [0|1]: a client lets a creation through that its story asks for again and again (glue_logic.h, 6f) */
         if (arg[0]) g_w_demand_on = atoi(arg) != 0;
-        snprintf(out, size, "story demand escalation %s (%u creations allowed, %u refused so far)", g_w_demand_on ? "on" : "off", g_w_demand_allowed, g_w_refused);
+        snprintf(out, size, "story demand escalation %s (%u creations allowed, %u refused so far), one-shot requests %s (%u allowed)", g_w_demand_on ? "on" : "off", g_w_demand_allowed, g_w_refused,
+                 g_w_oneshot_on ? "on" : "off", g_w_oneshot_allowed);
+    } else if (!strcmp(sub, "oneshot")) {   /* net w oneshot [0|1]: a client creates the enemy of a request that is made only once (glue_logic.h) */
+        if (arg[0]) g_w_oneshot_on = atoi(arg) != 0;
+        snprintf(out, size, "one-shot enemy requests %s (%u creations allowed)", g_w_oneshot_on ? "on" : "off", g_w_oneshot_allowed);
     } else if (!strcmp(sub, "log")) {
         g_w_log_calls = atoi(arg);
         snprintf(out, size, "log the first %d calls of each hook", g_w_log_calls);
