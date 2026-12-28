@@ -24,6 +24,7 @@ static unsigned g_w_sm_echo_skip, g_w_sm_move_skip, g_w_sm_move_refused, g_w_sm_
 static struct { unsigned obj, since; } g_w_acc_hold[8];
 static struct { unsigned obj, t; int a; unsigned b, c; } g_w_rp_check;   /* the last replayed press: still in the waiting action 0.5 s later = refused on this PC */
 static int g_w_sm_sync = 1, g_w_sm_log = 200;
+static int g_w_shelf_peer_end;   /* the partner's shelf reached action 7 (os_shelf_end_news), cleared when the scene ends */
 static unsigned g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_missing, g_w_sm_same, g_w_sm_scan_t, g_w_sm_first, g_w_sm_n, g_w_sm_quiet_until, g_w_sm_throttled, g_w_sm_skipped_coop;
 static unsigned g_w_sm_cap = 192;
 static int g_w_sm_coop;   /* `net w doors coop 1`: co-op set models (uSmCoopBase family) are mirrored too, with the sender's human as the action's actor (stage 6d, research, off by default) */
@@ -177,7 +178,7 @@ static void w_sm_scan(int send)
                 r2_log(W_LOG "DOOR coop: (%d,%u,%u) action %d -> %d right after the replay of the partner's press (actor %d): not sent back", l.a, l.b, l.c, prev, act, actor);
                 continue;
             }
-            if (!os_door_send(e->kind, act, actor, g_w_sm_coop)) {   /* co-op without `doors coop`, the echo of our own replay, a push / pickup (the transform goes by PROP) */
+            if (!os_door_send(e->kind, act, actor, g_w_sm_coop) && !os_shelf_end_news(l.a, l.b, l.c, act)) {   /* co-op without `doors coop`, the echo of our own replay, a push / pickup (the transform goes by PROP) */
                 if (os_is_coop(e->kind) && actor == OS_ACT_REMOTE) g_w_sm_echo_skip++;
                 else if (os_is_move(e->kind)) g_w_sm_move_skip++;
                 continue;
@@ -241,6 +242,7 @@ static void w_sm_event(const cp_event *e)
     memcpy(&a, e->body, 4), memcpy(&act, e->body + 8, 4), memcpy(&prev, e->body + 12, 4);
     unsigned b = e->body[4] | (e->body[5] << 8), c = e->body[6] | (e->body[7] << 8);
     g_w_sm_rx++;
+    if (os_shelf_end_news(a, b, c, act)) g_w_shelf_peer_end = 1;
     unsigned o = w_find_active(SSETMODEL_CELL, a, b, c);
     int coop_ev = e->len >= 18 && e->body[16];
     if (!o && coop_ev && e->len >= 31 && (o = w_sm_alias(e->body + 18, e->body[30])) != 0) {   /* stage 10: the other stage's id of a border shutter */

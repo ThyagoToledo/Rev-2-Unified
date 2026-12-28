@@ -2142,6 +2142,34 @@ static int w_shelf_state(unsigned sm, unsigned *inst_out)
     return state;
 }
 
+/* this PC's human is Moira and Claire is the partner's puppet: the only pair for which the shelf's steps are repeated here */
+static unsigned w_shelf_puppet_claire(unsigned sp, int *me_moira)
+{
+    unsigned moira_a[2] = {sp, 0x17}, claire_a[2] = {sp, 0x16}, mine = player_obj(g_my_slot);
+    unsigned claire = do_call(2, 0x6E6DE0, claire_a, 2);   /* the stock "player of type", as 0x7DB7F0 */
+    *me_moira = mine && do_call(2, 0x6E6DE0, moira_a, 2) == mine;
+    return claire && claire != mine && claire == player_obj(g_rem_slot) && rd32(claire + 0x7920) == 2 ? claire : 0;
+}
+
+/* shelf->vt[0x170](Claire's slot, act, 1), the call her own PC makes; 0 = not the expected function, nothing called */
+static int w_shelf_act(unsigned sm, unsigned claire, unsigned act, int release)
+{
+    unsigned self[1] = {claire}, slot = do_call(2, 0x6FCDB0, self, 1) & 0xFF, fn = rd32(rd32(sm) + 0x170);
+    if (fn != 0x81BC40u || player_obj((int)slot) != claire) {
+        r2_log(W_LOG "SHELF act %u NOT done: vtable+0x170 %08x, slot %u -> %08x, puppet %08x", act, fn, slot, player_obj((int)slot), claire);
+        return 0;
+    }
+    r2_log(W_LOG "SHELF act %u: now act %d state %d: Act(slot %u) for the puppet %08x", act, (int)rd32(sm + 0x1A54), w_shelf_state(sm, NULL), slot, claire);
+    if (release) {   /* action 6 holds the set's one-actor claim until it is left, and Act(7) is refused while it is held: the release its exit does (0x7DA580) */
+        unsigned shelf[1] = {sm};
+        do_call(2, 0x81B3D0, shelf, 1);
+    }
+    unsigned a[4] = {sm, slot, act, 1};
+    do_call(2, fn, a, 4);
+    r2_log(W_LOG "SHELF act %u: after the call act %d state %d", act, (int)rd32(sm + 0x1A54), w_shelf_state(sm, NULL));
+    return 1;
+}
+
 static void w_shelf_turn(void)
 {
     static int done;
@@ -2151,25 +2179,35 @@ static void w_shelf_turn(void)
     in.coop = 1, in.area = story_area_id();
     if (in.area == OS_SHELF_A) in.sf206 = scen_get(OS_SHELF_SF_AMBUSH), in.sf207 = scen_get(OS_SHELF_SF_END), in.sf237 = scen_get(OS_SHELF_SF_TURNED);
     if (in.sf206 && !in.sf207 && sp) {
-        unsigned moira_a[2] = {sp, 0x17}, claire_a[2] = {sp, 0x16}, mine = player_obj(g_my_slot);
         sm = w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C);
-        claire = do_call(2, 0x6E6DE0, claire_a, 2);   /* the stock "player of type", as 0x7DB7F0 */
+        claire = w_shelf_puppet_claire(sp, &in.me_moira);
         in.act = sm ? (int)rd32(sm + 0x1A54) : 0;
         in.state = w_shelf_state(sm, NULL);
-        in.me_moira = mine && do_call(2, 0x6E6DE0, moira_a, 2) == mine;
-        in.claire_puppet = claire && claire != mine && claire == player_obj(g_rem_slot) && rd32(claire + 0x7920) == 2;
+        in.claire_puppet = claire != 0;
         in.zombie = w_find_active(SENEMY_CELL, OS_SHELF_ENEMY_A, OS_SHELF_ENEMY_B, OS_SHELF_ENEMY_C) != 0;
     }
-    if (!os_shelf_turn_step(&done, &in)) return;
-    unsigned self[1] = {claire}, slot = do_call(2, 0x6FCDB0, self, 1) & 0xFF, fn = rd32(rd32(sm) + 0x170);
-    if (fn != 0x81BC40u || player_obj((int)slot) != claire) {
-        r2_log(W_LOG "SHELF turn NOT done: vtable+0x170 %08x, slot %u -> %08x, puppet %08x", fn, slot, player_obj((int)slot), claire);
-        return;
+    if (os_shelf_turn_step(&done, &in)) w_shelf_act(sm, claire, 6, 0);
+}
+
+static void w_shelf_end(void)
+{
+    static int done;
+    os_shelf_end_in in;
+    unsigned sm = 0, claire = 0, sp = rd32(0x1567EAC);
+    memset(&in, 0, sizeof in);
+    in.coop = 1, in.area = story_area_id();
+    if (in.area == OS_SHELF_A) in.sf206 = scen_get(OS_SHELF_SF_AMBUSH), in.sf207 = scen_get(OS_SHELF_SF_END);
+    if (!in.sf206) g_w_shelf_peer_end = 0;
+    if (in.sf206 && sp && !done) {
+        sm = w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C);
+        unsigned en = w_find_active(SENEMY_CELL, OS_SHELF_ENEMY_A, OS_SHELF_ENEMY_B, OS_SHELF_ENEMY_C);
+        claire = w_shelf_puppet_claire(sp, &in.me_moira);
+        in.claire_puppet = claire != 0;
+        in.act = sm ? (int)rd32(sm + 0x1A54) : 0;
+        in.peer_end = g_w_shelf_peer_end;
+        in.zombie_alive = en && (int)rd32(en + 0x1A08) > 0;
     }
-    r2_log(W_LOG "SHELF turn: act %d state %d: Act(slot %u, 6, 1) for the puppet %08x (the stock refuses a remote Claire)", in.act, in.state, slot, claire);
-    unsigned a[4] = {sm, slot, 6, 1};
-    do_call(2, fn, a, 4);
-    r2_log(W_LOG "SHELF turn: after the call act %d state %d", (int)rd32(sm + 0x1A54), w_shelf_state(sm, NULL));
+    if (os_shelf_end_step(&done, &in)) w_shelf_act(sm, claire, 7, 1);
 }
 
 /* a player pointer of the shelf's action instance, for the log */
@@ -2425,6 +2463,7 @@ static void w_tick(void)
     }
     w_shelf_event_update();
     w_shelf_turn();
+    w_shelf_end();
     w_shelf_log();
     if (cs_is_host(g_cs)) w_send_enemies(), story_send_digest(), mh_tick();
     story_send_items();

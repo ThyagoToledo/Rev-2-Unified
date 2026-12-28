@@ -733,6 +733,46 @@ static void t_shelf_scene(void)
     CHECK(os_shelf_scene_step(&s, 100, 1, 1, 9000u));
 }
 
+/* action 6 -> 7 where Claire is a puppet */
+static void t_shelf_end(void)
+{
+    CHECK(os_shelf_end_news(OS_SHELF_A, OS_SHELF_B, OS_SHELF_C, 7));
+    CHECK(!os_shelf_end_news(OS_SHELF_A, OS_SHELF_B, OS_SHELF_C, 6) && !os_shelf_end_news(OS_SHELF_A, OS_SHELF_B, OS_SHELF_C, 0));
+    CHECK(!os_shelf_end_news(OS_SHELF_ENEMY_A, OS_SHELF_ENEMY_B, OS_SHELF_ENEMY_C, 7));
+    const os_shelf_end_in ok = {.area = 100, .coop = 1, .sf206 = 1, .peer_end = 1, .act = 6, .me_moira = 1, .claire_puppet = 1};
+    int done = 0;
+    CHECK(os_shelf_end_step(&done, &ok) == 1);
+    CHECK(!os_shelf_end_step(&done, &ok));   /* once per scene */
+    os_shelf_end_in in = ok;
+    done = 0, in.peer_end = 0;
+    CHECK(!os_shelf_end_step(&done, &in));   /* the partner has not got there, SF[207] off */
+    in.sf207 = 1;
+    CHECK(os_shelf_end_step(&done, &in) == 1);   /* the fallback: an older partner */
+#define DENY(field, value) done = 0, in = ok, in.field = value; CHECK(!os_shelf_end_step(&done, &in))
+    DENY(area, 101);
+    DENY(coop, 0);
+    DENY(sf206, 0);
+    DENY(act, 5);   /* never turned: SF[207] releases her as before */
+    DENY(act, 7);
+    DENY(act, 0);   /* the shelf has left the scene */
+    DENY(act, 1);
+    DENY(me_moira, 0);
+    DENY(claire_puppet, 0);
+    DENY(zombie_alive, 1);
+#undef DENY
+    done = 0;
+    CHECK(os_shelf_end_step(&done, &ok) == 1);
+    in = ok, in.sf206 = 0;
+    CHECK(!os_shelf_end_step(&done, &in));
+    CHECK(os_shelf_end_step(&done, &ok) == 1);
+
+    /* Moira's way out does not look at the shelf's action: SF[207] plus 5 s, then the 15 s escape, with the shelf left in 6 or 7 */
+    os_shelf_scene_t sc = {0};
+    CHECK(os_shelf_scene_step(&sc, 100, 1, 1, 1000) == 1);
+    CHECK(os_shelf_scene_step(&sc, 100, 1, 1, 1000 + OS_SHELF_END_GRACE_MS) == 0);
+    CHECK(os_hold_no_holder_escape(1, 0, 0, 0, os_no_holder_escape_ms(0), 1, 0));
+}
+
 static void t_shelf_turn(void)
 {
     const os_shelf_turn_in ok = {.area = 100, .coop = 1, .sf206 = 1, .sf237 = 1, .act = 5, .state = 3, .me_moira = 1, .claire_puppet = 1, .zombie = 1};
@@ -810,6 +850,7 @@ int main(void)
     t_shelf_ambush();
     t_shelf_scene();
     t_shelf_turn();
+    t_shelf_end();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else

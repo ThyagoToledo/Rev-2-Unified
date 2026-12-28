@@ -425,6 +425,32 @@ static int os_shelf_turn_step(int *step, const os_shelf_turn_in *in)
 #endif
 }
 
+/* Action 7 (Claire lifts the shelf) is asked by her own trial action (0x6DCDD0, on a motion event) and shelf moves are never replayed by DOOR, so where she is a puppet nothing guarantees it
+ * comes. The partner's DOOR for this one step is only that news; SF[207] is the fallback for a partner that does not send it. Leaving 6 is also what ends Moira's pinned event. */
+static int os_shelf_end_news(int a, unsigned b, unsigned c, int act)
+{
+#ifdef OS_MODEL_BEFORE_SHELF_END
+    (void)a, (void)b, (void)c, (void)act;
+    return 0;
+#else
+    return os_prop_is_shelf1871(a, b, c) && act == 7;
+#endif
+}
+
+typedef struct { unsigned area; int coop, sf206, sf207, peer_end, act, me_moira, claire_puppet, zombie_alive; } os_shelf_end_in;
+static int os_shelf_end_step(int *done, const os_shelf_end_in *in)
+{
+#ifdef OS_MODEL_BEFORE_SHELF_END
+    (void)done, (void)in;
+    return 0;
+#else
+    if (in->area != OS_SHELF_A || !in->sf206) return *done = 0;
+    if (*done || !in->coop || in->act != 6 || !(in->peer_end || in->sf207) || !in->me_moira || !in->claire_puppet || in->zombie_alive) return 0;
+    *done = 1;
+    return 1;
+#endif
+}
+
 /* what h_intel_update does with a client's replica */
 enum { OS_AI_MHIT = 1, OS_AI_RUN = 2, OS_AI_SKIP = 4 };
 static int os_replica_ai_plan(int shelf_scripted)
