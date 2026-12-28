@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $coop = $PSScriptRoot
 $game = Split-Path $coop -Parent
 $feedUrl = if ($Feed) { $Feed } elseif ($env:REV2_COOP_FEED) { $env:REV2_COOP_FEED } else {
-    "https://api.github.com/repos/dolbaras/revelations2-coop/releases/latest" }
+    "https://api.github.com/repos/ThyagoToledo/Rev-2-Unified/releases/latest" }
 $log = Join-Path $coop "launcher-log.txt"
 # Started from PowerShell 7, Windows PowerShell inherits its module path and some of its own
 # commands fail to load: the installer started from here gets Windows PowerShell's own.
@@ -19,7 +19,7 @@ function Log($s) { try { Add-Content -LiteralPath $log -Encoding UTF8 -Value ("{
 
 . (Join-Path $coop "coop-texts.ps1")
 $script:lang = Pick-Lang ""
-$script:TITLE = "Resident Evil Revelations 2 Co-op"
+$script:TITLE = "Rev 2 Unified"
 function Lt($k) { L ("l_" + $k) }
 
 # Steam's copy: its app id from the library's appmanifest_<id>.acf whose installdir is this folder.
@@ -152,10 +152,10 @@ function Try-Update {
     if (-not $new -or $new -le $cur) { return }
     # (releases/latest never answers with these; a feed that does is wrong)
     if ($rel.prerelease -or $rel.draft) { Log "refused: the release is a pre-release or a draft"; return }
-    $asset = @($rel.assets | Where-Object { $_.name -like "revelations2-coop-*.zip" })[0]
+    $asset = @($rel.assets | Where-Object { $_.name -like "rev2-unified-*.zip" -or $_.name -like "revelations2-coop-*.zip" })[0]
     if (-not $asset) { Log "no archive in the release"; return }
     # (only the mod's own release archive; another feed is for tests)
-    if (-not $Feed -and -not $env:REV2_COOP_FEED -and "$($asset.browser_download_url)" -notlike "https://github.com/dolbaras/revelations2-coop/releases/download/*") {
+    if (-not $Feed -and -not $env:REV2_COOP_FEED -and "$($asset.browser_download_url)" -notlike "https://github.com/ThyagoToledo/Rev-2-Unified/releases/download/*") {
         Log "unexpected download url $($asset.browser_download_url)"; return
     }
     # GitHub gives each asset's SHA-256 ("digest": "sha256:<64 hex>"). Without it nothing proves the download is the published file: not installed (decided 2026-11-06).

@@ -42,7 +42,7 @@ if (-not $AnyDllVersion -and -not $dllText.Contains("`0$Version`0")) { throw "$d
 # (an absolute path: a relative -Dist made `$_.FullName.Substring($files.Length + 1)` below cut the payload list at the wrong place and the installer then reported its own files "missing", found 2026-11-04)
 $dist = [IO.Path]::GetFullPath($(if ($Dist) { $Dist } else { Join-Path $root "dist" }))
 New-Item -ItemType Directory -Force $dist | Out-Null
-$stage = Join-Path $dist "revelations2-coop-$Version"
+$stage = Join-Path $dist "rev2-unified-$Version"
 $files = Join-Path $stage "files"
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $files, (Join-Path $files "coop") | Out-Null
@@ -66,14 +66,17 @@ Set-Content -Path (Join-Path $files "coop\README.txt") -Value $readme -Encoding 
 # start for it: <game>\coop\Collect logs.bat -> one zip on the desktop. Every profile goes along (collect-logs.ps1 -All also takes the other co-op mods found on the
 # PC); the .bat names this mod's.
 $lc = if ($LogCollector) { $LogCollector } else { Workspace-Tool "log-collector" }
-foreach ($p in (Join-Path $lc "collect-logs.ps1"), (Join-Path $lc "profiles\revelations2.psd1")) {
-    if (-not (Test-Path -LiteralPath $p)) { throw "$p missing (the workspace's tools\log-collector; -LogCollector <folder>)" }
+$lcScript = Join-Path $lc "collect-logs.ps1"
+$lcProfile = Join-Path $lc "profiles\revelations2.psd1"
+if ((Test-Path -LiteralPath $lcScript) -and (Test-Path -LiteralPath $lcProfile)) {
+    Copy-Item -LiteralPath $lcScript (Join-Path $files "coop\collect-logs.ps1")
+    New-Item -ItemType Directory -Force (Join-Path $files "coop\log-profiles") | Out-Null
+    Get-ChildItem -LiteralPath (Join-Path $lc "profiles") -Filter "*.psd1" -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName (Join-Path $files "coop\log-profiles\$($_.Name)") }
+    [IO.File]::WriteAllText((Join-Path $files "coop\Collect logs.bat"),
+        "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0collect-logs.ps1`" -Mod revelations2`r`n", (New-Object Text.ASCIIEncoding))
+} else {
+    Write-Host "info: optional log-collector not found ($lc); packaging without Collect logs.bat"
 }
-Copy-Item -LiteralPath (Join-Path $lc "collect-logs.ps1") (Join-Path $files "coop\collect-logs.ps1")
-New-Item -ItemType Directory -Force (Join-Path $files "coop\log-profiles") | Out-Null
-Get-ChildItem -LiteralPath (Join-Path $lc "profiles") -Filter "*.psd1" -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName (Join-Path $files "coop\log-profiles\$($_.Name)") }
-[IO.File]::WriteAllText((Join-Path $files "coop\Collect logs.bat"),
-    "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0collect-logs.ps1`" -Mod revelations2`r`n", (New-Object Text.ASCIIEncoding))
 # Every file of the payload: the installer checks the folder it got against it before touching the game (a launcher started twice once deleted the extracted
 # files under the first one's installer in another mod of this workspace, which then installed half of them and removed the rest as old).
 $list = Get-ChildItem $files -Recurse -File | ForEach-Object { $_.FullName.Substring($files.Length + 1) }
@@ -88,7 +91,7 @@ Set-Content -Path (Join-Path $stage "README-COOP.txt") -Value $readme -Encoding 
 Copy-Item (Join-Path $root "LICENSE") (Join-Path $stage "LICENSE.txt")
 # ENet's MIT license asks for its notice in every copy: the DLL is built with ENet 1.3.18 (native\build.sh)
 Copy-Item (Join-Path $root "docs\enet-license.txt") (Join-Path $stage "ENET-LICENSE.txt")
-$zip = Join-Path $dist "revelations2-coop-$Version.zip"
+$zip = Join-Path $dist "rev2-unified-$Version.zip"
 Remove-Item $zip -ErrorAction SilentlyContinue
 # The archive is written by .NET's ZipArchive with entry names built here, every one with "/" (the zip format's separator). Compress-Archive of Windows PowerShell 5.1
 # wrote "files\coop\..." (the 0.2.0 dry run of 2026-11-08: `unzip` extracted it with "appears to use backslashes as path separators" and exit code 1; Expand-Archive, Explorer, the launcher and the setup stub

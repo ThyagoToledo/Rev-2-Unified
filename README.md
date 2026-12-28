@@ -35,6 +35,20 @@
 
 ---
 
+## Instalacao Facil (Para Jogadores)
+
+> **Importante:** NAO use o botao `Code -> Download ZIP` do GitHub para jogar — o codigo-fonte nao inclui a pasta `files\` nem a `dinput8.dll` compilada (rodar `tools\installer.ps1` direto do codigo-fonte causara o erro `A pasta "files" esta faltando ao lado do instalador`).
+
+1. Acesse a pagina de Releases: **[github.com/ThyagoToledo/Rev-2-Unified/releases/latest](https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest)**.
+2. Baixe o arquivo **`rev2-unified-0.3.7.zip`** (nao o `Source code`).
+3. Extraia **todo** o conteudo do `.zip` em uma pasta.
+4. Clique duas vezes em **`Install Co-op.bat`**, selecione a pasta do jogo (se nao for detectada automaticamente) e conclua a instalacao.
+5. Inicie pelo atalho **`Resident Evil Revelations 2 Co-op`** ou pela Steam (ambos os jogadores precisam da mesma versao do mod).
+
+Se voce ja compilou a DLL localmente (`sh native/build.sh`), basta executar **`Install Rev 2 Unified.bat`** na raiz do repositorio — ele empacota e abre o instalador automaticamente.
+
+---
+
 <details>
 <summary><strong>Estrutura de Diretorios</strong></summary>
 
