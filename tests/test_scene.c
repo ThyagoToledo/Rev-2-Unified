@@ -313,6 +313,32 @@ static void vote_strip_clear(void)
     CHECK(!v.active && sc_vote_strip(&v, 1) == SC_STRIP_NONE, "waiting strip cleared when vote ends");
 }
 
+/* Wave 9: late/duplicate skip packet for a recently ended movie (d1000 +94 ms) must not re-arm pend/banner */
+static void vote_stale_cooldown(void)
+{
+    sc_vote v;
+    memset(&v, 0, sizeof v);
+    char ended_key[SC_KEY_MAX] = {0};
+    uint32_t ended_t = 0;
+    const uint32_t cooldown = 5000u;
+    sc_vote_begin(&v, "d1000", 10000);
+    sc_vote_mine(&v);
+    sc_vote_theirs(&v, "d1000", 10100);
+    CHECK(sc_vote_skip(&v, 1), "both skipped movie d1000");
+    sc_key_set(ended_key, v.key);
+    ended_t = 10112;
+    v.pend = 0;
+    sc_vote_end(&v);
+    int is_stale = ended_t && sc_key_eq(ended_key, "d1000") && ((10206u - ended_t) < cooldown);
+    CHECK(is_stale, "duplicate skip vote at +94 ms matches ended movie cooldown");
+    if (!is_stale) sc_vote_theirs(&v, "d1000", 10206);
+    CHECK(!v.pend && sc_vote_strip(&v, 1) == SC_STRIP_NONE, "stale vote does not re-arm pend or strip");
+    int other_stale = ended_t && sc_key_eq(ended_key, "d1001") && ((10206u - ended_t) < cooldown);
+    CHECK(!other_stale, "different movie key is not blocked by d1000 cooldown");
+    int expired = ended_t && sc_key_eq(ended_key, "d1000") && ((15112u - ended_t) < cooldown);
+    CHECK(!expired, "cooldown expires after 5000 ms for a retry of d1000");
+}
+
 int main(void)
 {
     barrier();
@@ -326,6 +352,7 @@ int main(void)
     actor032();
     clock_();
     vote_strip_clear();
+    vote_stale_cooldown();
     printf("scene: %d checks, %d failed\n", n, bad);
     return bad != 0;
 }

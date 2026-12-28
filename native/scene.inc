@@ -26,8 +26,30 @@ static int g_sc_on = 1;
 static sc_bar g_sc_bar;
 static sc_vote g_sc_vote[4];
 static uint32_t g_sc_vote_t[4];   /* Wave 8: when each skip vote started (grace + stale auto-clear) */
+static struct { char key[SC_KEY_MAX]; uint32_t t; } g_sc_vote_ended[4];   /* Wave 9: recently ended movie/scene skip votes */
 #define SC_VOTE_GRACE_MS 1000u
 #define SC_VOTE_STALE_MS 25000u
+#define SC_VOTE_END_COOLDOWN_MS 5000u
+
+static int sc_vote_recently_ended(int cls, const char *key, uint32_t now)
+{
+    if (cls < 1 || cls > 3 || !key || !key[0]) return 0;
+    return g_sc_vote_ended[cls].t != 0 && sc_key_eq(g_sc_vote_ended[cls].key, key) &&
+           (now - g_sc_vote_ended[cls].t) < SC_VOTE_END_COOLDOWN_MS;
+}
+
+static void sc_vote_end_tracked(int cls, const char *fallback_key, uint32_t now)
+{
+    if (cls < 1 || cls > 3) return;
+    const char *k = g_sc_vote[cls].key[0] ? g_sc_vote[cls].key : fallback_key;
+    if (k && k[0]) {
+        sc_key_set(g_sc_vote_ended[cls].key, k);
+        g_sc_vote_ended[cls].t = now ? now : 1;
+    }
+    g_sc_vote[cls].pend = 0;
+    sc_vote_end(&g_sc_vote[cls]);
+    g_sc_vote_t[cls] = 0;
+}
 static sc_dd g_sc_dd;
 static sc_clock g_sc_clk;
 static uint32_t g_sc_caps_t, g_sc_ping_t, g_sc_ready_t, g_sc_banner_t, g_sc_hold_log_t, g_sc_strip_t, g_sc_inplay_since;
@@ -1197,6 +1219,10 @@ static void scene_on_event(const cp_event *e)
     case SCO_VOTE:
         if (e->len >= 3 && b[1] >= 1 && b[1] <= 3) {
             sc_get_key(e, 2, key);
+            if (sc_vote_recently_ended(b[1], key, now)) {
+                r2_log(W_LOG "scene: ignored stale skip vote (%s %s): ended < %u ms ago", scv_names[b[1]], key, SC_VOTE_END_COOLDOWN_MS);
+                break;
+            }
             sc_vote_theirs(&g_sc_vote[b[1]], key, now);
             g_sc_votes_rx++;
             r2_log(W_LOG "scene: the partner pressed skip (%s %s)%s", scv_names[b[1]], key, g_sc_vote[b[1]].active && sc_key_eq(g_sc_vote[b[1]].key, key) ? "" : " (for a scene that has not begun here: kept 15 s)");
@@ -1264,28 +1290,28 @@ static void scene_frame(void)
             sc_stamp(SCT_MOVIE_END, g_sc_cur_movie, now, (int)g_sc_movie_frame);
             r2_log(W_LOG "scene: movie %s ended here at frame %d%s", g_sc_cur_movie, (int)g_sc_movie_frame, g_sc_vote[SCV_MOVIE].mine ? " (skip voted here)" : "");
         }
-        sc_vote_end(&g_sc_vote[SCV_MOVIE]), g_sc_cur_movie[0] = 0;
+        sc_vote_end_tracked(SCV_MOVIE, g_sc_cur_movie, now), g_sc_cur_movie[0] = 0;
     }
     g_sc_movie_state = (int)st;
     int vote_ended = 0;
     if (!sc_coop()) {
         for (int c = 1; c <= 3; c++)
-            if (g_sc_vote[c].active) sc_vote_end(&g_sc_vote[c]), g_sc_vote_t[c] = 0, vote_ended = 1;
+            if (g_sc_vote[c].active) sc_vote_end_tracked(c, NULL, now), vote_ended = 1;
     }
     if (g_sc_vote[SCV_MOVIE].active && ((in_play && !(st >= 3 && st <= 6)) || ((st == 0 || st == 7 || st == 8) && now - g_sc_vote_t[SCV_MOVIE] >= SC_VOTE_GRACE_MS) || now - g_sc_vote_t[SCV_MOVIE] >= SC_VOTE_STALE_MS))
-        sc_vote_end(&g_sc_vote[SCV_MOVIE]), g_sc_vote_t[SCV_MOVIE] = 0, g_sc_cur_movie[0] = 0, vote_ended = 1;
+        sc_vote_end_tracked(SCV_MOVIE, g_sc_cur_movie, now), g_sc_cur_movie[0] = 0, vote_ended = 1;
     /* the mini demo (sDemo +0x38) and the player demos (a type-3 slot in state 1 / 2): the votes end with them */
     unsigned sd = rd32(0x1581788), ms = sd ? rd32(sd + 0x38) & 0xFF : 0;
-    if (g_sc_mini_state == 2 && ms != 2) sc_vote_end(&g_sc_vote[SCV_MINI]), g_sc_vote_t[SCV_MINI] = 0, g_sc_mini_applied = 0, vote_ended = 1;
+    if (g_sc_mini_state == 2 && ms != 2) sc_vote_end_tracked(SCV_MINI, NULL, now), g_sc_mini_applied = 0, vote_ended = 1;
     if (g_sc_vote[SCV_MINI].active && ((in_play && ms != 2) || (ms != 2 && now - g_sc_vote_t[SCV_MINI] >= SC_VOTE_GRACE_MS) || now - g_sc_vote_t[SCV_MINI] >= SC_VOTE_STALE_MS))
-        sc_vote_end(&g_sc_vote[SCV_MINI]), g_sc_vote_t[SCV_MINI] = 0, g_sc_mini_applied = 0, vote_ended = 1;
+        sc_vote_end_tracked(SCV_MINI, NULL, now), g_sc_mini_applied = 0, vote_ended = 1;
     g_sc_mini_state = (int)ms;
     if (g_sc_vote[SCV_MINI].active && g_sc_vote[SCV_MINI].mine && g_sc_vote[SCV_MINI].theirs && !g_sc_mini_applied && sc_coop()) {
         unsigned net = rd32(0x15DE668);
         if (net) g_sc_mini_applied = 1, g_sc_skipped++, r2_log(W_LOG "scene: both players skipped the mini demo: the stock vote bit is set"), o_netvote(net);
     }
     if (g_sc_vote[SCV_PDEMO].active && ((sd && !(rd32(sd + 0x195F) & 0xFF) && !sc_playing(0xFFFFFFFFu)) || ((!sd || !sc_playing(0xFFFFFFFFu)) && now - g_sc_vote_t[SCV_PDEMO] >= SC_VOTE_GRACE_MS) || now - g_sc_vote_t[SCV_PDEMO] >= SC_VOTE_STALE_MS))
-        sc_vote_end(&g_sc_vote[SCV_PDEMO]), g_sc_vote_t[SCV_PDEMO] = 0, vote_ended = 1;
+        sc_vote_end_tracked(SCV_PDEMO, NULL, now), vote_ended = 1;
     sc_watch_frame(now);
     sc_tl_frame(now);
     sc_tp_frame(now);
@@ -1320,7 +1346,8 @@ static void scene_level_reset(void)
 {
     uint32_t now = sc_now();
     if (!g_sc_bar.holding) sc_bar_load_begin(&g_sc_bar, now);
-    for (int c = 1; c <= 3; c++) sc_vote_end(&g_sc_vote[c]), g_sc_vote_t[c] = 0;
+    for (int c = 1; c <= 3; c++) sc_vote_end(&g_sc_vote[c]), g_sc_vote_t[c] = 0, g_sc_vote[c].pend = 0;
+    memset(g_sc_vote_ended, 0, sizeof g_sc_vote_ended);
     if (g_sc_strip) menu_banner(MB_NONE, NULL, 0), g_sc_strip = 0;
     g_sc_mini_applied = 0, g_sc_inplay_since = 0;
     /* sDemo numbers its scenes from 1 again after a load (live sc032b: the retry's opening was serial 1 again): no serial of the old level names a slot of the new one */

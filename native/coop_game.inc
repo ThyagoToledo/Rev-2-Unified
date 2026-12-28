@@ -415,10 +415,8 @@ static void apply_remote(const cp_state *o)
         do_call(2, 0xADC8C0, a, 2);   /* yaw over N frames */
         g_drive_engine++;
     }
-    if (!hard_tele) {   /* keep locomotion blend (+0x792C -> +0x7928) fed for both drive=1 and drive=0 so walk never slides in idle pose */
-        unsigned m[2] = {p, 0};
-        float_arg(&m[1], loco_blend);
-        do_call(2, 0x7129E0, m, 2);
+    if (!hard_tele) {   /* Wave 9 (#106): do_call(2, 0x7129E0, m, 2) corrupted esp += 4 on frame 2 (AV DINPUT8+0x38635). Write blend directly (stack-safe). */
+        wr(p + 0x792C, &loco_blend, 4);
     }
     g_pup_tgt[0] = x, g_pup_tgt[1] = y, g_pup_tgt[2] = z, g_pup_have = 1;
     if (g_apply_hp && o->hpmax > 0 && o->hp > 0) {   /* the owner's health is the truth: local enemies must not wear the puppet down, the HUD / AI see the real value */
