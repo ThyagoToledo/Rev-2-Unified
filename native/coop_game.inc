@@ -362,7 +362,7 @@ static int sample_local(cp_state *st)
  * drive 1 (default): the game's own remote-player movement, as the Raid net code uses it: write the target (+0x39A0.., yaw +0x39C4) and let the engine move the
  * body toward it over N frames (FUN_00ADCA10 position, FUN_00ADC8C0 yaw, FUN_007129E0 locomotion blend), the walk/idle action plays by itself. Far targets,
  * teleport samples and big height steps still use the hard teleport. */
-static int g_drive = 0, g_drive_frames = 3, g_apply_hp = 1;
+static int g_drive = 1, g_drive_frames = 3, g_apply_hp = 1;
 static int g_die_with = 1, g_auto_retry = 1;       /* a dead partner ends the run for both; a partner that retries takes this PC's death screen along */
 static unsigned g_retry_until, g_retry_last, g_remote_dead_epoch, g_died_with;
 static float g_drive_tele = 600.0f;
@@ -396,8 +396,13 @@ static void apply_remote(const cp_state *o)
         fprintf(g_drift, "P,%u,%.2f,%.2f,%.2f,%.4f,%u\n", g_pup_prev_t, cx, cy, cz, player_yaw(p), rd32(p + 0x1A54));
         g_drift_rows++;
     }
+    int32_t dt_ms = g_pup_have ? (int32_t)(o->t_ms - g_pup_prev_t) : 0;
+    float sdx = g_pup_have ? x - g_pup_tgt[0] : 0.0f, sdz = g_pup_have ? z - g_pup_tgt[2] : 0.0f;
+    float step_xz = sqrtf(sdx * sdx + sdz * sdz);
     g_pup_prev_t = o->t_ms;
-    int tele = g_drive == 0 || (o->flags & CP_SF_TELEPORT) || dist > g_drive_tele || fabsf(y - cy) > 200.0f || !g_pup_have;
+    int hard_tele = (o->flags & CP_SF_TELEPORT) || dist > g_drive_tele || fabsf(y - cy) > 200.0f || !g_pup_have;
+    int tele = g_drive == 0 || hard_tele;
+    float loco_blend = pa_loco_blend(o->action, o->move, step_xz, dt_ms, hard_tele);
     wr(p + 0x39A0, &x, 4), wr(p + 0x39A4, &y, 4), wr(p + 0x39A8, &z, 4), wr(p + 0x39C4, &yaw, 4);
     if (tele) {
         unsigned a1[1] = {p};
@@ -408,10 +413,12 @@ static void apply_remote(const cp_state *o)
         unsigned a[2] = {p, (unsigned)g_drive_frames};
         do_call(2, 0xADCA10, a, 2);   /* position over N frames */
         do_call(2, 0xADC8C0, a, 2);   /* yaw over N frames */
-        unsigned m[2] = {p, 0};
-        float_arg(&m[1], (float)o->move / 255.0f);
-        do_call(2, 0x7129E0, m, 2);   /* locomotion blend (+0x792C, smoothed into +0x7928) */
         g_drive_engine++;
+    }
+    if (!hard_tele) {   /* keep locomotion blend (+0x792C -> +0x7928) fed for both drive=1 and drive=0 so walk never slides in idle pose */
+        unsigned m[2] = {p, 0};
+        float_arg(&m[1], loco_blend);
+        do_call(2, 0x7129E0, m, 2);
     }
     g_pup_tgt[0] = x, g_pup_tgt[1] = y, g_pup_tgt[2] = z, g_pup_have = 1;
     if (g_apply_hp && o->hpmax > 0 && o->hp > 0) {   /* the owner's health is the truth: local enemies must not wear the puppet down, the HUD / AI see the real value */
@@ -454,6 +461,14 @@ static void apply_remote(const cp_state *o)
                     g_pa_shown[act] = 1;
                     r2_log(NETLOG_PREFIX "puppet (slot %d) shows its owner's action %u (%s) for the first time (it was in %u; now %u)", g_rem_slot, act, pa_family(act), pup_cur, rd32(p + 0x1A54));
                 }
+            }
+        }
+        {
+            static unsigned loco_log_t;
+            if ((act == 3u || act == 4u) && tnow - loco_log_t > 5000u) {
+                loco_log_t = tnow;
+                r2_log(NETLOG_PREFIX "puppet loco: drive %d tele %d act %u pup %u move %u blend %.2f step %.1f dt %d ctrl %08x",
+                       g_drive, tele, act, rd32(p + 0x1A54), (unsigned)o->move, (double)loco_blend, (double)step_xz, (int)dt_ms, rd32(p + 0x78E8));
             }
         }
     }

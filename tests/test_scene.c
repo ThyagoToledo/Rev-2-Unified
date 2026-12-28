@@ -297,6 +297,22 @@ static void clock_(void)
     CHECK(c.rtt == 50, "an absurd round trip is ignored");
 }
 
+/* Wave 8: skip strip must drop immediately once a vote ends, both players vote, or partner leaves */
+static void vote_strip_clear(void)
+{
+    sc_vote v;
+    memset(&v, 0, sizeof v);
+    sc_vote_begin(&v, "S100,116,2", 1000);
+    CHECK(sc_vote_mine(&v) == 1 && sc_vote_strip(&v, 1) == SC_STRIP_WAIT, "waiting strip shown while partner has not voted");
+    CHECK(sc_vote_strip(&v, 0) == SC_STRIP_NONE, "waiting strip cleared when partner leaves");
+    sc_vote_theirs(&v, "S100,116,2", 1200);
+    CHECK(sc_vote_strip(&v, 1) == SC_STRIP_NONE, "waiting strip cleared once both voted");
+    v.theirs = 0;
+    CHECK(sc_vote_strip(&v, 1) == SC_STRIP_WAIT, "waiting strip active again before end");
+    sc_vote_end(&v);
+    CHECK(!v.active && sc_vote_strip(&v, 1) == SC_STRIP_NONE, "waiting strip cleared when vote ends");
+}
+
 int main(void)
 {
     barrier();
@@ -309,6 +325,7 @@ int main(void)
     trigger();
     actor032();
     clock_();
+    vote_strip_clear();
     printf("scene: %d checks, %d failed\n", n, bad);
     return bad != 0;
 }

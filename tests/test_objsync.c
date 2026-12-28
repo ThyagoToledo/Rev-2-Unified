@@ -577,6 +577,34 @@ static void t_door140(void)
     CHECK(os_kind_of("x: uSm0453(43e0) : uSmSlideDoor(43e0) : uSmDoor(43e0) : uSetModel(4350)") == OS_PLAIN);
 }
 
+/* Wave 8 systemic fail-closed allowlist (live_ep1_playtest2_2026-12-28): uSm4005(4370) layout (100,0,4) action 0 -> 1 crashed with
+ * AV 0x006FCDB0 (read 0x790C, ecx=0, actor=NULL) despite a 3-entry .arc. Unknown uSm* classes must fail closed unless proven live. */
+static void t_allowlist(void)
+{
+    const char *s4005 = "vtable exe+f20000, DTI 01570001: uSm4005(4370) : uSetModel(4350)";
+    const char *s9999 = "vtable exe+f20000, DTI 01570002: uSm9999(4370) : uSetModel(4350)";
+    const char *s0453 = "vtable exe+f20000, DTI 01570003: uSm0453(43e0) : uSmSlideDoor(43e0) : uSmDoor(43e0)";
+    const char *s1873 = "vtable exe+f20000, DTI 01570004: uSm1873(4370) : uSmSurveillanceCamera(4370)";
+    const char *s1851 = "vtable exe+f20000, DTI 01570005: uSm1851(4360) : uSetModel(4350)";
+    const char *s1810 = "vtable exe+f20000, DTI 01570006: uSm1810(4360) : uSetModel(4350)";
+    const char *s1880 = "vtable exe+f20000, DTI 01570007: uSm1880(4380) : uSetModel(4350)";
+    const char *s0140 = "vtable exe+f20000, DTI 01570008: uSm0140(43e0) : uSmDoor(43e0)";
+    const char *s8610 = "vtable exe+f20000, DTI 01570009: uSm8610(4620) : uSetModel(4350)";
+    CHECK(!os_door_apply_safe(s4005, os_kind_of(s4005), 1, OS_ACT_NONE));
+    CHECK(!os_door_apply_safe(s4005, os_kind_of(s4005), 0, OS_ACT_NONE));
+    CHECK(!os_door_apply_safe(s9999, os_kind_of(s9999), 1, OS_ACT_NONE));
+    CHECK(!os_door_apply_safe(NULL, OS_PLAIN, 1, OS_ACT_NONE));
+    CHECK(os_door_apply_safe(s0453, os_kind_of(s0453), 1, OS_ACT_NONE) && os_door_apply_safe(s0453, os_kind_of(s0453), 18, OS_ACT_NONE));
+    CHECK(!os_door_apply_safe(s0453, os_kind_of(s0453), 19, OS_ACT_NONE));
+    CHECK(os_door_apply_safe(s1873, os_kind_of(s1873), 0, OS_ACT_NONE) && os_door_apply_safe(s1873, os_kind_of(s1873), 1, OS_ACT_NONE));
+    CHECK(!os_door_apply_safe(s1873, os_kind_of(s1873), 2, OS_ACT_NONE));
+    CHECK(os_door_apply_safe(s1851, os_kind_of(s1851), 1, OS_ACT_NONE) && os_door_apply_safe(s1851, os_kind_of(s1851), 2, OS_ACT_NONE));
+    CHECK(os_door_apply_safe(s1810, os_kind_of(s1810), 0, OS_ACT_NONE) && os_door_apply_safe(s1810, os_kind_of(s1810), 2, OS_ACT_NONE));
+    CHECK(!os_door_apply_safe(s1880, os_kind_of(s1880), 1, OS_ACT_NONE) && os_door_apply_safe(s1880, os_kind_of(s1880), 2, OS_ACT_NONE));
+    CHECK(!os_door_apply_safe(s0140, os_kind_of(s0140), 5, OS_ACT_NONE) && !os_door_apply_safe(s0140, os_kind_of(s0140), 1, OS_ACT_NONE) && os_door_apply_safe(s0140, os_kind_of(s0140), 2, OS_ACT_NONE));
+    CHECK(!os_door_apply_safe(s8610, os_kind_of(s8610), 1, OS_ACT_NONE) && os_door_apply_safe(s8610, os_kind_of(s8610), 2, OS_ACT_NONE));
+}
+
 int main(void)
 {
     t_kinds();
@@ -594,6 +622,7 @@ int main(void)
     t_operated();
     t_remodel();
     t_door140();
+    t_allowlist();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else

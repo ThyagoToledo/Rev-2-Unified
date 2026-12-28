@@ -125,6 +125,33 @@ static int os_door_apply(int kind, int act, int local_actor)
     return 1;
 }
 
+/* Wave 8 systemic fail-closed allowlist for bare ChangeAction(o, act, 1, 0, -1, 0) with actor == NULL.
+ * Live crashes (uSm1857 #2/#3, uSm0140 W7, uSm4005 W8 read 0x790C ecx=0) proved unknown uSm* classes
+ * cannot be replayed safely even with 3-entry .arc files. Only live-proven class/action pairs pass. */
+static int os_plain_allow(const char *chain, int act)
+{
+#ifdef OS_MODEL_BEFORE_ALLOWLIST
+    (void)chain, (void)act;
+    return 1;
+#else
+    if (!chain) return 0;
+    const char *p = strstr(chain, ": ");
+    p = p ? p + 2 : chain;
+    if (os_has_class(p, "uSm0453")) return act >= 0 && act <= 18;
+    if (os_has_class(p, "uSm1873")) return act == 0 || act == 1;
+    if (os_has_class(p, "uSm1851") || os_has_class(p, "uSm1810")) return act == 0 || act == 1 || act == 2;
+    if (os_has_class(p, "uSm1880") || os_has_class(p, "uSm0140") || os_has_class(p, "uSm8610")) return act == 2;
+    return 0; /* fail-closed: skip unknown uSm* (incl. uSm4005) */
+#endif
+}
+
+static int os_door_apply_safe(const char *chain, int kind, int act, int local_actor)
+{
+    if (!os_door_apply(kind, act, local_actor)) return 0;
+    if (kind == OS_PLAIN || kind == OS_DOOR_BREAK_OP) return os_plain_allow(chain, act);
+    return 1;
+}
+
 /* the scan saw a co-op set model go to act; rp_t = when this PC replayed the partner's press on it (0 = never), actor as in os_door_send. Pair run osPB 2026-11-07 07:22:56
  * (copy 1, the north shutter (151,160,102), `work\runs\20261107-070911-osPB\n100\rev2_coop.log` 641-644): the replay set the action id 0 -> 1 but made no new action instance
  * (smtrace: no +1A68 / act+C change; the presser's puppet stood far away, both humans dead), so the instance's actor was not the puppet and the actor rule let the scan send the

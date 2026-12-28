@@ -713,8 +713,8 @@ void menu_banner(int kind, const char *who, unsigned ms)
         LeaveCriticalSection(&g_lock);
         return;
     }
-    g_banner_kind = kind;
-    g_banner_until = GetTickCount() + ms;
+    g_banner_kind = (ms == 0) ? MB_NONE : kind;
+    g_banner_until = (g_banner_kind == MB_NONE) ? 0 : (GetTickCount() + ms);
     snprintf(g_banner_who, sizeof g_banner_who, "%s", who && who[0] ? who : "...");
     LeaveCriticalSection(&g_lock);
 }

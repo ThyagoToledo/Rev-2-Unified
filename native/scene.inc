@@ -25,6 +25,9 @@ static const char *const scv_names[4] = {"?", "movie", "mini demo", "player demo
 static int g_sc_on = 1;
 static sc_bar g_sc_bar;
 static sc_vote g_sc_vote[4];
+static uint32_t g_sc_vote_t[4];   /* Wave 8: when each skip vote started (grace + stale auto-clear) */
+#define SC_VOTE_GRACE_MS 1000u
+#define SC_VOTE_STALE_MS 25000u
 static sc_dd g_sc_dd;
 static sc_clock g_sc_clk;
 static uint32_t g_sc_caps_t, g_sc_ping_t, g_sc_ready_t, g_sc_banner_t, g_sc_hold_log_t, g_sc_strip_t, g_sc_inplay_since;
@@ -271,6 +274,7 @@ static __attribute__((fastcall)) unsigned char h_skipq(unsigned ag)
         char key[SC_KEY_MAX];
         sc_point_key(SC_KIND_MOVIE, key);
         sc_vote_begin(v, key, sc_now());
+        g_sc_vote_t[SCV_MOVIE] = sc_now();
     }
     int how = skippable ? sc_skip_pressed() : 0;
     if (how) sc_vote_press(SCV_MOVIE, v->key, how);
@@ -294,6 +298,7 @@ static __attribute__((fastcall)) void h_netvote(unsigned net)
         char key[SC_KEY_MAX];
         snprintf(key, sizeof key, "mini@%u", story_area_id());
         sc_vote_begin(v, key, sc_now());
+        g_sc_vote_t[SCV_MINI] = sc_now();
     }
     sc_vote_press(SCV_MINI, v->key, 1);
     if (sc_vote_skip(v, 1) && !g_sc_mini_applied) {
@@ -319,6 +324,7 @@ static __attribute__((fastcall)) void h_pdpop(unsigned sd)
             char key[SC_KEY_MAX];
             snprintf(key, sizeof key, "pd@%u", story_area_id());
             sc_vote_begin(v, key, sc_now());
+            g_sc_vote_t[SCV_PDEMO] = sc_now();
         }
         int how = sc_skip_pressed();
         if (how) sc_vote_press(SCV_PDEMO, v->key, how);
@@ -1261,15 +1267,25 @@ static void scene_frame(void)
         sc_vote_end(&g_sc_vote[SCV_MOVIE]), g_sc_cur_movie[0] = 0;
     }
     g_sc_movie_state = (int)st;
+    int vote_ended = 0;
+    if (!sc_coop()) {
+        for (int c = 1; c <= 3; c++)
+            if (g_sc_vote[c].active) sc_vote_end(&g_sc_vote[c]), g_sc_vote_t[c] = 0, vote_ended = 1;
+    }
+    if (g_sc_vote[SCV_MOVIE].active && ((in_play && !(st >= 3 && st <= 6)) || ((st == 0 || st == 7 || st == 8) && now - g_sc_vote_t[SCV_MOVIE] >= SC_VOTE_GRACE_MS) || now - g_sc_vote_t[SCV_MOVIE] >= SC_VOTE_STALE_MS))
+        sc_vote_end(&g_sc_vote[SCV_MOVIE]), g_sc_vote_t[SCV_MOVIE] = 0, g_sc_cur_movie[0] = 0, vote_ended = 1;
     /* the mini demo (sDemo +0x38) and the player demos (a type-3 slot in state 1 / 2): the votes end with them */
     unsigned sd = rd32(0x1581788), ms = sd ? rd32(sd + 0x38) & 0xFF : 0;
-    if (g_sc_mini_state == 2 && ms != 2) sc_vote_end(&g_sc_vote[SCV_MINI]), g_sc_mini_applied = 0;
+    if (g_sc_mini_state == 2 && ms != 2) sc_vote_end(&g_sc_vote[SCV_MINI]), g_sc_vote_t[SCV_MINI] = 0, g_sc_mini_applied = 0, vote_ended = 1;
+    if (g_sc_vote[SCV_MINI].active && ((in_play && ms != 2) || (ms != 2 && now - g_sc_vote_t[SCV_MINI] >= SC_VOTE_GRACE_MS) || now - g_sc_vote_t[SCV_MINI] >= SC_VOTE_STALE_MS))
+        sc_vote_end(&g_sc_vote[SCV_MINI]), g_sc_vote_t[SCV_MINI] = 0, g_sc_mini_applied = 0, vote_ended = 1;
     g_sc_mini_state = (int)ms;
     if (g_sc_vote[SCV_MINI].active && g_sc_vote[SCV_MINI].mine && g_sc_vote[SCV_MINI].theirs && !g_sc_mini_applied && sc_coop()) {
         unsigned net = rd32(0x15DE668);
         if (net) g_sc_mini_applied = 1, g_sc_skipped++, r2_log(W_LOG "scene: both players skipped the mini demo: the stock vote bit is set"), o_netvote(net);
     }
-    if (g_sc_vote[SCV_PDEMO].active && sd && !(rd32(sd + 0x195F) & 0xFF) && !sc_playing(0xFFFFFFFFu)) sc_vote_end(&g_sc_vote[SCV_PDEMO]);
+    if (g_sc_vote[SCV_PDEMO].active && ((sd && !(rd32(sd + 0x195F) & 0xFF) && !sc_playing(0xFFFFFFFFu)) || ((!sd || !sc_playing(0xFFFFFFFFu)) && now - g_sc_vote_t[SCV_PDEMO] >= SC_VOTE_GRACE_MS) || now - g_sc_vote_t[SCV_PDEMO] >= SC_VOTE_STALE_MS))
+        sc_vote_end(&g_sc_vote[SCV_PDEMO]), g_sc_vote_t[SCV_PDEMO] = 0, vote_ended = 1;
     sc_watch_frame(now);
     sc_tl_frame(now);
     sc_tp_frame(now);
@@ -1288,8 +1304,8 @@ static void scene_frame(void)
                           sc_playing(g_sc_ap.serial) ? "state 1 / 2" : "not in state 1 / 2");
         g_sc_ap.checked = 1;
     }
-    /* the strips of the vote */
-    if (!g_sc_bar.holding && now - g_sc_strip_t >= 400) {
+    /* the strips of the vote (clear immediately when a vote ends or partner drops) */
+    if (!g_sc_bar.holding && (vote_ended || now - g_sc_strip_t >= 400)) {
         g_sc_strip_t = now;
         char name[40];
         int p = sc_partner(name, sizeof name) && g_sc_bar.caps > 0, s = SC_STRIP_NONE;
@@ -1304,7 +1320,8 @@ static void scene_level_reset(void)
 {
     uint32_t now = sc_now();
     if (!g_sc_bar.holding) sc_bar_load_begin(&g_sc_bar, now);
-    for (int c = 1; c <= 3; c++) sc_vote_end(&g_sc_vote[c]);
+    for (int c = 1; c <= 3; c++) sc_vote_end(&g_sc_vote[c]), g_sc_vote_t[c] = 0;
+    if (g_sc_strip) menu_banner(MB_NONE, NULL, 0), g_sc_strip = 0;
     g_sc_mini_applied = 0, g_sc_inplay_since = 0;
     /* sDemo numbers its scenes from 1 again after a load (live sc032b: the retry's opening was serial 1 again): no serial of the old level names a slot of the new one */
     memset(g_sc_stamped, 0, sizeof g_sc_stamped), g_sc_kc_slot = 0, g_sc_kc_serial = 0, g_sc_hold_serial = 0, g_sc_hold_n = 0;

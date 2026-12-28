@@ -516,6 +516,24 @@ static void test_exit_cleanup_and_ctrl(void)
     CHECK(r.enter_empty == 0 && r.ctrl_had_bit3 == 0);
 }
 
+/* 9. pa_loco_blend: walk/run blend feed for FUN_007129E0 (prevents idle-pose sliding) */
+static void test_loco_blend(void)
+{
+    CHECK(fabsf(pa_loco_blend(3, 255, 0.0f, 0, 0) - 1.0f) < 1e-4f);
+    CHECK(fabsf(pa_loco_blend(3, 128, 0.0f, 0, 1) - (128.0f / 255.0f)) < 1e-4f);
+    /* sender reports 0 while walking with real displacement: fallback speed/350 clamped to [0.25, 1.0] */
+    CHECK(fabsf(pa_loco_blend(3, 0, 17.5f, 50, 0) - 1.0f) < 1e-4f);       /* 350 u/s -> 1.0 */
+    CHECK(fabsf(pa_loco_blend(3, 0, 8.75f, 50, 0) - 0.5f) < 1e-4f);       /* 175 u/s -> 0.5 */
+    CHECK(fabsf(pa_loco_blend(4, 0, 2.5f, 50, 0) - 0.25f) < 1e-4f);       /* 50 u/s -> min 0.25 */
+    CHECK(pa_loco_blend(3, 0, 1.0f, 50, 0) == 0.0f);                      /* 20 u/s < 40: jitter ignored */
+    CHECK(pa_loco_blend(3, 0, 100.0f, 50, 0) == 0.0f);                    /* 2000 u/s > 1200: snap ignored */
+    CHECK(pa_loco_blend(3, 0, 15.0f, 50, 1) == 0.0f);                     /* teleport: no walk blend */
+    CHECK(pa_loco_blend(2, 0, 15.0f, 50, 0) == 0.0f);                     /* idle/walk_to_wait: 0 */
+    CHECK(pa_loco_blend(69, 0, 15.0f, 50, 0) == 0.0f);                    /* ladder: 0 */
+    CHECK(pa_loco_blend(3, 0, 15.0f, 0, 0) == 0.0f);                      /* bad dt: 0 */
+    CHECK(pa_loco_blend(3, 0, 15.0f, 600, 0) == 0.0f);                    /* stale dt: 0 */
+}
+
 int main(void)
 {
     pa_anim_defaults(g_bits);
@@ -528,6 +546,7 @@ int main(void)
     test_handle();
     test_timelines();
     test_exit_cleanup_and_ctrl();
+    test_loco_blend();
     printf("test_pmot: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

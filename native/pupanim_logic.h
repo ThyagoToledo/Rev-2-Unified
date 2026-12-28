@@ -161,4 +161,21 @@ static inline int pa_decide(pa_guard_t *g, const uint32_t bits[8], uint32_t own,
     return 1;
 #endif
 }
+/* Locomotion blend [0..1] for FUN_007129E0 (player +0x792C -> +0x7928). Uses the
+ * sender's transmitted +0x792C byte when non-zero; if it is 0 while walking /
+ * crouch-walking (action 3 / 4) with real horizontal sender displacement, returns
+ * a clamped speed-based fallback so the puppet animates instead of sliding idle. */
+static inline float pa_loco_blend(uint32_t action, uint8_t net_move, float step_xz, int32_t dt_ms, int is_tele)
+{
+    if (net_move > 0u) return (float)net_move / 255.0f;
+    if (is_tele || (action != 3u && action != 4u)) return 0.0f;
+    if (dt_ms <= 0 || dt_ms > 500 || !(step_xz > 0.0f)) return 0.0f;
+    float speed = step_xz * 1000.0f / (float)dt_ms;
+    if (speed < 40.0f || speed > 1200.0f) return 0.0f;
+    float b = speed / 350.0f;
+    if (b < 0.25f) b = 0.25f;
+    if (b > 1.0f) b = 1.0f;
+    return b;
+}
+
 #endif

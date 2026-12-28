@@ -27,7 +27,7 @@ static int g_w_sm_sync = 1, g_w_sm_log = 200;
 static unsigned g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_missing, g_w_sm_same, g_w_sm_scan_t, g_w_sm_first, g_w_sm_n, g_w_sm_quiet_until, g_w_sm_throttled, g_w_sm_skipped_coop;
 static unsigned g_w_sm_cap = 192;
 static int g_w_sm_coop;   /* `net w doors coop 1`: co-op set models (uSmCoopBase family) are mirrored too, with the sender's human as the action's actor (stage 6d, research, off by default) */
-static unsigned g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_remodel_skip, g_w_sm_door140_skip;
+static unsigned g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_remodel_skip, g_w_sm_door140_skip, g_w_sm_unsafe_skip;
 static unsigned g_w_sm_snap_at, g_w_sm_snap_tx;   /* host: one snapshot of every learned set model 6 s after a level (re)load: a joiner / retry that is behind gets the host's door states */
 
 /* Co-op set models (uSmCoopBase family: uSmDoorCoop, uSmShutterCoop, uSmCoopDemo ...) run player-side events (cSmCoopBaseEventPl_*, started through the player's vtable +0x36C) and need the partner objects: a bare ChangeAction on one
@@ -330,6 +330,19 @@ static void w_sm_event(const cp_event *e)
             if (g_w_sm_move_refused < 20) r2_log(W_LOG "DOOR: (%d,%u,%u) action %d not replayed: a movable set model (kind %d) moves by its transform (PROP), not by a ChangeAction without its actor", a, b, c, act, kind);
             return;
         }
+        /* Wave 8 fail-closed gate: block bare ChangeAction on any uSm* not proven safe live (prevents uSm4005 / unknown actor=NULL crashes). */
+        if (kind == OS_PLAIN || kind == OS_DOOR_BREAK_OP) {
+            static char chain_buf[4096];
+            classes_name(o, chain_buf, sizeof chain_buf - 1);
+            chain_buf[sizeof chain_buf - 1] = 0;
+            if (!os_plain_allow(chain_buf, act)) {
+                static unsigned unsafe_logs;
+                char ucn[100];
+                g_w_sm_unsafe_skip++;
+                if (unsafe_logs++ < 80) r2_log(W_LOG "DOOR skipped unsafe replay: %s (%d,%u,%u) action %d -> %d (fail-closed allowlist)", w_class(o, ucn, sizeof ucn), a, b, c, (int)rd32(o + 0x1A54), act);
+                return;
+            }
+        }
     }
     if (coop) {   /* co-op set model: its action (cSmCoopBaseAction, embedded at +0x1A38, owner at +0x20, ACTOR at +0xC) dereferences the actor at once: a bare ChangeAction crashed the host (AV 0x74E035). Only with the switch, and with the sender's puppet as the actor */
         if (!g_w_sm_coop || e->len < 18 || !e->body[16]) {
@@ -503,7 +516,7 @@ static void w_sm_command(const char *arg, char *out, int size)
     o += snprintf(out + o, size - o, "doors: sync %s, learned %u, sent %u, received %u (applied %u, already same %u, object missing %u), throttled %u, co-op set models skipped %u", g_w_sm_sync ? "on" : "off", g_w_sm_first, g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_same, g_w_sm_missing, g_w_sm_throttled, g_w_sm_skipped_coop);
     o += snprintf(out + o, size - o, "; co-op mirror %s (mode %d: 2 = stock press steps for shutters / pair co-op, 3 = for all; sent %u, received %u, applied %u, full press %u, refused here %u, echoes not sent %u, alias %u, access held %u (switch %d))",
                   g_w_sm_coop ? "ON" : "off", g_w_sm_coop, g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_full, g_w_sm_replay_refused, g_w_sm_echo_skip, g_w_sm_alias, g_w_sm_access_ovr, g_w_sm_access);
-    o += snprintf(out + o, size - o, "; movable set models: actions not sent %u, not replayed %u; weapon bench actions not replayed %u; cabinet hand-over %s (second presses sent %u, received %u, replayed %u, dropped %u, waits %u)", g_w_sm_move_skip, g_w_sm_move_refused, g_w_sm_remodel_skip, g_r2r_on ? "on" : "off", g_r2r_tx, g_r2r_rx, g_r2r_applied, g_r2r_dropped, g_r2r_waited);
+    o += snprintf(out + o, size - o, "; movable set models: actions not sent %u, not replayed %u; weapon bench actions not replayed %u; uSm0140 action 5 skipped %u; unsafe replays skipped %u; cabinet hand-over %s (second presses sent %u, received %u, replayed %u, dropped %u, waits %u)", g_w_sm_move_skip, g_w_sm_move_refused, g_w_sm_remodel_skip, g_w_sm_door140_skip, g_w_sm_unsafe_skip, g_r2r_on ? "on" : "off", g_r2r_tx, g_r2r_rx, g_r2r_applied, g_r2r_dropped, g_r2r_waited);
     if (!strncmp(arg, "info", 4)) {   /* net w doors info <a> <b> <c>: the set model and its embedded action object (+0x1A38): words 0..0x30 and the class chain */
         int a = 0;
         unsigned b = 0, c = 0;
