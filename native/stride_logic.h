@@ -12,11 +12,22 @@
 #include <stdint.h>
 #include <math.h>
 
-enum { SD_IDLE = 0, SD_WALK = 7, SD_RUN = 8, SD_HURT = 9, SD_AIM_STILL = 0xF, SD_AIM_MOVE = 0x10 };
+/* SD_RUN is the trot. The fast run is SD_DASH (its variant SD_SPRINT), and the controller reports it starting as SD_DASH_START, a class it does not take as an input */
+enum { SD_IDLE = 0, SD_WALK = 7, SD_RUN = 8, SD_HURT = 9, SD_DASH_START = 0xA, SD_DASH = 0xB, SD_SPRINT = 0xD, SD_AIM_STILL = 0xF, SD_AIM_MOVE = 0x10 };
+#ifndef SD_MODEL_BEFORE_DASH
+#define SD_IS_STEP(v) (((v) >= SD_WALK && (v) <= SD_HURT) || (v) == SD_DASH || (v) == SD_SPRINT)
+#else
 #define SD_IS_STEP(v) ((v) >= SD_WALK && (v) <= SD_HURT)
+#endif
 
-/* the sender: the stride class its own controller plays (player +0x7A3C); 0 = nothing the puppet can replay */
-static inline uint8_t sd_wire(uint32_t cls) { return SD_IS_STEP(cls) ? (uint8_t)cls : 0; }
+/* the sender: the stride class its own controller plays (player +0x7A3C); 0 = nothing the puppet can replay. The run stop (0xC) goes as 0: the puppet's controller plays its own */
+static inline uint8_t sd_wire(uint32_t cls)
+{
+#ifndef SD_MODEL_BEFORE_DASH
+    if (cls == SD_DASH_START) return SD_DASH;
+#endif
+    return SD_IS_STEP(cls) ? (uint8_t)cls : 0;
+}
 
 /* the receiver: the next value of the record byte. cur = the byte now, net = the owner's stride (0 also from an older build), blend = pa_loco_blend, blocked = the puppet is
  * scripted here, plays its owner's motions, or no fresh state came. The aim values belong to the engine (its tick 0xB3EFBB derives them from the aim bit). */

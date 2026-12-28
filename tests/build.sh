@@ -190,6 +190,8 @@ if ./build/test_stride.exe > build/test_stride.txt; then tail -1 build/test_stri
 if ./build/test_stride_pre.exe > build/test_stride_pre.txt; then echo "FAIL: test_stride passes on the model before the stride fix"; exit 1; fi
 "$ZIG" cc $CF -DSD_MODEL_BEFORE_DIR -o build/test_stride_predir.exe test_stride.c ../native/coop_proto.c
 if ./build/test_stride_predir.exe > build/test_stride_predir.txt; then echo "FAIL: test_stride passes on the model before the direction fix"; exit 1; fi
+"$ZIG" cc $CF -DSD_MODEL_BEFORE_DASH -o build/test_stride_predash.exe test_stride.c ../native/coop_proto.c
+if ./build/test_stride_predash.exe > build/test_stride_predash.txt; then echo "FAIL: test_stride passes on the model before the fast run"; exit 1; fi
 # combat4 (notes\combat4.md): the partner's inventory copy follows its owner (consumed items, rounds, herbs, the GUI hand-over, checkpoint / retry), the puppet's hand
 # follows an empty hand and the light, the partner's throw is shown with its damage once; built as rev2-int 7f75163 (only PICKUP / GRANT, the hand set for slots 1..3, no throw) the checks have to fail
 "$ZIG" cc $CF -o build/test_combat4.exe test_combat4.c
