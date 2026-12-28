@@ -86,4 +86,31 @@ static inline int mg_slot1_visible(int local, int gun_mode)
 #endif
 }
 
+/* which of two players is Moira next to Claire: 0, 1 or -1 (Barry / Natalia, one player alone) */
+static inline int mg_moira_of(unsigned char0, unsigned char1)
+{
+    if (char0 == MG_CHAR_MOIRA && char1 == MG_CHAR_CLAIRE) return 0;
+    if (char1 == MG_CHAR_MOIRA && char0 == MG_CHAR_CLAIRE) return 1;
+    return -1;
+}
+
+/* p2_guns=0 turns everything off; online also needs the session's two slots */
+static inline int mg_may_run(int p2_guns, int online, int net_slots_ok)
+{
+#ifdef MG_MODEL_BEFORE_OFFLINE
+    return p2_guns && online && net_slots_ok;
+#else
+    return p2_guns && (!online || net_slots_ok);
+#endif
+}
+
+/* player +0x7920: 0 a human of this PC, 1 the game's AI, 2 the remote puppet */
+static inline int mg_human(unsigned kind) { return (kind & 0xFFu) == 0; }
+
+/* offline the player switched away from her: the AI keeps the flashlight */
+static inline int mg_force_light(int human, int gun_mode, int gun_in_hand) { return !human && (gun_mode || gun_in_hand); }
+
+/* split screen: the keyboard is seat 0's device */
+static inline int mg_keyboard_ok(int two_humans, unsigned seat) { return !two_humans || seat == 0; }
+
 #endif /* MOIRAGUNS_LOGIC_H */

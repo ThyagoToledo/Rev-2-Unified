@@ -39,6 +39,7 @@ void testmode_pad_keep(int user, int on);                                    /* 
 void testmode_pad_human(int game_user);                                      /* game user that carries this PC's real pad (-1 off) */
 void testmode_pad_pretend(int user, int active, const void *xinput_gamepad); /* test: pretend a real pad (console rpad) */
 void testmode_pad_pretend_for(int user, const void *xinput_gamepad, unsigned ms); /* test: the same for ms (console rpadhold) */
+int testmode_pad_user(unsigned user, unsigned short *buttons);
 int testmode_pad_snapshot(unsigned short *buttons, short *lx, short *ly);   /* stage 8: what the game's pad scan would see on users 0..3 (lobby overlay input) */
 DWORD testmode_pad_activity(void);                                           /* tick of the last non-neutral state of the human's real pad */
 void testmode_dinput_stats(char *out, int size);

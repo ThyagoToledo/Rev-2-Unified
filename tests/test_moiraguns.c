@@ -1,5 +1,6 @@
 /* test_moiraguns.c: the pure rules of Moira's campaign firearms (native/moiraguns_logic.h).
- * -DMG_MODEL_BEFORE_ARMED (today: she never gets a gun) and -DMG_MODEL_BEFORE_LIGHT (stock slot 1 rule: her aim leaves the flashlight) must fail. */
+ * -DMG_MODEL_BEFORE_ARMED (today: she never gets a gun), -DMG_MODEL_BEFORE_LIGHT (stock slot 1 rule: her aim leaves the flashlight) and
+ * -DMG_MODEL_BEFORE_OFFLINE (0.4.0: nothing without a session) must fail. */
 #include <stdio.h>
 #include <string.h>
 #include "../native/moiraguns_logic.h"
@@ -45,6 +46,14 @@ int main(void)
     CHECK(mg_slot1_visible(1, 1));
     CHECK(!mg_slot1_visible(0, 1) && !mg_slot1_visible(0, 0));    /* her puppet's hand follows its owner */
 
+
+    CHECK(mg_may_run(1, 0, 0) && mg_may_run(1, 1, 1));            /* solo / split screen without a session */
+    CHECK(!mg_may_run(1, 1, 0) && !mg_may_run(0, 0, 0) && !mg_may_run(0, 1, 1));
+    CHECK(mg_moira_of(MG_CHAR_CLAIRE, MG_CHAR_MOIRA) == 1 && mg_moira_of(MG_CHAR_MOIRA, MG_CHAR_CLAIRE) == 0);
+    CHECK(mg_moira_of(MG_CHAR_MOIRA, 0x18) == -1 && mg_moira_of(MG_CHAR_CLAIRE, MG_CHAR_CLAIRE) == -1);
+    CHECK(mg_human(0) && !mg_human(1) && !mg_human(2));
+    CHECK(mg_force_light(0, 1, 0) && mg_force_light(0, 0, 1) && !mg_force_light(0, 0, 0) && !mg_force_light(1, 1, 1));
+    CHECK(mg_keyboard_ok(0, 1) && mg_keyboard_ok(1, 0) && !mg_keyboard_ok(1, 1));
     printf("test_moiraguns: %d ok, %d failed\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -530,6 +530,15 @@ static DWORD WINAPI hook_XInputGetState(DWORD i, XINPUT_STATE *st)
 
 /* What the game's own pad scan would see on users 0..3 right now (console `pad`, pretended and real pads, the co-op keep-alive users), combined: the lobby
  * overlay (menu.c) reads its pad input here. Returns 1 when any pad answers. */
+int testmode_pad_user(unsigned user, unsigned short *buttons)   /* one game user's pad */
+{
+    XINPUT_STATE st;
+    memset(&st, 0, sizeof st);
+    if (user >= 4 || hook_XInputGetState(user, &st) != ERROR_SUCCESS) return 0;
+    *buttons = st.Gamepad.wButtons;
+    return 1;
+}
+
 int testmode_pad_snapshot(unsigned short *buttons, short *lx, short *ly)
 {
     int any = 0;
