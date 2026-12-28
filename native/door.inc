@@ -245,6 +245,7 @@ static void w_sm_event(const cp_event *e)
         int pslot = e->body[17] < 2 ? e->body[17] : g_rem_slot;
         unsigned presser = player_obj(pslot);
         g_w_sm_coop_rx++;
+        if (raise2_end_event(o, a, b, c, act, pslot)) return;   /* the cabinet's third press is action 5, which os_coop_plan does not take for a press */
         /* 6f: a second press on the puppet while the door is out of its waiting action (this PC's own press, the echo of our replay) cancelled the running chain: os_coop_plan skips it (busy).
          * Stage 10: the action tables of the door / shutter / pair co-op classes are the same (0 waiting, 1 SyncPostion = the press, 2 LoadWait, 3 Opening), so the trigger "action 1" holds for all of them. */
         int local_act = (int)rd32(o + 0x1A54);

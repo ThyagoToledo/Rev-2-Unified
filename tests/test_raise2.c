@@ -74,8 +74,49 @@ static void test_two_pcs(void)
     }
 }
 
+/* the third press: Claire is through and lets Moira go on HER PC; Moira's PC has to follow (playtest 2026-12-28: it never did) */
+static int let_go(int st, int mode, unsigned through_ms, int press_arrives)
+{
+    pc_t moira = {R2R_ACT_RAISE, st, mode, 0};
+    unsigned hold = 0;
+    for (unsigned t = 0; t <= 30000; t += 100) {
+        if (moira.st == R2R_STATE_THROUGH && t >= through_ms) moira.st = R2R_STATE_HOLD;
+        if (press_arrives) {
+            int plan = r2r_end_plan(moira.act, moira.st, moira.mode, t);
+            if (plan == R2R_APPLY) return (int)t;
+            if (plan == R2R_DROP) press_arrives = 0;
+        }
+        hold = moira.st == R2R_STATE_HOLD ? hold + 100 : 0;
+        if (r2r_release_due(moira.act, moira.st, moira.mode, 1, hold)) return (int)t;
+    }
+    return -1;
+}
+
+static void test_third_press(void)
+{
+    CHECK(let_go(R2R_STATE_HOLD, 1, 0, 1) == 0);                              /* already holding: at once */
+    CHECK(let_go(R2R_STATE_THROUGH, 1, 1500, 1) == 1500);                     /* the puppet is still squatting through here */
+    CHECK(let_go(R2R_STATE_THROUGH, 1, 60000, 1) == (int)R2R_THROUGH_MS);     /* its squat was cut short: not for ever */
+    int t = let_go(R2R_STATE_HOLD, 1, 0, 0);
+    CHECK(t >= (int)R2R_RELEASE_MS - 100 && t <= (int)R2R_RELEASE_MS);        /* no press ever comes: the way out */
+    /* roles not swapped: the callback would make the second press */
+    CHECK(r2r_end_plan(3, 4, 0, 0) == R2R_WAIT);
+    CHECK(r2r_end_plan(3, 3, 0, 5000) == R2R_WAIT);
+    CHECK(r2r_end_plan(3, 4, 0, 20000) == R2R_DROP);
+    /* the raise motion itself still runs (state 4 with the roles swapped) */
+    CHECK(r2r_end_plan(3, 4, 1, 5000) == R2R_WAIT);
+    /* let go already: a second one does nothing */
+    CHECK(r2r_end_plan(5, 0, 1, 0) == R2R_DROP && r2r_end_plan(6, 0, 1, 0) == R2R_DROP);
+    /* never released early, during phases 1 / 2, or when the human is free */
+    CHECK(!r2r_release_due(3, 3, 1, 1, R2R_RELEASE_MS - 1));
+    CHECK(!r2r_release_due(3, 3, 0, 1, 60000));
+    CHECK(!r2r_release_due(3, 4, 0, 1, 60000) && !r2r_release_due(3, 5, 1, 1, 60000));
+    CHECK(!r2r_release_due(3, 3, 1, 0, 60000) && !r2r_release_due(5, 3, 1, 1, 60000));
+}
+
 int main(void)
 {
+    test_third_press();
     test_sender();
     test_plan();
     test_two_pcs();

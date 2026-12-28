@@ -37,6 +37,9 @@ if ./build/test_steam_pregap.exe > build/test_steam_pregap.txt; then echo "FAIL:
 if ./build/test_raise2.exe > build/test_raise2.txt; then tail -1 build/test_raise2.txt; else grep "^FAIL" build/test_raise2.txt; echo "FAIL: test_raise2"; exit 1; fi
 "$ZIG" cc $CF -DR2R_MODEL_BEFORE_037 -o build/test_raise2_pre037.exe test_raise2.c
 if ./build/test_raise2_pre037.exe > build/test_raise2_pre037.txt; then echo "FAIL: test_raise2 passes on the 0.3.6 model"; exit 1; fi
+# the cabinet's third press (playtest 2026-12-28): built as the logic before it the checks have to fail
+"$ZIG" cc $CF -DR2R_MODEL_BEFORE_END -o build/test_raise2_preend.exe test_raise2.c
+if ./build/test_raise2_preend.exe > build/test_raise2_preend.txt; then echo "FAIL: test_raise2 passes on the model without the third press"; exit 1; fi
 "$ZIG" cc $CF -o build/test_objsync.exe test_objsync.c
 # the object sync checks (stage 10) must describe what release-020 did NOT do: built as the model of release-020 they have to fail
 "$ZIG" cc $CF -DOS_MODEL_RELEASE020 -o build/test_objsync_r020.exe test_objsync.c
