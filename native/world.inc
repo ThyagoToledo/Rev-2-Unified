@@ -2205,12 +2205,71 @@ static void w_shelf_end(void)
         in.claire_puppet = claire != 0;
         in.act = sm ? (int)rd32(sm + 0x1A54) : 0;
         in.peer_end = g_w_shelf_peer_end;
-        in.zombie_alive = en && (int)rd32(en + 0x1A08) > 0;
+        in.zombie_hp = en ? (int)rd32(en + 0x1A08) : 0;
     }
     if (os_shelf_end_step(&done, &in)) w_shelf_act(sm, claire, 7, 1);
 }
 
 /* a player pointer of the shelf's action instance, for the log */
+/* who viewport 0 follows, read from the camera sBioCamera holds for it; *k = which of the shelf's own cameras */
+static int w_view_who(unsigned sm, unsigned *cam_out, int *k)
+{
+    unsigned bc = rd32(0x15DE88C), me = player_obj(g_my_slot), other = player_obj(g_my_slot == 0 ? 1 : 0), shelf[4] = {0};
+    unsigned cam = bc ? rd32(bc + 0x34) : 0;
+    for (int i = 0; sm && i < 4; i++) shelf[i] = rd32(sm + 0x42AC + 4 * i);
+    int who = os_view_who(cam, me ? rd32(me + 0x4780) : 0, other ? rd32(other + 0x4780) : 0, shelf);
+    if (cam_out) *cam_out = cam;
+    for (int i = 0; k && i < 4; i++)
+        if (shelf[i] == cam) *k = i;
+    return who;
+}
+
+static int w_view_busy(void)
+{
+    unsigned p = g_my_slot >= 0 ? player_obj(g_my_slot) : 0, bc = rd32(0x15DE88C), gm = rd32(0x157AE00);
+    if (!p || !bc || !gm) return 1;
+    unsigned mode = rd32(gm + 0x8F4);   /* +0x1270: the camera follows the partner on purpose */
+    return (int)rd32(p + 0x1A08) <= 0 || glue_is_held(rd32(p + 0x1A54), rd32(p + 0x7900)) || (rd32(bc + 0x1270) & 0xFF) || mode == 2 || mode == 3 || w_player_demo_running() ||
+           sc_playing(0xFFFFFFFFu);
+}
+
+/* the views go back by the calls the shelf event's own end makes (0x7DA670) */
+static void w_view_give_back(const char *why)
+{
+    unsigned sm = story_area_id() == OS_SHELF_A ? w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C) : 0, cam = 0;
+    int k = -1, who = w_view_who(sm, &cam, &k);
+    if (!os_view_stuck(who) || w_view_busy()) return;
+    if (who == OS_VIEW_SHELF) {
+        unsigned a[2] = {sm, (unsigned)k};
+        do_call(2, 0x81B3B0, a, 2);
+    }
+    unsigned c[1] = {rd32(0x15DE88C)};
+    do_call(2, 0x4AC750, c, 1);
+    r2_log(W_LOG "view: the camera given back to my character (%s): viewport 0 was on %s camera %08x", why, who == OS_VIEW_SHELF ? "the shelf's" : "the partner's", cam);
+}
+
+static void w_shelf_view(void)
+{
+    static os_view_back_t st;
+    static unsigned last;
+    static const char *const names[] = {"mine", "the partner's", "the shelf's", "another"};
+    os_view_back_in in;
+    memset(&in, 0, sizeof in);
+    in.coop = 1, in.area = story_area_id();
+    if (in.area == OS_SHELF_A) in.sf206 = scen_get(OS_SHELF_SF_AMBUSH), in.sf207 = scen_get(OS_SHELF_SF_END);
+    unsigned sm = in.sf206 ? w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C) : 0, cam = 0;
+    if (in.sf206 && !sm) return;
+    uint32_t now = GetTickCount();
+    if (sm) in.act = (int)rd32(sm + 0x1A54), in.who = w_view_who(sm, &cam, NULL), in.busy = os_view_stuck(in.who) && w_view_busy();
+    int back = os_view_back_step(&st, &in, now);
+    if (!st.armed) last = 0;
+    else if (cam != last && (!st.t_end || now - st.t_end <= OS_VIEW_LOG_MS)) {
+        last = cam;
+        r2_log(W_LOG "SHELF view: viewport 0 follows %s camera %08x (shelf act %d state %d, SF207 %d, busy %d)", names[in.who], cam, in.act, w_shelf_state(sm, NULL), in.sf207, in.busy);
+    }
+    if (back) w_view_give_back("the shelf scene is over");
+}
+
 static const char *w_shelf_who(unsigned pl)
 {
     if (!pl) return "none";
@@ -2464,6 +2523,7 @@ static void w_tick(void)
     w_shelf_event_update();
     w_shelf_turn();
     w_shelf_end();
+    w_shelf_view();
     w_shelf_log();
     if (cs_is_host(g_cs)) w_send_enemies(), story_send_digest(), mh_tick();
     story_send_items();

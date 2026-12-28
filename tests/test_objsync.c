@@ -758,8 +758,10 @@ static void t_shelf_end(void)
     DENY(act, 1);
     DENY(me_moira, 0);
     DENY(claire_puppet, 0);
-    DENY(zombie_alive, 1);
 #undef DENY
+    /* 0.3.9 playtest: act 6, the partner's news, the zombie left at 154 hp on this PC */
+    done = 0, in = ok, in.zombie_hp = 154;
+    CHECK(os_shelf_end_step(&done, &in) == 1);
     done = 0;
     CHECK(os_shelf_end_step(&done, &ok) == 1);
     in = ok, in.sf206 = 0;
@@ -771,6 +773,37 @@ static void t_shelf_end(void)
     CHECK(os_shelf_scene_step(&sc, 100, 1, 1, 1000) == 1);
     CHECK(os_shelf_scene_step(&sc, 100, 1, 1, 1000 + OS_SHELF_END_GRACE_MS) == 0);
     CHECK(os_hold_no_holder_escape(1, 0, 0, 0, os_no_holder_escape_ms(0), 1, 0));
+}
+
+static void t_view_back(void)
+{
+    const unsigned shelf[4] = {0, 0x30, 0, 0};
+    CHECK(os_view_who(0x10, 0x10, 0x20, shelf) == OS_VIEW_MINE && os_view_who(0x20, 0x10, 0x20, shelf) == OS_VIEW_PARTNER);
+    CHECK(os_view_who(0x30, 0x10, 0x20, shelf) == OS_VIEW_SHELF && os_view_who(0x40, 0x10, 0x20, shelf) == OS_VIEW_OTHER);
+    CHECK(os_view_who(0, 0, 0, shelf) == OS_VIEW_OTHER);
+    const os_view_back_in stuck = {.area = 100, .coop = 1, .sf206 = 1, .sf207 = 1, .act = 6, .who = OS_VIEW_PARTNER};
+    os_view_back_t v = {0};
+    CHECK(!os_view_back_step(&v, &stuck, 1000));   /* SF[207] just came on */
+    CHECK(!os_view_back_step(&v, &stuck, 1000 + OS_VIEW_SF207_MS));
+    CHECK(os_view_back_step(&v, &stuck, 1000 + OS_VIEW_SF207_MS + OS_VIEW_SETTLE_MS) == 1);   /* 0.3.9: left on Claire with the shelf in 6 */
+    os_view_back_in in = stuck;
+    in.sf207 = 0, in.act = 0;   /* the shelf has left the scene */
+    memset(&v, 0, sizeof v);
+    CHECK(!os_view_back_step(&v, &in, 1000));   /* never saw the scene */
+    os_view_back_in six = in;
+    six.act = 6;
+    CHECK(!os_view_back_step(&v, &six, 2000) && !os_view_back_step(&v, &six, 60000));   /* in the scene: never */
+    CHECK(!os_view_back_step(&v, &in, 61000));
+    CHECK(os_view_back_step(&v, &in, 61000 + OS_VIEW_SETTLE_MS) == 1);
+#define KEPT(field, value) do { os_view_back_in k = in; k.field = value; os_view_back_t s = {.armed = 1}; CHECK(!os_view_back_step(&s, &k, 1000) && !os_view_back_step(&s, &k, 9000)); } while (0)
+    KEPT(busy, 1);
+    KEPT(who, OS_VIEW_MINE);
+    KEPT(who, OS_VIEW_OTHER);
+    KEPT(act, 7);
+    KEPT(area, 101);
+    KEPT(coop, 0);
+    KEPT(sf206, 0);
+#undef KEPT
 }
 
 static void t_shelf_turn(void)
@@ -850,6 +883,7 @@ int main(void)
     t_shelf_ambush();
     t_shelf_scene();
     t_shelf_turn();
+    t_view_back();
     t_shelf_end();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);

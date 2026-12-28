@@ -437,7 +437,7 @@ static int os_shelf_end_news(int a, unsigned b, unsigned c, int act)
 #endif
 }
 
-typedef struct { unsigned area; int coop, sf206, sf207, peer_end, act, me_moira, claire_puppet, zombie_alive; } os_shelf_end_in;
+typedef struct { unsigned area; int coop, sf206, sf207, peer_end, act, me_moira, claire_puppet, zombie_hp; } os_shelf_end_in;
 static int os_shelf_end_step(int *done, const os_shelf_end_in *in)
 {
 #ifdef OS_MODEL_BEFORE_SHELF_END
@@ -445,8 +445,57 @@ static int os_shelf_end_step(int *done, const os_shelf_end_in *in)
     return 0;
 #else
     if (in->area != OS_SHELF_A || !in->sf206) return *done = 0;
-    if (*done || !in->coop || in->act != 6 || !(in->peer_end || in->sf207) || !in->me_moira || !in->claire_puppet || in->zombie_alive) return 0;
+    if (*done || !in->coop || in->act != 6 || !(in->peer_end || in->sf207) || !in->me_moira || !in->claire_puppet) return 0;
+#ifdef OS_MODEL_BEFORE_SHELF_HP
+    if (in->zombie_hp > 0) return 0;
+#endif
+    /* the zombie's hp here is no criterion: her real scene ends with it above zero, and this copy of it is never taken down */
     *done = 1;
+    return 1;
+#endif
+}
+
+/* Action 6's event puts the actor's camera in every viewport (0x4AB380) and only the end of that event gives them back: who viewport 0 shows */
+enum { OS_VIEW_MINE, OS_VIEW_PARTNER, OS_VIEW_SHELF, OS_VIEW_OTHER };
+static int os_view_who(unsigned cam, unsigned mine, unsigned partner, const unsigned *shelf4)
+{
+    if (cam && cam == mine) return OS_VIEW_MINE;
+    if (cam && cam == partner) return OS_VIEW_PARTNER;
+    for (int i = 0; cam && i < 4; i++)
+        if (cam == shelf4[i]) return OS_VIEW_SHELF;
+    return OS_VIEW_OTHER;
+}
+static int os_view_stuck(int who) { return who == OS_VIEW_PARTNER || who == OS_VIEW_SHELF; }
+
+#define OS_VIEW_SF207_MS 3000u
+#define OS_VIEW_SETTLE_MS 1500u
+#define OS_VIEW_WINDOW_MS 60000u
+#define OS_VIEW_LOG_MS 10000u
+#define OS_VIEW_TRIES 3
+typedef struct { int armed, tries; uint32_t t207, t_end, since; } os_view_back_t;
+typedef struct { unsigned area; int coop, sf206, sf207, act, who, busy; } os_view_back_in;   /* busy: a scene, a grab, or another camera with a right to the view */
+/* 1 = give the views back now: the shelf scene happened, is over, and viewport 0 has stayed on the puppet or a shelf camera */
+static int os_view_back_step(os_view_back_t *v, const os_view_back_in *in, uint32_t now)
+{
+#ifdef OS_MODEL_BEFORE_VIEW_BACK
+    (void)v, (void)in, (void)now;
+    return 0;
+#else
+    if (in->area != OS_SHELF_A || !in->coop || !in->sf206) {
+        memset(v, 0, sizeof *v);
+        return 0;
+    }
+    if (in->act == 6) v->armed = 1;
+    if (!v->armed) return 0;
+    if (!in->sf207) v->t207 = 0;
+    else if (!v->t207) v->t207 = now ? now : 1;
+    int over = (in->act != 6 && in->act != 7) || (v->t207 && now - v->t207 >= OS_VIEW_SF207_MS);
+    if (!over) v->t_end = 0;
+    else if (!v->t_end) v->t_end = now ? now : 1;
+    if (!over || now - v->t_end > OS_VIEW_WINDOW_MS || in->busy || !os_view_stuck(in->who)) return v->since = 0;
+    if (!v->since) v->since = now ? now : 1;
+    if (now - v->since < OS_VIEW_SETTLE_MS || v->tries >= OS_VIEW_TRIES) return 0;
+    v->tries++, v->since = 0;
     return 1;
 #endif
 }
