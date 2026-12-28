@@ -324,6 +324,64 @@ static int os_prop_accept(os_prop_t *e, unsigned short seq, int local_actor, uns
 
 static void os_prop_applied(os_prop_t *e, const os_xf_t *xf) { e->base = *xf; }
 
+/* Ep1 shelf ambush uSm1871 (100,14,0): inherits uSmPress (OS_MOVE_PRESS), but once
+ * SF[206] rises or uSm1871 enters PressEnemy/PressDownEnemy/Return (act >= 5), the
+ * scripted sequence owns its transform. Stale PROP packets must not overwrite it. */
+#define OS_SHELF_A 100
+#define OS_SHELF_B 14u
+#define OS_SHELF_C 0u
+#define OS_SHELF_SF_AMBUSH 206
+#define OS_SHELF_SCRIPT_ACT 5
+#define OS_SHELF_ENEMY_A 100
+#define OS_SHELF_ENEMY_B 140u
+#define OS_SHELF_ENEMY_C 0u
+#define OS_NO_HOLDER_ESCAPE_MS 15000u
+
+static int os_prop_is_shelf1871(int a, unsigned b, unsigned c)
+{
+    return a == OS_SHELF_A && b == OS_SHELF_B && c == OS_SHELF_C;
+}
+
+static int os_prop_shelf_locked(int a, unsigned b, unsigned c, int local_act, int sf206)
+{
+#if defined(OS_MODEL_RELEASE020) || defined(OS_MODEL_BEFORE_SHELF)
+    (void)a, (void)b, (void)c, (void)local_act, (void)sf206;
+    return 0;
+#else
+    if (!os_prop_is_shelf1871(a, b, c)) return 0;
+    return local_act >= OS_SHELF_SCRIPT_ACT || sf206 != 0;
+#endif
+}
+
+/* While uSm1871 (100,14,0) is in PressEnemy (5) or PressDownEnemy (6) on the client,
+ * uEm1100 (100,140,0) is driven by the local shelf sequence and must not be overwritten
+ * by conflicting host WORLD updates until uSm1871 reaches Return (7/8). */
+static int os_shelf_enemy_scripted(int enemy_a, unsigned enemy_b, unsigned enemy_c, int shelf_act)
+{
+#if defined(OS_MODEL_RELEASE020) || defined(OS_MODEL_BEFORE_SHELF)
+    (void)enemy_a, (void)enemy_b, (void)enemy_c, (void)shelf_act;
+    return 0;
+#else
+    if (enemy_a != OS_SHELF_ENEMY_A || enemy_b != OS_SHELF_ENEMY_B || enemy_c != OS_SHELF_ENEMY_C) return 0;
+    return shelf_act == 5 || shelf_act == 6;
+#endif
+}
+
+/* Bounded safety escape for set-model traps (such as uSm1871 sDemo slot 4 holding Moira)
+ * where act == INT_MIN && (flags7900 & 0x2000), no enemy holder was ever found, and no
+ * uSmPlayerDemo cutscene is running. Normal enemy grabs keep glue_hold_step semantics. */
+static int os_hold_no_holder_escape(int held, int holder_found, int holder_seen, int player_demo_running,
+                                    unsigned held_ms, int retry_ok)
+{
+#if defined(OS_MODEL_RELEASE020) || defined(OS_MODEL_BEFORE_SHELF)
+    (void)held, (void)holder_found, (void)holder_seen, (void)player_demo_running, (void)held_ms, (void)retry_ok;
+    return 0;
+#else
+    if (!held || holder_found || holder_seen || player_demo_running || !retry_ok) return 0;
+    return held_ms >= OS_NO_HOLDER_ESCAPE_MS;
+#endif
+}
+
 /* A carried object (uSmInteractive, action 1 = Pickup / held) is attached to its holder: its +0x40 / +0x50 then hold the position / rotation RELATIVE to the holder
  * (pair runs wpB2c 17:42 (154,1,4) and wpB3c 22:40:14 (151,1,0): (-81.2,-74.4,10.5) on the carrier's PC). Sent as they are, the partner's PC wrote them as a world position: its
  * copy of the box left the room (to near the world origin) for the whole carry and came back only with the put-down. The sample to send for one scan:

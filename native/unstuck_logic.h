@@ -13,7 +13,7 @@
 #define US_HOLD_MOVE_MS 3000u
 #define US_COOLDOWN_MS 10000u
 #define US_SCRIPTED_MIN_MS 5000u    /* doors, levers and pickups are scripted actions too, a few seconds each: not cut short */
-#define US_STUCK_SCENE_MS 60000u    /* = the life of the scene watch (scene.inc): past it a scripted action with a playing partner counts as a stuck scene */
+#define US_STUCK_SCENE_MS 12000u    /* past 12 s a scripted action with a playing partner counts as a stuck scene */
 #define US_DEFAULT_VK 0x77          /* F8: neither the game's config.ini nor the mod binds it */
 #define US_DEFAULT_PAD 0x0380u      /* LB + RB + R3 (not the L3 + R3 of the partner gate's call) */
 
@@ -91,9 +91,11 @@ static int us_decide(const us_facts *f)
 #else
     if (f->dead) return US_DEAD;
     if (f->held && f->holder_alive) return US_GRAB;
+    /* an orphaned hold (e.g. uSm1871 sDemo slot 4 with no living enemy holder) must break out immediately */
+    int orphan_hold = f->held && !f->holder_alive;
     int stuck_scene = f->scripted && f->scripted_ms >= US_STUCK_SCENE_MS && f->partner_playing;
-    if (f->scene && !stuck_scene) return US_SCENE;
-    if (f->scripted && f->scripted_ms < US_SCRIPTED_MIN_MS) return US_BUSY;
+    if (f->scene && !stuck_scene && !orphan_hold) return US_SCENE;
+    if (f->scripted && f->scripted_ms < US_SCRIPTED_MIN_MS && !orphan_hold) return US_BUSY;
     if (f->used && f->since_use_ms < US_COOLDOWN_MS) return US_WAIT;
     return US_OK;
 #endif

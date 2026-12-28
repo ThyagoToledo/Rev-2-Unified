@@ -48,10 +48,52 @@ static void us_facts_get(unsigned p, uint32_t now, us_facts *f)
     f->since_use_ms = now - g_us_use_t;
 }
 
-static void us_idle(unsigned p)
+static void us_change_action(unsigned p, unsigned id, unsigned arg2, unsigned arg5)
+{
+    unsigned vt = rd32(p), fn = rd32(vt + 0xB8);
+    if (fn > 0x400000 && fn < 0x1400000) {
+        unsigned args[6] = {p, id, arg2, 0, 0xFFFFFFFFu, arg5};
+        do_call(2, fn, args, 6);
+    }
+}
+
+static void us_stop_overlay_layers(unsigned p)
+{
+    unsigned nl = rd32(p + 0x494);
+    if (nl > PM_LAYERS) nl = PM_LAYERS;
+    for (unsigned l = 2; l < nl; l++)
+        if (pm_rd16(pm_rec(p, l) + 4) != PM_NO_ID) pm_stop(p, l);
+}
+
+static void us_idle(unsigned p, int holder_alive)
 {
     int held = glue_is_held(rd32(p + 0x1A54), rd32(p + 0x7900));
-    dl_change_action(p, held ? 0xB9u : 0u);
+    /* arg5=1 matches cEm1100ActGrapPL grab release (0xB9); arg2=1 forces idle reset even when already in action 0 */
+    if (held) us_change_action(p, 0xB9u, 0u, 1u);
+    else us_change_action(p, 0u, 1u, 0u);
+    us_stop_overlay_layers(p);
+    /* restore body controller bit (cleared by pmot or cancelled scripted actions) */
+    unsigned ctrl = rd32(p + 0x78E8);
+    if (!(ctrl & 0x8u)) {
+        ctrl |= 0x8u;
+        wr(p + 0x78E8, &ctrl, 4);
+    }
+    unsigned z = 0;
+    if (held && !holder_alive) {
+        unsigned f79 = rd32(p + 0x7900) & ~GLUE_HOLD_FLAG;
+        wr(p + 0x7900, &f79, 4);
+        wr(p + 0x3788, &z, 4);
+    }
+    /* clear stale set-model coop latch (+0x3785 is a single busy byte) and rescue pointers */
+    unsigned char zb = 0;
+    wr(p + 0x3785, &zb, 1);
+    wr(p + 0x6F60, &z, 4);
+    wr(p + 0x7BD8, &z, 4);
+    wr(p + 0x7BE8, &z, 4);
+    wr(p + 0x7BEC, &z, 4);
+    padseat_apply("unstuck");
+    unsigned gm = rd32(0x157AE00);
+    if (gm && rd32(gm + 0x8F4) != 0 && !w_demo_running() && !sc_playing(0xFFFFFFFFu)) wr(gm + 0x8F4, &z, 4);
 }
 
 /* to the partner's newest place; only on the same floor stage (another stage's blocks may not be loaded here) */
@@ -101,7 +143,7 @@ static void us_run(unsigned p, uint32_t now, int level)
         }
         g_us_moved++;
     } else
-        us_idle(p), g_us_armed = 1, g_us_n++;
+        us_idle(p, f.holder_alive), g_us_armed = 1, g_us_n++;
     g_us_use_t = now ? now : 1;
     r2_log(US_LOG "level %d: action %u -> %u, pstate %08x ctrl %08x flags7900 %08x at (%.0f,%.0f,%.0f)", level, act, rd32(p + 0x1A54), rd32(p + 0x37B8), rd32(p + 0x78E8), rd32(p + 0x7900),
            rdf(p + 0x40), rdf(p + 0x44), rdf(p + 0x48));
@@ -134,7 +176,7 @@ static void us_on_event(const cp_event *e)
     pa_guard_reset(&g_pa);
     g_pup_script_since = 0, g_pup_have = 0;   /* the next sample teleports the puppet and picks its action anew */
     unsigned act = rd32(p + 0x1A54), held = (rd32(p + 0x7900) & GLUE_HOLD_FLAG) != 0;   /* held by an enemy HERE: left to the grab */
-    if (act == 0x80000000u && !held) dl_change_action(p, 0);
+    if (act == 0x80000000u && !held) us_change_action(p, 0u, 1u, 0u);
     g_us_rx++;
     r2_log(US_LOG "the partner freed its character (level %u): my puppet of it was in action %u%s", e->body[0], act, held ? " (held here: kept)" : "");
 }

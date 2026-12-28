@@ -121,7 +121,7 @@ static inline int pm_bank_end(pm_bank_t *b, int puppet_ok, uint32_t cur, pm_op_t
 enum { PM_RX_OFF = 0, PM_RX_ENTER, PM_RX_RUN, PM_RX_EXIT, PM_RX_DROP };
 typedef struct {
     uint32_t pup;                 /* the puppet object this state belongs to */
-    int on, exit_quiet;           /* exit_quiet: the exit must not touch the puppet (scripted here, dead / down: their own paths) */
+    int on, exit_quiet, exit_dead_down;   /* exit_quiet: scripted/dead/down/no puppet; exit_dead_down: owner is dead or downed (never restore body ctrl) */
     uint32_t last_tail_ms, hold_t;
     uint16_t last_seq;
     int have_seq;
@@ -147,7 +147,7 @@ static inline void pm_rx_episode(pm_rx_t *r)
 {
     for (unsigned l = 0; l < PM_LAYERS; l++)
         r->set_id[l] = r->refused_id[l] = r->r_id[l] = PM_NO_ID, r->set_t[l] = 0, r->resets[l] = 0, r->stop_gaveup[l] = 0, r->rate[l] = 0, r->r_t[l] = 0, r->r_frame[l] = 0;
-    r->touched = 0, r->enter_empty = 0, r->ctrl_had_bit3 = 0, r->have_seq = 0;
+    r->touched = 0, r->enter_empty = 0, r->ctrl_had_bit3 = 0, r->exit_dead_down = 0, r->have_seq = 0;
 }
 static inline void pm_rx_reset(pm_rx_t *r)
 {
@@ -181,12 +181,13 @@ static inline int pm_rx_decide(pm_rx_t *r, const uint32_t bits[8], const pm_rx_i
     if (!r->on) {
         if (block || in_mask || !in->tail || !pm_enter_id(in->own_act)) return PM_RX_OFF;
         pm_rx_episode(r);
-        r->on = 1, r->exit_quiet = 0, r->hold_t = 0, r->bank_defer_t = 0, r->n_enter++;
+        r->on = 1, r->exit_quiet = 0, r->exit_dead_down = 0, r->hold_t = 0, r->bank_defer_t = 0, r->n_enter++;
         return PM_RX_ENTER;
     }
     int lost = !in->tail && in->now - r->last_tail_ms > PM_TAIL_LOST_MS;
     if (block || in_mask || lost || !pm_cont_id(in->own_act)) {
         r->on = 0, r->n_exit++;
+        r->exit_dead_down = in->dead_down != 0;
         r->exit_quiet = in->scripted || in->dead_down || !in->pup;
         return PM_RX_EXIT;
     }
@@ -215,12 +216,26 @@ static inline uint32_t pm_exit_stop_mask(const pm_rx_t *r)
 {
     return (r->touched & 0xFFF0u) | (r->touched & r->enter_empty & 0x000Cu);
 }
+/* Alive idle/locomotion actions (0/1 wait, 2 walk_to_wait, 3 walk, 4 walk_squat)
+ * rely on FUN_00724D30 (+0x78E8 bit 3) for body animation. */
+static inline int pm_act_is_alive_loco_idle(uint32_t act)
+{
+    return act <= 4u;
+}
 /* restore player +0x78E8 bit 3 (FUN_00724D30 body controller) cleared while g_pm_hold >= 2 */
 static inline uint32_t pm_rx_exit_restore_ctrl(const pm_rx_t *r, int hold_mode, uint32_t cur_ctrl, uint32_t own_act)
 {
-    if (r->exit_quiet || hold_mode < 2) return cur_ctrl;
+    if (hold_mode < 2) return cur_ctrl;
+#ifdef PM_MODEL_BEFORE_CTRL_FIX
+    if (r->exit_quiet) return cur_ctrl;
     if (r->ctrl_had_bit3 || PA_IS_LOCO(own_act)) return cur_ctrl | 8u;
     return cur_ctrl;
+#else
+    if (r->exit_dead_down) return cur_ctrl;
+    if (pm_act_is_alive_loco_idle(own_act)) return cur_ctrl | 8u;
+    if (!r->exit_quiet && r->ctrl_had_bit3) return cur_ctrl | 8u;
+    return cur_ctrl;
+#endif
 }
 
 /* the hold: 1 = ChangeAction(0) on the puppet now (at the entry, again at most once a second when the puppet left 0 by itself) */

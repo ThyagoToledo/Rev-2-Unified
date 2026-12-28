@@ -89,10 +89,17 @@ static float dl_dist_xz(unsigned a, unsigned b)
  * engine's byte. Engine calls: GAME THREAD only (downed_frame, the console commands post themselves). */
 typedef struct {
     int ok;                 /* the code / tables are those of build 3658995: the key and pad parts were read */
-    int engine_byte, engine_raw, key_held, kb_mode, btn_id, pad_num, gui_ok;
+    int engine_byte, engine_raw, key_held, interact_key, kb_mode, btn_id, pad_num, gui_ok;
     unsigned role, keyact;
-    uint32_t mask, pad_on;
+    uint32_t mask, pad_on, xinput_btns;
 } dl_input;
+
+static int dl_vk_down(int vk)
+{
+    if (inject_vk_down(vk)) return 1;
+    HWND w = testmode_find_window();
+    return w && GetForegroundWindow() == w && (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
 
 static int dl_input_code_ok(void)
 {
@@ -118,21 +125,31 @@ static void dl_read_input(int slot, unsigned p, dl_input *in)
     in->role = p ? rd32(p + 0x790C) & 0xFF : 0xFF;
     if (ab && in->role < 8 && r2_safe_read((void *)(ab + DL_IN_AB_HOLD + in->role), &b, 1)) in->engine_raw = b;
     in->engine_byte = dl_in_engine_byte(in->engine_raw, p ? rd32(p + 0x1A54) : 0);   /* stale outside 0x7C (run H 2026-11-07: still 1 after the rescue) */
-    if (!dl_input_code_ok()) return;
-    in->ok = 1;
-    unsigned cfg = rd32(DL_IN_KEYCFG_CELL);
-    in->keyact = rd32(DL_IN_KEYACT_CELL);
-    if (cfg && in->keyact == DL_IN_KEYACT) {
-        unsigned a[4] = {cfg, 1, in->keyact, 2};
-        in->key_held = (do_call(2, DL_IN_KEYQ_FN, a, 4) & 0xFF) != 0;
+    /* gate keyboard interact keys (F / E) to active unpaused gameplay so menus or background typing never trigger revive */
+    if (g_state == G_RUN && game_in_episode() && !game_paused() && in->gui_ok != 0)
+        in->interact_key = dl_vk_down('F') || dl_vk_down('E');
+    if (dl_input_code_ok()) {
+        in->ok = 1;
+        unsigned cfg = rd32(DL_IN_KEYCFG_CELL);
+        in->keyact = rd32(DL_IN_KEYACT_CELL);
+        if (cfg && in->keyact == DL_IN_KEYACT) {
+            unsigned a[4] = {cfg, 1, in->keyact, 2};
+            in->key_held = (do_call(2, DL_IN_KEYQ_FN, a, 4) & 0xFF) != 0;
+        }
+        if (slot >= 0 && slot < 8) {
+            static uint32_t entry[16];   /* FUN_0040AD80 reads only +0x2C of its "entry" */
+            entry[0x2C / 4] = DL_IN_RESCUE_BTN;
+            unsigned a[2] = {(unsigned)(uintptr_t)entry, (unsigned)slot};
+            in->btn_id = (int)do_call(2, DL_IN_BTN_FN, a, 2);
+            if (in->btn_id >= 0 && in->btn_id < 0x29) in->mask = rd32(DL_IN_BTN_MASKS + 4u * (unsigned)in->btn_id);
+            if (ab) in->pad_on = rd32(ab + DL_IN_AB_CONT(slot) + DL_IN_AB_PAD_ON), in->pad_num = (int)rd32(ab + DL_IN_AB_CONT(slot) + DL_IN_AB_PAD_NUM);
+        }
     }
-    if (slot >= 0 && slot < 8) {
-        static uint32_t entry[16];   /* FUN_0040AD80 reads only +0x2C of its "entry" */
-        entry[0x2C / 4] = DL_IN_RESCUE_BTN;
-        unsigned a[2] = {(unsigned)(uintptr_t)entry, (unsigned)slot};
-        in->btn_id = (int)do_call(2, DL_IN_BTN_FN, a, 2);
-        if (in->btn_id >= 0 && in->btn_id < 0x29) in->mask = rd32(DL_IN_BTN_MASKS + 4u * (unsigned)in->btn_id);
-        if (ab) in->pad_on = rd32(ab + DL_IN_AB_CONT(slot) + DL_IN_AB_PAD_ON), in->pad_num = (int)rd32(ab + DL_IN_AB_CONT(slot) + DL_IN_AB_PAD_NUM);
+    /* fallback to XInput snapshot when sActionButton container has no pad attached (slot-1 seat swap hazard) */
+    if (in->pad_num < 0 || (in->pad_num & 0xFF) == 0xFF) {
+        unsigned short pb = 0;
+        short lx = 0, ly = 0;
+        if (testmode_pad_snapshot(&pb, &lx, &ly)) in->xinput_btns = pb;
     }
 }
 
@@ -140,16 +157,17 @@ static int dl_hold_button(int slot, unsigned p)
 {
     dl_input in;
     dl_read_input(slot, p, &in);
-    return dl_in_held(in.engine_byte, in.key_held, in.pad_on, in.mask);
+    return dl_in_held_ex(in.engine_byte, in.key_held, in.interact_key, in.pad_on, in.mask, in.pad_num, in.xinput_btns);
 }
 
 static int dl_input_text(int slot, unsigned p, char *out, int size)
 {
     dl_input in;
     dl_read_input(slot, p, &in);
-    return snprintf(out, size, "input slot %d role %u: HOLD %d | engine byte sAB+19FC+role %d (raw %d) | rescue key (action %x) %d, input mode %d (1 = keyboard) | pad %d button id %d mask %04x (%s, XInput %04x) on %08x -> %d | gui actions %d | reader %s | kbfix %d",
-                    slot, in.role, dl_in_held(in.engine_byte, in.key_held, in.pad_on, in.mask), in.engine_byte, in.engine_raw, in.keyact, in.key_held, in.kb_mode, in.pad_num, in.btn_id, in.mask,
-                    dl_in_pad_name(in.mask), dl_in_xinput_of(in.mask), in.pad_on, (in.pad_on & in.mask) != 0, in.gui_ok, in.ok ? "on" : "OFF (unexpected code)", g_dl_kbfix);
+    int held = dl_in_held_ex(in.engine_byte, in.key_held, in.interact_key, in.pad_on, in.mask, in.pad_num, in.xinput_btns);
+    return snprintf(out, size, "input slot %d role %u: HOLD %d | engine byte sAB+19FC+role %d (raw %d) | rescue key (action %x) %d, interact F/E %d, input mode %d (1 = keyboard) | pad %d button id %d mask %04x (%s, XInput %04x) on %08x xi %04x -> %d | gui actions %d | reader %s | kbfix %d",
+                    slot, in.role, held, in.engine_byte, in.engine_raw, in.keyact, in.key_held, in.interact_key, in.kb_mode, in.pad_num, in.btn_id, in.mask,
+                    dl_in_pad_name(in.mask), dl_in_xinput_of(in.mask), in.pad_on, in.xinput_btns, (in.pad_on & (in.mask | DL_IN_MT_INTERACT_MASK)) != 0, in.gui_ok, in.ok ? "on" : "OFF (unexpected code)", g_dl_kbfix);
 }
 
 /* the stock keyboard bug (downed_logic.h): FUN_0040EDC0 writes the keyboard's hold into sAB+0x19FC+0 whatever the slot, the rescue reads +role: a role-1 human on the
@@ -655,17 +673,21 @@ static void downed_frame(unsigned now)
     }
     downed_puppet(rp, now);
 
-    /* 3. the banner strips (2 Hz) */
-    if ((int)(now - g_dl_banner_t) > 500) {
+    /* 3. the banner strips (2 Hz idle, 10 Hz while holding revive for live progress %) */
+    int hold_pct = !g_dl_engine_hold ? dl_hold_pct(&g_dl) : -1;
+    unsigned banner_period = hold_pct >= 0 ? 100u : 500u;
+    if ((int)(now - g_dl_banner_t) >= (int)banner_period) {
         g_dl_banner_t = now;
-        char sec[16];
+        char sec[32];
         if (dl_state(&g_dl, g_my_slot) == DL_DOWN) {
             int32_t l = dl_bleed_left(&g_dl, g_my_slot);
             snprintf(sec, sizeof sec, "%d", l == 0x7FFFFFFF ? 99 : l / 1000);
             menu_banner(MB_DOWN_SELF, sec, 900);
         } else if (dl_state(&g_dl, g_rem_slot) == DL_DOWN && dl_state(&g_dl, g_my_slot) == DL_ALIVE) {
             int32_t l = dl_bleed_left(&g_dl, g_rem_slot);
-            snprintf(sec, sizeof sec, "%d", l == 0x7FFFFFFF ? 99 : l / 1000);
+            int left_s = l == 0x7FFFFFFF ? 99 : l / 1000;
+            if (hold_pct >= 0) snprintf(sec, sizeof sec, "%d s - %d%%", left_s, hold_pct);
+            else snprintf(sec, sizeof sec, "%d s", left_s);
             menu_banner(MB_DOWN_PARTNER, sec, 900);
         }
     }

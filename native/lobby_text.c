@@ -232,12 +232,12 @@ static const char *const T[LT_COUNT][12] = {
                       "Leżysz: %s s do wykrwawienia. Partner może cię podnieść.", "Você está caído: %s s até sangrar até a morte. Seu parceiro pode levantá-lo.",
                       "倒れています。出血死まであと%s秒。パートナーが助け起こせます。", "쓰러졌습니다. 과다 출혈까지 %s초. 파트너가 일으켜 줄 수 있습니다.",
                       "你已倒下，还有%s秒就会失血而亡。同伴可以救你。", "你已倒下，還有%s秒就會失血而亡。同伴可以救你。"},
-    [LT_DOWN_PARTNER] = {"Your partner is down: hold the action button beside them (%s s left).", "Votre partenaire est à terre : maintenez le bouton d'action à côté de votre partenaire (%s s).",
-                         "Il tuo compagno è a terra: tieni premuto il tasto azione vicino a lui (%s s).", "Ihr Partner liegt am Boden: Halten Sie neben ihm die Aktionstaste (%s s).",
-                         "Tu compañero está en el suelo: mantén pulsado el botón de acción a su lado (%s s).", "Партнёр при смерти: удерживайте кнопку действия рядом с ним (%s с).",
-                         "Partner leży: przytrzymaj przycisk akcji obok niego (%s s).", "Seu parceiro está caído: segure o botão de ação ao lado dele (%s s).",
-                         "パートナーが倒れています。そばでアクションボタンを長押ししてください（%s秒）。", "파트너가 쓰러졌습니다. 곁에서 행동 버튼을 길게 누르세요(%s초).",
-                         "同伴倒下了，请在其身旁按住动作键（%s秒）。", "同伴倒下了，請在其身旁按住動作鍵（%s秒）。"},
+    [LT_DOWN_PARTNER] = {"Your partner is down: hold F / Tab (Y / A) beside them (%s).", "Partenaire à terre : maintenez F / Tab (Y / A) à côté (%s).",
+                         "Compagno a terra: tieni premuto F / Tab (Y / A) vicino (%s).", "Partner am Boden: F / Tab (Y / A) daneben halten (%s).",
+                         "Compañero en el suelo: mantén F / Tab (Y / A) a su lado (%s).", "Партнёр при смерти: удерживайте F / Tab (Y / A) рядом (%s).",
+                         "Partner leży: przytrzymaj F / Tab (Y / A) obok niego (%s).", "Parceiro caído: segure F / Tab (Y / A) ao lado dele (%s).",
+                         "パートナーが倒れています。そばで F / Tab (Y / A) を長押し（%s）。", "파트너가 쓰러졌습니다. 곁에서 F / Tab (Y / A) 길게 누르기 (%s).",
+                         "同伴倒下了，请在其身旁按住 F / Tab (Y / A)（%s）。", "同伴倒下了，請在其身旁按住 F / Tab (Y / A)（%s）。"},
 
     /* ---- 0.2.0 lobby (lobby-must; our wording, not read by native speakers yet) ---- */
     /* stock strings: the fallback (a table that is not loaded) in every language, the game's own words; the game shows its own. The K_FORMAT ones: the game's

@@ -43,14 +43,24 @@ static void refusals(void)
     CHECK(us_decide(&f) == US_GRAB, "a living enemy holds: never, however long");
     f.holder_alive = 0;
     CHECK(us_decide(&f) == US_OK, "a hold without a living holder");
+    CHECK(US_STUCK_SCENE_MS == 12000u, "stuck scene threshold lowered to 12 s");
     f = (us_facts){.scene = 1};
     CHECK(us_decide(&f) == US_SCENE, "a running scene");
-    f = (us_facts){.scene = 1, .scripted = 1, .scripted_ms = 59999, .partner_playing = 1};
-    CHECK(us_decide(&f) == US_SCENE, "59999 ms: still a scene");
-    f.scripted_ms = 60000;
-    CHECK(us_decide(&f) == US_OK, "stuck for a minute while the partner plays");
+    f = (us_facts){.scene = 1, .scripted = 1, .scripted_ms = 11999, .partner_playing = 1};
+    CHECK(us_decide(&f) == US_SCENE, "11999 ms: still a scene");
+    f.scripted_ms = 12000;
+    CHECK(us_decide(&f) == US_OK, "stuck for 12 s while the partner plays");
     f.partner_playing = 0;
     CHECK(us_decide(&f) == US_SCENE, "the partner is in the scene too: not stuck");
+    /* uSm1871 sDemo slot 4 trap: held with no living holder while scene + scripted are set */
+    f = (us_facts){.held = 1, .holder_alive = 0, .scene = 1, .scripted = 1, .scripted_ms = 500, .partner_playing = 0};
+    CHECK(us_decide(&f) == US_OK, "orphaned hold breaks out even during scene and under scripted min");
+    f.holder_alive = 1;
+    CHECK(us_decide(&f) == US_GRAB, "living enemy grab still refused during scene");
+    f = (us_facts){.held = 1, .holder_alive = 0, .scene = 1, .dead = 1};
+    CHECK(us_decide(&f) == US_DEAD, "orphaned hold still refused when dead or downed");
+    f = (us_facts){.held = 1, .holder_alive = 0, .scene = 1, .used = 1, .since_use_ms = 1000};
+    CHECK(us_decide(&f) == US_WAIT, "orphaned hold still respects cooldown");
     f = (us_facts){.scripted = 1, .scripted_ms = 4999};
     CHECK(us_decide(&f) == US_BUSY, "a short scripted action (door, lever) is not cut");
     f.scripted_ms = 5000;

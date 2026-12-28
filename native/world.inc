@@ -84,6 +84,9 @@ enum { EV_W_THROW = 0x134, EV_W_BOOM = 0x135 };   /* combat4: the thrower's PC -
 #include "wrec_prio.h"    /* O6 (Rev2CoopPlus): distance-priority + delta filter for enemy updates */
 #include "p2guns_logic.h" /* F3/F4 (Rev2CoopPlus): P2 firearms, Equal Loot, bench lock, scaling */
 #include "pickup_logic.h"   /* fix032: the flag (= the object id of THIS PC) the replayed pick-up passes to AddItem */
+#include "objsync_logic.h"  /* shelf ambush pure guards used by h_intel_update and w_apply_enemy_record */
+static volatile int g_w_shelf_act;
+static unsigned g_w_shelf_world_skips, g_w_shelf_ai_allowed;
 static int g_w_alert = 1;           /* 0.2.0 (grapple_logic.h): the replica's +0x37B8 bit 30 (alerted) follows the host's record; `net w alert 0|1`, REV2_ALERT=0 */
 static unsigned g_w_alert_set, g_w_alert_clr, g_w_notice_fix;
 
@@ -450,8 +453,18 @@ static void w_throw_apply(const cp_event *e)
 static __attribute__((thiscall)) void h_intel_update(void *self)
 {
     if (!g_w_replica_ai && g_w_on && g_w_guard && g_cs && cs_active(g_cs) && !cs_is_host(g_cs)) {
+        unsigned en = rd32((unsigned)self + 0x30);
+        int sact = g_w_shelf_act;
+        if (sact == 5 || sact == 6) {
+            layout_t l = {0, 0, 0};
+            if (en && layout_of(en, &l) && os_shelf_enemy_scripted(l.a, l.b, l.c, sact)) {
+                g_w_shelf_ai_allowed++;
+                o_intel_upd(self);
+                return;
+            }
+        }
         g_w_ai_skipped++;
-        if (g_mh_on) mh_client_scan(rd32((unsigned)self + 0x30));
+        if (g_mh_on) mh_client_scan(en);
         return;
     }
     if (g_w_on && g_cs && cs_active(g_cs) && cs_is_host(g_cs)) {
@@ -2108,6 +2121,40 @@ static void w_orphan_status(char *out, int size)
     snprintf(out, size, "orphans: %u killed here, %u NPC left alone; %d replicas tracked; batches received %u", g_w_orph_killed, g_w_orph_npc, t, g_w_rx_batches);
 }
 
+static void w_shelf_event_update(void)
+{
+    if (!g_w_on || !g_cs || !cs_active(g_cs) || cs_is_host(g_cs) || story_area_id() != OS_SHELF_A) {
+        g_w_shelf_act = 0;
+        return;
+    }
+    unsigned sm = w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C);
+    g_w_shelf_act = sm ? (int)rd32(sm + 0x1A54) : 0;
+}
+
+/* True when a mini/linked demo (w_demo_running) or any uSmPlayerDemo / uSmOtherDemo
+ * set model is actively playing (action 1 = Move). Distinguished from non-cutscene
+ * set-model events like uSm1871 that occupy an sDemo slot without a uSmPlayerDemo. */
+static int w_player_demo_running(void)
+{
+    if (w_demo_running()) return 1;
+    unsigned m = rd32(SSETMODEL_CELL);
+    if (!m) return 0;
+    for (int k = 0; k < 2; k++) {
+        unsigned c = rd32(m + (k ? 0x44 : 0x30)), a = rd32(m + (k ? 0x50 : 0x3C));
+        for (unsigned i = 0; i < c && i < 512 && a; i++) {
+            unsigned o = rd32(a + 4 * i);
+            if (!o || rd32(o + 0x1A54) != 1u) continue;
+            static char big[4096];
+            classes_name(o, big, sizeof big - 1);
+            big[sizeof big - 1] = 0;
+            const char *p = strstr(big, ": ");
+            p = p ? p + 2 : big;
+            if (os_has_class(p, "uSmPlayerDemo") || os_has_class(p, "uSmOtherDemo")) return 1;
+        }
+    }
+    return 0;
+}
+
 static void w_apply_enemy_record(const unsigned char *p)
 {
     short a16, yaw, hp;
@@ -2116,6 +2163,11 @@ static void w_apply_enemy_record(const unsigned char *p)
     memcpy(&a16, p, 2), memcpy(&b, p + 2, 2), memcpy(&c, p + 4, 2), memcpy(pos, p + 6, 12), memcpy(&yaw, p + 18, 2), memcpy(&hp, p + 20, 2), memcpy(&act, p + 22, 2), memcpy(&pact, p + 24, 2);
     unsigned en = w_find_active(SENEMY_CELL, (int)a16, b, c);
     if (en) w_orphan_seen(en), scene_actor_adopt(en, "record");
+    if (en && os_shelf_enemy_scripted((int)a16, b, c, g_w_shelf_act)) {
+        if (++g_w_shelf_world_skips <= 5)
+            r2_log(W_LOG "WORLD record skipped for shelf-owned enemy (%d,%u,%u) %08x while uSm1871 act=%d", (int)a16, b, c, en, g_w_shelf_act);
+        return;
+    }
     if (!en) {   /* no replica yet (the SPAWN was missed or came before this PC was running): a record is as good as a SPAWN, at most once per second per id */
         g_w_rx_nomatch++;
         static unsigned try_t[16], try_k[16];
@@ -2280,7 +2332,11 @@ static void w_tick(void)
             g_w_healed++;
         }
     }
-    if (!g_w_on || !g_cs || !cs_active(g_cs)) return;
+    if (!g_w_on || !g_cs || !cs_active(g_cs)) {
+        g_w_shelf_act = 0;
+        return;
+    }
+    w_shelf_event_update();
     if (cs_is_host(g_cs)) w_send_enemies(), story_send_digest(), mh_tick();
     story_send_items();
     story_inv_tick();   /* combat4: the inventory mirror (both roles) */

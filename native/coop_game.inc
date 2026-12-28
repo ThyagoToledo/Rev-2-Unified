@@ -15,6 +15,7 @@
 #include "glue_logic.h"
 #include "grapple_logic.h"   /* combat2: the puppet's default animation mask (GP_PUPPET_ANIM_W0/W1) */
 #include "pad_logic.h"       /* flashlive R2-6: pad_seat_writes / pad_cpad_fix (the seats after a load) */
+#include "objsync_logic.h"   /* bounded no-holder safety escape predicate (os_hold_no_holder_escape) */
 #include "p2guns.inc"        /* F3/F4 (Rev2CoopPlus): safe defaults 0/0/100/100, console cmd, bench tx */
 
 #define NETLOG_PREFIX "net: "
@@ -36,6 +37,7 @@ static void w_apply_equipment(unsigned p, int slot, const cp_state *o);
 static void w_level_reset(void);
 static int w_demo_recent(void);
 static int w_demo_running(void);
+static int w_player_demo_running(void);
 static int scen_get(int idx);   /* scen.inc */
 static void scen_tick(void);   /* stage 6e (scen.inc): scenario flag watch / sync, runs every frame, session or not */
 static int w_install(void);
@@ -594,13 +596,39 @@ static void hold_watch(unsigned now)
     } else if (g_hold_feed_until && (int)(now - g_hold_feed_until) >= 0)
         g_hold_feed_until = 0;
     int r = glue_hold_step(&g_hold, now, &in);
+    int no_holder_escape = 0;
+    if (r == GLUE_HOLD_NONE && in.held && !in.holder_found && !in.holder_seen && g_hold.held_since) {
+        int retry_ok = !g_hold.last_release || (unsigned)(now - g_hold.last_release) >= GLUE_HOLD_RETRY_MS;
+        unsigned held_ms = (unsigned)(now - g_hold.held_since);
+        if (os_hold_no_holder_escape(in.held, in.holder_found, in.holder_seen, w_player_demo_running(), held_ms, retry_ok)) {
+            g_hold.last_release = now ? now : 1;
+            g_hold.releases++;
+            r = GLUE_HOLD_REL_MAX;
+            no_holder_escape = 1;
+        }
+    }
     if (r && g_hold_guard) {
         if (r == GLUE_HOLD_REL_ORPHAN) g_hold_rel_orphan++;
         else g_hold_rel_max++;
         int odd = (g_hold.releases & 1) != 0;
-        r2_log(NETLOG_PREFIX "hold %u: %s (holder %s: %s hp %d act %u, held %u ms): attempt %u = %s", g_hold_n, r == GLUE_HOLD_REL_ORPHAN ? "the holder is gone / dead / out of the grab chain" : "the hold passed the cap", in.holder_found ? "found" : "NOT FOUND", cls,
-               in.holder_hp, hact, now - g_hold_t0, g_hold.releases, odd ? "the stock release action 0xB9" : "the break-free input bits for 1 s");
-        if (odd) {
+        r2_log(NETLOG_PREFIX "hold %u: %s (holder %s: %s hp %d act %u, held %u ms): attempt %u = %s", g_hold_n,
+               no_holder_escape ? "no enemy holder and no player demo after 15 s (set-model trap escape)"
+                                : (r == GLUE_HOLD_REL_ORPHAN ? "the holder is gone / dead / out of the grab chain" : "the hold passed the cap"),
+               in.holder_found ? "found" : "NOT FOUND", cls, in.holder_hp, hact, now - g_hold_t0, g_hold.releases,
+               no_holder_escape ? "release 0xB9 (+ idle fallback)" : (odd ? "the stock release action 0xB9" : "the break-free input bits for 1 s"));
+        if (no_holder_escape) {
+            unsigned vt = rd32(p), fn = rd32(vt + 0xB8);
+            if (fn > 0x400000 && fn < 0x1400000) {
+                unsigned args[6] = {p, 0xB9, 0, 0, 0xFFFFFFFFu, 1};
+                do_call(2, fn, args, 6);
+                if (rd32(p + 0x1A54) == GLUE_SCRIPTED_ACT) {
+                    unsigned idle_args[6] = {p, 0, 1, 0, 0xFFFFFFFFu, 0};
+                    do_call(2, fn, idle_args, 6);
+                    unsigned nf = rd32(p + 0x7900) & ~GLUE_HOLD_FLAG;
+                    wr(p + 0x7900, &nf, 4);
+                }
+            }
+        } else if (odd) {
             unsigned vt = rd32(p), fn = rd32(vt + 0xB8);
             if (fn > 0x400000 && fn < 0x1400000) {
                 unsigned args[6] = {p, 0xB9, 0, 0, 0xFFFFFFFFu, 1};   /* the human's grab action ends with exactly this call when the holder is gone (cEm1100ActGrapPL, 0x5985C0) */

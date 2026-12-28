@@ -221,13 +221,15 @@ static void pm_exit(unsigned p, int quiet, uint32_t own_act)
 {
     unsigned stopped = 0, stopped23 = 0;
     int ctrl_restored = 0;
-    if (!quiet) {
+    if (!quiet && p) {
         unsigned smask = pm_exit_stop_mask(&g_pmr);
         for (unsigned l = 2; l < PM_LAYERS; l++)
             if ((smask >> l & 1u) && pm_rd16(pm_rec(p, l) + 4) != PM_NO_ID) {
                 pm_stop(p, l), stopped++;
                 if (l < 4) stopped23++;
             }
+    }
+    if (p) {
         uint32_t cur_c = rd32(p + 0x78E8);
         uint32_t want_c = pm_rx_exit_restore_ctrl(&g_pmr, g_pm_hold, cur_c, own_act);
         if (want_c != cur_c) wr(p + 0x78E8, &want_c, 4), ctrl_restored = 1;
@@ -361,6 +363,11 @@ static void pm_level_reset(void)
         if (g_pmr.on && ok) {
             for (unsigned l = 4; l < PM_LAYERS; l++)
                 if ((g_pmr.touched >> l & 1u) && pm_rd16(pm_rec(p, l) + 4) != PM_NO_ID) pm_stop(p, l);
+            if (g_pm_hold >= 2) {
+                uint32_t cur_c = rd32(p + 0x78E8);
+                uint32_t want_c = cur_c | 8u;
+                if (want_c != cur_c) wr(p + 0x78E8, &want_c, 4);
+            }
         }
         if (ok && g_pmr.bank.active) pm_stop_bank_layers(p);   /* the stage's set models go now: no layer may keep playing their lists when ours is released */
         pm_bank_give_back(p, ok);

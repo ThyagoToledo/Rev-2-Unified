@@ -893,6 +893,38 @@ static void t_rescue_input(void)
     int diff = 0;
     for (int i = 0; i < 16; i++) diff += dl_kbfix_orig[i] != dl_kbfix_new[i];
     CHECK(diff == 3 && dl_kbfix_new[0] == 0x03 && dl_kbfix_new[1] == 0x3D && dl_kbfix_new[9] == 0x87 && !memcmp(dl_kbfix_new + 2, kb_img + 2, 4) && !memcmp(dl_kbfix_new + 14, kb_img + 14, 2));
+    /* expanded hold decision: accepts Rescue (Tab/Y/B) OR Action/Interact (F/E, MT pad A/X, XInput fallback when pad_num is 0xFF) */
+    CHECK(DL_REVIVE_DEFAULT_MS == 2000u);
+    CHECK(dl_in_held_ex(0, 1, 0, 0, 0x1000, 0, 0));                     /* stock Rescue key (Tab) */
+    CHECK(dl_in_held_ex(0, 0, 1, 0, 0x1000, 0, 0));                     /* Action/Interact key (F / E) */
+    CHECK(dl_in_held_ex(0, 0, 0, 0x1000, 0x1000, 0, 0));                /* MT pad Y (rescue) */
+    CHECK(dl_in_held_ex(0, 0, 0, 0x4000, 0x1000, 0, 0));                /* MT pad A/Cross (interact) */
+    CHECK(dl_in_held_ex(0, 0, 0, 0x8000, 0x1000, 0, 0));                /* MT pad X/Square (interact) */
+    CHECK(!dl_in_held_ex(0, 0, 0, 0x2000, 0x1000, 0, 0));               /* MT pad B when rescue is Y: not accepted */
+    CHECK(!dl_in_held_ex(0, 0, 0, 0, 0x1000, 0, 0x1000));               /* pad_num 0 is valid: XInput fallback not used */
+    CHECK(dl_in_held_ex(0, 0, 0, 0, 0x1000, 0xFF, 0x1000));             /* pad_num 0xFF: XInput A accepted */
+    CHECK(dl_in_held_ex(0, 0, 0, 0, 0x1000, 0xFF, 0x4000));             /* pad_num 0xFF: XInput X accepted */
+    CHECK(dl_in_held_ex(0, 0, 0, 0, 0x1000, 0xFF, 0x8000));             /* pad_num 0xFF: XInput Y (rescue) accepted */
+    CHECK(dl_in_held_ex(0, 0, 0, 0, 0x2000, -1, 0x2000));               /* pad_num -1: XInput B (rescue for type 1..4) accepted */
+    CHECK(!dl_in_held_ex(0, 0, 0, 0, 0x1000, 0xFF, 0x0010));            /* pad_num 0xFF: Start alone not accepted */
+    CHECK(dl_in_held_ex(0, 0, 0, 0, 0, 0xFF, 0x8000));                  /* pad_num 0xFF with unknown mask: default XInput Y accepted */
+    CHECK(!dl_in_held_ex(0, 0, 0, 0, 0, 0xFF, 0));                      /* nothing pressed */
+    /* live revive progress percentage (dl_hold_pct) and 2000 ms default hold */
+    {
+        dl_cfg c;
+        dl_cfg_from_flags(&c, CP_SESS_DOWNED);
+        CHECK(c.revive_ms == 2000u);
+        dl_t d;
+        dl_init(&d, &c, 1, 2, 1000);
+        CHECK(dl_hold_pct(&d) == -1);
+        dl_remote_event(&d, 0, DL_E_DOWN, 0, 1050);
+        dl_local_hold(&d, 0, 1, 1, 1100);
+        CHECK(dl_hold_pct(&d) == 0);
+        for (uint32_t t = 1200; t <= 2100; t += 100) dl_local_hold(&d, 0, 1, 1, t);
+        CHECK(dl_hold_pct(&d) == 50);
+        for (uint32_t t = 2200; t <= 3100; t += 100) dl_local_hold(&d, 0, 1, 1, t);
+        CHECK(dl_state(&d, 0) == DL_ALIVE && dl_hold_pct(&d) == -1);
+    }
     CHECK(DL_IN_AB_CONT(0) + DL_IN_AB_PAD_ON == 0x70 && DL_IN_AB_CONT(1) + DL_IN_AB_PAD_ON == 0x3A8 && DL_IN_AB_CONT(1) + DL_IN_AB_PAD_NUM == 0x388);
 }
 

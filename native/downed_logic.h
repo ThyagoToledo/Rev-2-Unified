@@ -20,7 +20,7 @@
 
 #define DL_MAX 4                       /* the protocol knows four players, the game two */
 #define DL_BLEED_DEFAULT_MS 60000u     /* agony before the bleed-out (0 in the config = never) */
-#define DL_REVIVE_DEFAULT_MS 3000u     /* hold time of the mod-driven revive (the engine's own is g_sPlayer+0xCE4, read live) */
+#define DL_REVIVE_DEFAULT_MS 2000u     /* hold time of the mod-driven revive (matches stock g_sPlayer+0xCE4 = 2.0 s) */
 #define DL_KEEPALIVE_MS 500u           /* the reviver repeats "still holding" this often */
 #define DL_WATCHDOG_MS 2500u           /* the downed side: no BEGIN / KEEPALIVE from the reviver for this long = the revive was cancelled (reviver gone, link stalled) */
 #define DL_REMOTE_GRACE_MS 1500u       /* a remote human's predicted bleed-out is believed this long after the timer ran out without the DEAD event */
@@ -154,6 +154,14 @@ static inline int dl_others_up(const dl_t *d, int i)
 }
 static inline int32_t dl_bleed_left(const dl_t *d, int i) { return i >= 0 && i < DL_MAX && d->h[i].state == DL_DOWN ? d->h[i].bleed_left : 0; }
 static inline int dl_being_revived(const dl_t *d, int i) { return i >= 0 && i < DL_MAX && d->h[i].state == DL_DOWN && d->h[i].reviver >= 0; }
+/* percentage [0..100] of my active mod-driven revive hold, or -1 when not holding */
+static inline int dl_hold_pct(const dl_t *d)
+{
+    const dl_human *m = &d->h[d->me];
+    if (m->hold_target < 0 || d->cfg.revive_ms == 0) return -1;
+    uint32_t pct = (m->hold_ms * 100u) / d->cfg.revive_ms;
+    return pct > 100u ? 100 : (int)pct;
+}
 
 /* ---- the game-over decision: any human dead, or nobody up (with at least two humans in the session) ---- */
 static inline void dl_check_over(dl_t *d)
@@ -728,6 +736,22 @@ static inline int dl_in_held(int engine_byte, int key_held, uint32_t pad_on, uin
  * Square 0x8000; XInput Y 0x8000, B 0x2000, A 0x1000, X 0x4000). The XInput side is checked live (section 11), not read from the exe. */
 static inline const char *dl_in_pad_name(uint32_t mt) { return mt == 0x1000u ? "Y/Triangle" : mt == 0x2000u ? "B/Circle" : mt == 0x4000u ? "A/Cross" : mt == 0x8000u ? "X/Square" : "?"; }
 static inline unsigned dl_in_xinput_of(uint32_t mt) { return mt == 0x1000u ? 0x8000u : mt == 0x2000u ? 0x2000u : mt == 0x4000u ? 0x1000u : mt == 0x8000u ? 0x4000u : 0u; }
+/* expanded hold decision: accepts stock Rescue (Tab/Y/B) OR Action/Interact (F/E key in active gameplay, MT pad A/X, or XInput fallback when sActionButton container pad is 0xFF) */
+#define DL_IN_MT_INTERACT_MASK 0xC000u     /* MT Cross/A (0x4000) | Square/X (0x8000) */
+#define DL_IN_XINPUT_INTERACT_MASK 0x5000u /* XInput A (0x1000) | X (0x4000) */
+#define DL_IN_XINPUT_RESCUE_DEF 0x8000u    /* XInput Y fallback when button mask is unknown */
+static inline int dl_in_held_ex(int engine_byte, int key_held, int interact_key, uint32_t pad_on, uint32_t pad_mask, int pad_num, uint32_t xinput_btns)
+{
+    if (dl_in_held(engine_byte, key_held, pad_on, pad_mask)) return 1;
+    if (interact_key != 0) return 1;
+    if ((pad_on & DL_IN_MT_INTERACT_MASK) != 0) return 1;
+    if (pad_num < 0 || (pad_num & 0xFF) == 0xFF) {
+        uint32_t xi_rescue = dl_in_xinput_of(pad_mask);
+        if (!xi_rescue) xi_rescue = DL_IN_XINPUT_RESCUE_DEF;
+        if ((xinput_btns & (xi_rescue | DL_IN_XINPUT_INTERACT_MASK)) != 0) return 1;
+    }
+    return 0;
+}
 /* the keyboard fix: 1 = the bytes are the original (patch now), 2 = already patched, 0 = something else (leave it) */
 static inline int dl_kbfix_state(const uint8_t cur[16]) { return !memcmp(cur, dl_kbfix_orig, 16) ? 1 : !memcmp(cur, dl_kbfix_new, 16) ? 2 : 0; }
 

@@ -500,20 +500,55 @@ static void test_exit_cleanup_and_ctrl(void)
     r.enter_empty = 0;
     CHECK(pm_exit_stop_mask(&r) == 0x00F0u);
 
-    /* quiet exit (scripted/dead/down) and hold_mode < 2 never touch ctrl */
+    /* quiet exit (scripted puppet, alive owner returning to idle/loco) MUST restore bit 3 so 0x724D30 never stays frozen */
     r.exit_quiet = 1;
+    r.exit_dead_down = 0;
+    r.ctrl_had_bit3 = 0;
+    for (uint32_t act = 0; act <= 4u; act++)
+        CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, act) == 0x10000008u);
+    /* quiet exit to non-loco/non-idle leaves ctrl unchanged */
+    CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 36) == 0x10000000u);
+    CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, PM_INT_MIN) == 0x10000000u);
+
+    /* dead/downed exit and hold_mode < 2 never touch ctrl */
+    r.exit_dead_down = 1;
     CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 3) == 0x10000000u);
+    CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 0) == 0x10000000u);
     r.exit_quiet = 0;
+    r.exit_dead_down = 0;
     CHECK(pm_rx_exit_restore_ctrl(&r, 1, 0x10000000u, 3) == 0x10000000u);
 
-    /* non-loco exit when entry did NOT have bit 3 leaves bit 3 clear; loco exit (action 3) enables it */
+    /* non-loco exit when entry did NOT have bit 3 leaves bit 3 clear; alive idle/loco (0..4) enables it */
     r.ctrl_had_bit3 = 0;
     CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x00086000u, 36) == 0x00086000u);
+    CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 0) == 0x10000008u);
+    CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 1) == 0x10000008u);
     CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 3) == 0x10000008u);
 
-    /* pm_rx_episode clears enter_empty and ctrl_had_bit3 */
+    /* pm_rx_decide distinguishes scripted quiet exit vs dead_down quiet exit */
+    {
+        pm_rx_in in;
+        pm_rx_reset(&r);
+        memset(&in, 0, sizeof in);
+        in.pup = 0x4000, in.own_act = PM_INT_MIN, in.tail = 1, in.enabled = 1, in.now = 1000;
+        CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_ENTER);
+        in.scripted = 1, in.own_act = 3, in.now = 1050;
+        CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_EXIT && r.exit_quiet == 1 && r.exit_dead_down == 0);
+        CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 3) == 0x10000008u);
+
+        pm_rx_reset(&r);
+        memset(&in, 0, sizeof in);
+        in.pup = 0x4000, in.own_act = PM_INT_MIN, in.tail = 1, in.enabled = 1, in.now = 2000;
+        CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_ENTER);
+        in.dead_down = 1, in.own_act = 3, in.now = 2050;
+        CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_EXIT && r.exit_quiet == 1 && r.exit_dead_down == 1);
+        CHECK(pm_rx_exit_restore_ctrl(&r, 2, 0x10000000u, 3) == 0x10000000u);
+    }
+
+    /* pm_rx_episode clears enter_empty, ctrl_had_bit3, and exit_dead_down */
+    r.exit_dead_down = 1;
     pm_rx_episode(&r);
-    CHECK(r.enter_empty == 0 && r.ctrl_had_bit3 == 0);
+    CHECK(r.enter_empty == 0 && r.ctrl_had_bit3 == 0 && r.exit_dead_down == 0);
 }
 
 /* 9. pa_loco_blend: walk/run blend feed for FUN_007129E0 (prevents idle-pose sliding) */

@@ -631,6 +631,47 @@ static void t_actclass(void)
     CHECK(!os_open_stale(0, 2));
 }
 
+/* Bug 3 (shelf ambush uSm1871 (100,14,0) + uEm1100 (100,140,0) + Moira sDemo slot 4 trap):
+ * built with -DOS_MODEL_BEFORE_SHELF the three guards return 0 and these checks must fail. */
+static void t_shelf_ambush(void)
+{
+    /* 1. PROP lock on uSm1871 (100,14,0) once act >= 5 or SF[206] == 1 */
+    CHECK(!os_prop_shelf_locked(100, 14, 0, 0, 0));
+    CHECK(!os_prop_shelf_locked(100, 14, 0, 1, 0));
+    CHECK(!os_prop_shelf_locked(100, 14, 0, 4, 0));
+    CHECK(os_prop_shelf_locked(100, 14, 0, 5, 0));
+    CHECK(os_prop_shelf_locked(100, 14, 0, 6, 0));
+    CHECK(os_prop_shelf_locked(100, 14, 0, 7, 0));
+    CHECK(os_prop_shelf_locked(100, 14, 0, 8, 0));
+    CHECK(os_prop_shelf_locked(100, 14, 0, 0, 1));
+    CHECK(os_prop_shelf_locked(100, 14, 0, 1, 1));
+    /* Other OS_MOVE_PRESS boxes are completely unaffected */
+    CHECK(!os_prop_shelf_locked(101, 3, 3, 5, 1));
+    CHECK(!os_prop_shelf_locked(151, 3, 4, 6, 1));
+    CHECK(!os_prop_shelf_locked(100, 14, 1, 5, 1));
+
+    /* 2. Client replica protection for uEm1100 (100,140,0) during uSm1871 act 5/6 */
+    CHECK(os_shelf_enemy_scripted(100, 140, 0, 5));
+    CHECK(os_shelf_enemy_scripted(100, 140, 0, 6));
+    CHECK(!os_shelf_enemy_scripted(100, 140, 0, 0));
+    CHECK(!os_shelf_enemy_scripted(100, 140, 0, 1));
+    CHECK(!os_shelf_enemy_scripted(100, 140, 0, 4));
+    CHECK(!os_shelf_enemy_scripted(100, 140, 0, 7));
+    CHECK(!os_shelf_enemy_scripted(100, 140, 0, 8));
+    CHECK(!os_shelf_enemy_scripted(100, 116, 0, 5));
+    CHECK(!os_shelf_enemy_scripted(100, 140, 1, 5));
+
+    /* 3. Bounded 15s no-holder safety escape (Moira uSm1871 trap), normal grabs and real cutscenes untouched */
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 14999u, 1));
+    CHECK(os_hold_no_holder_escape(1, 0, 0, 0, 15000u, 1));
+    CHECK(os_hold_no_holder_escape(1, 0, 0, 0, 20000u, 1));
+    CHECK(!os_hold_no_holder_escape(0, 0, 0, 0, 20000u, 1));   /* not held */
+    CHECK(!os_hold_no_holder_escape(1, 1, 0, 0, 20000u, 1));   /* normal enemy grab: holder found */
+    CHECK(!os_hold_no_holder_escape(1, 0, 1, 0, 20000u, 1));   /* normal enemy grab: holder was seen */
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 1, 20000u, 1));   /* real uSmPlayerDemo cutscene running */
+    CHECK(!os_hold_no_holder_escape(1, 0, 0, 0, 20000u, 0));   /* retry cooldown active */
+}
+
 int main(void)
 {
     t_kinds();
@@ -650,6 +691,7 @@ int main(void)
     t_door140();
     t_allowlist();
     t_actclass();
+    t_shelf_ambush();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else

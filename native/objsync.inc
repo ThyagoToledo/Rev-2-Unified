@@ -37,6 +37,12 @@ static void os_write_xf(unsigned o, int kind, const os_xf_t *x, int rest)
     if (rest && kind == OS_MOVE_PRESS) wr(o + 0x4360, pos, 16), wr(o + 0x4370, pos, 16);
 }
 
+static int os_shelf_sf206_active(int a, unsigned b, unsigned c)
+{
+    if (!os_prop_is_shelf1871(a, b, c) || story_area_id() != OS_SHELF_A) return 0;
+    return scen_get(OS_SHELF_SF_AMBUSH) != 0;
+}
+
 static void os_tick(void)
 {
     if (!g_os_on || !w_session_running()) return;
@@ -48,6 +54,8 @@ static void os_tick(void)
         wsm_t *e = &g_wsm[j];
         if (!e->used || !os_is_move(e->kind) || now - e->seen > 400) continue;   /* only objects of the last door scan (a stale pointer of an unloaded block is never touched) */
         unsigned o = e->obj;
+        int cur_act = (int)rd32(o + 0x1A54);
+        if (os_prop_shelf_locked(e->a, e->b, e->c, cur_act, os_shelf_sf206_active(e->a, e->b, e->c))) continue;
         os_xf_t cur, raw;
         os_read_xf(o, &raw);
         int rel = w_sm_actor_rel(o);
@@ -97,6 +105,16 @@ static void os_prop_event(const cp_event *ev)
     }
     if (!e || e->obj != o || !os_is_move(e->kind)) {
         g_os_ignored++;
+        return;
+    }
+    int local_act = (int)rd32(o + 0x1A54);
+    int sf206 = os_shelf_sf206_active(m.a, m.b, m.c);
+    if (os_prop_shelf_locked(m.a, m.b, m.c, local_act, sf206)) {
+        g_os_ignored++;
+        if (g_os_logs < 30) {
+            g_os_logs++;
+            r2_log(W_LOG "PROP ignored (shelf scripted lock): (%d,%u,%u) local act %d sf206 %d sender act %d seq %u", m.a, m.b, m.c, local_act, sf206, m.act, m.seq);
+        }
         return;
     }
     unsigned now = GetTickCount();
