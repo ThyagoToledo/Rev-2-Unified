@@ -150,6 +150,12 @@ if ./build/test_unstuck.exe > build/test_unstuck.txt; then tail -1 build/test_un
 if ./build/test_unstuck_pre.exe > build/test_unstuck_pre.txt; then echo "FAIL: test_unstuck passes on a rule that never refuses"; exit 1; fi
 "$ZIG" cc $CF -DUS_MODEL_BEFORE_WALK_LOCK -o build/test_unstuck_prewalk.exe test_unstuck.c
 if ./build/test_unstuck_prewalk.exe > build/test_unstuck_prewalk.txt; then echo "FAIL: test_unstuck passes without the walk lock rule"; exit 1; fi
+"$ZIG" cc $CF -DUS_MODEL_BEFORE_SOLO -o build/test_unstuck_presolo.exe test_unstuck.c
+if ./build/test_unstuck_presolo.exe > build/test_unstuck_presolo.txt; then echo "FAIL: test_unstuck passes with no offline key"; exit 1; fi
+"$ZIG" cc $CF -o build/test_save_backup.exe test_save_backup.c
+if ./build/test_save_backup.exe > build/test_save_backup.txt; then tail -1 build/test_save_backup.txt; else grep "^FAIL" build/test_save_backup.txt; echo "FAIL: test_save_backup"; exit 1; fi
+"$ZIG" cc $CF -DSB_MODEL_BEFORE_BACKUP -o build/test_save_backup_pre.exe test_save_backup.c
+if ./build/test_save_backup_pre.exe > build/test_save_backup_pre.txt; then echo "FAIL: test_save_backup passes on a grant that ignores the save"; exit 1; fi
 "$ZIG" cc $CF -o build/test_radio.exe test_radio.c
 "$ZIG" cc $CF -o build/test_warp.exe test_warp.c
 # the warp back to a part start (run w1 2026-11-07 13:10: no player, black screen): built as the first version the checks have to fail
@@ -191,6 +197,8 @@ if ./build/test_combat2_pre.exe > build/test_combat2_pre.txt; then echo "FAIL: t
 "$ZIG" cc $CF -o build/test_combat3.exe test_combat3.c
 "$ZIG" cc $CF -DPA_MODEL_BEFORE_C3 -o build/test_combat3_pre.exe test_combat3.c
 if ./build/test_combat3_pre.exe > build/test_combat3_pre.txt; then echo "FAIL: test_combat3 passes on the model before the combat3 fix"; exit 1; fi
+"$ZIG" cc $CF -DPA_MODEL_BEFORE_DRIVEBIT -o build/test_combat3_predrive.exe test_combat3.c
+if ./build/test_combat3_predrive.exe > build/test_combat3_predrive.txt; then echo "FAIL: test_combat3 passes on drive 1 without the apply bit"; exit 1; fi
 # 0.3.2 anim032 (notes\motion-mirror.md): the puppet plays its owner's motions where the action mirror cannot (doors, levers, pickups, ladders, climbs), bank 15 references balanced,
 # a skipped lever / board / rock step carries the handle's motion, the STATE tail keeps the 60 bytes of 0.3.1; built as rel032 cfd6200 (no motion mirror) the checks have to fail
 "$ZIG" cc $CF -o build/test_pmot.exe test_pmot.c ../native/coop_proto.c

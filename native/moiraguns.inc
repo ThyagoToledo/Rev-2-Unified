@@ -3,6 +3,7 @@
  * the other PC gets the gun through the ordinary GRANT and equipment replay. Offline (solo / split screen) she gets it whoever controls her,
  * and nothing is sent. F9 or R3 + d-pad up: flashlight <-> gun. */
 #include "moiraguns_logic.h"
+#include "save_backup.h"
 
 #define MG_LOG "moiraguns: "
 #define MG_VK_TOGGLE 0x78                  /* F9: not bound by the mod */
@@ -112,25 +113,26 @@ static int mg_gun_in_hand(unsigned p)
     return (do_call(3, 0x6FB060, a, 1) & 0xFF) == 1;
 }
 
-/* in split screen only the pad of her own seat (cPadEx +0x858 = its cPad, +0xC = the pad number) and the keyboard only for seat 0 */
+/* this player's pad: any pad alone; in split screen only its own seat's (cPadEx +0x858 = its cPad, +0xC = the pad number) */
+static int local_pad(unsigned p, int two_humans, unsigned short *pb)
+{
+    short lx = 0, ly = 0;
+    if (!two_humans) return testmode_pad_snapshot(pb, &lx, &ly);
+    unsigned in = rd32(p + 0x78E0), pd = in ? rd32(in + 0x4C0) : 0;
+    if (!pd || rd32(pd) != PADSEAT_CPADEX_VT || rd32(pd + 0x858) != PADSEAT_CPAD_VT) return 0;
+    return testmode_pad_user(rd32(pd + 0x858 + 0xC), pb);
+}
+
 static int mg_toggle_down(unsigned p, int two_humans)
 {
     unsigned short pb = 0;
-    short lx = 0, ly = 0;
     int down = 0;
     if (mg_keyboard_ok(two_humans, rd32(p + 0x7924))) {
         HWND w = testmode_find_window();
         if (w && GetForegroundWindow() == w && (GetAsyncKeyState(MG_VK_TOGGLE) & 0x8000)) down = 1;
         if (inject_vk_down(MG_VK_TOGGLE)) down = 1;
     }
-    int have = 0;
-    if (!two_humans)
-        have = testmode_pad_snapshot(&pb, &lx, &ly);
-    else {
-        unsigned in = rd32(p + 0x78E0), pd = in ? rd32(in + 0x4C0) : 0;
-        if (pd && rd32(pd) == PADSEAT_CPADEX_VT && rd32(pd + 0x858) == PADSEAT_CPAD_VT) have = testmode_pad_user(rd32(pd + 0x858 + 0xC), &pb);
-    }
-    if (have && (pb & MG_PAD_TOGGLE) == MG_PAD_TOGGLE) down = 1;
+    if (local_pad(p, two_humans, &pb) && (pb & MG_PAD_TOGGLE) == MG_PAD_TOGGLE) down = 1;
     return down;
 }
 
@@ -151,6 +153,33 @@ static void mg_toggle(unsigned p, int inv, int two_humans)
     }
     g_mg_gun_mode = want;
     if (g_mg_logs++ < 60) r2_log(MG_LOG "toggle: %s (slot 1 holds %04x)", want ? "gun" : "flashlight", equipped_item(p, 1));
+}
+
+/* once per game run, before the first offline grant; no copy, no gun */
+static int mg_backup_save(void)
+{
+    static int done, logs;
+    if (done) return 1;
+    char steam[MAX_PATH] = {0}, src[MAX_PATH * 2], dir[MAX_PATH * 2], dst[MAX_PATH * 2];
+    DWORD user = 0, ns = sizeof steam, nu = sizeof user;
+    RegGetValueA(HKEY_CURRENT_USER, "Software\\Valve\\Steam", "SteamPath", RRF_RT_REG_SZ, NULL, steam, &ns);
+    RegGetValueA(HKEY_CURRENT_USER, "Software\\Valve\\Steam\\ActiveProcess", "ActiveUser", RRF_RT_REG_DWORD, NULL, &user, &nu);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    const char *why = NULL;
+    DWORD err = 0;
+    if (!sb_source_path(src, sizeof src, steam, user)) why = "no Steam path or user in the registry";
+    else if (!sb_dest_path(dir, dst, sizeof dst, menu_ini_path(), &t)) why = "no settings folder";
+    else {
+        CreateDirectoryA(dir, NULL);
+        if ((err = sb_copy(src, dst)) != 0) why = "the copy failed";
+    }
+    if (why) {
+        if (logs++ < 10) r2_log(MG_LOG "no gun offline: the save was not backed up (%s, error %lu)", why, (unsigned long)err);
+        return 0;
+    }
+    r2_log(MG_LOG "solo save copied to %s", dst);
+    return done = 1;
 }
 
 static void mg_tick(int scene)
@@ -176,6 +205,7 @@ static void mg_tick(int scene)
     g_mg_blocked &= ~moira.cats;
     uint32_t item = mg_next_grant(&claire, &moira, g_mg_blocked);
     if (!mg_stable(&g_mg_pend, item, scene, now)) return;
+    if (!sb_may_grant(online, !online && mg_backup_save())) return;
     int cat = mg_category(item);
     g_mg_blocked |= 1u << cat;   /* one try; cleared once the gun is seen in her inventory */
     unsigned obj = 0;

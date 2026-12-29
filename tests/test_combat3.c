@@ -228,6 +228,13 @@ static void test_reset(void)
     CHECK(pa_decide(&g, bits, 28, 2, 1040) == 1);
 }
 
+static void drive_bit(void)
+{
+    CHECK(pa_drive_flags(0x1u) == 0x80001u);       /* a pending move gets the apply bit, so the body moves */
+    CHECK(pa_drive_flags(0x80000u) == 0u);         /* no pending move: no orphan bit */
+    CHECK(pa_drive_flags(0x80004u) == 0x4u && pa_drive_flags(0x0u) == 0u);
+}
+
 int main(void)
 {
     test_mask();
@@ -237,6 +244,7 @@ int main(void)
     test_timeline();
     test_p2();
     test_reset();
+    drive_bit();
     printf("test_combat3: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

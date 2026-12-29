@@ -102,6 +102,7 @@ static void wr32(unsigned a, unsigned v) { wr_data(a, &v, 4); }
 static int g_us_vk = US_DEFAULT_VK;   /* rev2_coop.ini unstuck_key (unstuck_logic.h) */
 static unsigned g_us_pad = US_DEFAULT_PAD;
 static int g_split_kb;   /* 0.3.4: rev2_coop.ini split_keyboard=1 (kbsplit.inc) */
+static int g_puppet_drive;   /* rev2_coop.ini puppet_drive=0|1 (coop_game.inc apply_remote) */
 static int g_split_layout;   /* 0.3.4: rev2_coop.ini split_layout=0|1 (0 the game's own top / bottom, 1 side by side: splitlay.inc) */
 static int g_p2_guns = 1;        /* Rev2CoopPlus: p2_guns=0|1|2 (default 1 since 0.4.0, 0 = vanilla) */
 static int g_loot_mode = 1;  /* Rev2CoopPlus: loot_mode=0|1 (0 shared, 1 equal; default 1) */
@@ -172,6 +173,8 @@ static const char *const char_words[4] = {"claire", "moira", "barry", "natalia"}
 const char *menu_player_name(void) { return g_set.name; }
 int menu_split_keyboard(void) { return g_split_kb; }
 int menu_split_layout(void) { return g_split_layout; }
+int menu_puppet_drive(void) { return g_puppet_drive; }
+const char *menu_ini_path(void) { return g_ini_path; }
 
 static void settings_defaults(lobby_settings *s)
 {
@@ -236,6 +239,7 @@ static void settings_load(void)
         else if (!_stricmp(k, "unstuck_pad")) g_us_pad = us_pad_parse(v);
         else if (!_stricmp(k, "split_keyboard")) g_split_kb = atoi(v) != 0;
         else if (!_stricmp(k, "split_layout")) g_split_layout = atoi(v) == 1 ? 1 : 0;
+        else if (!_stricmp(k, "puppet_drive")) g_puppet_drive = atoi(v) == 1 ? 1 : 0;
         else if (!_stricmp(k, "p2_guns")) { int x = atoi(v); g_p2_guns = x < 0 ? 0 : x > 2 ? 2 : x; }
         else if (!_stricmp(k, "loot_mode")) g_loot_mode = atoi(v) == 1 ? 1 : 0;
         else if (!_stricmp(k, "ammo_mult")) { int x = atoi(v); g_ammo_mult = x < 100 ? 100 : x > 300 ? 300 : x; }
@@ -249,7 +253,9 @@ static void settings_save(const lobby_settings *s)
 {
     g_set = *s;
     if (!g_ini_path[0]) return;
-    FILE *f = fopen(g_ini_path, "wb");
+    char tmp[sizeof g_ini_path + 8];
+    snprintf(tmp, sizeof tmp, "%s.tmp", g_ini_path);
+    FILE *f = fopen(tmp, "wb");
     if (!f) {
         MLOG("cannot write %s", g_ini_path);
         return;
@@ -267,7 +273,10 @@ static void settings_save(const lobby_settings *s)
     fprintf(f, "; the host's downed / revive rule (also a row in the room): downed=1 on, downed_bleed=0..3 (60 s, 30 s, 120 s, never)\r\ndowned=%d\r\ndowned_bleed=%d\r\n", s->sflags & 1, (s->sflags >> 1) & 3);
     fprintf(f, "; Rev2CoopPlus: p2_guns=0..2 (0 off, 1 compact Natalia / full Moira, 2 full), loot_mode=0..1 (0 shared, 1 equal), ammo_mult=100..300, enemy_hp_mult=100..250\r\np2_guns=%d\r\nloot_mode=%d\r\nammo_mult=%d\r\nenemy_hp_mult=%d\r\n", g_p2_guns, g_loot_mode, g_ammo_mult, g_enemy_hp_mult);
     fprintf(f, LT_INI_MARK "=40\r\n");
-    fclose(f);
+    fprintf(f, "; how the partner's character is moved: puppet_drive=0 (jumps to each sample) or 1 (experimental: the engine moves it)\r\npuppet_drive=%d\r\n", g_puppet_drive);
+    int ok = !ferror(f);
+    ok = !fclose(f) && ok;
+    if (!ok || !MoveFileExA(tmp, g_ini_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) MLOG("cannot write %s", g_ini_path);
 }
 
 int menu_p2_guns(void) { return g_p2_guns; }
@@ -603,13 +612,14 @@ int menu_call_input(void)
     return 0;
 }
 
+int menu_unstuck_key_down(void) { return g_installed && g_us_vk && vk_down(g_us_vk, in_foreground()); }
+int menu_unstuck_pad_down(unsigned buttons) { return g_installed && us_pad_down(buttons, g_us_pad); }
 int menu_unstuck_input(void)
 {
-    if (!g_installed) return 0;
-    if (g_us_vk && vk_down(g_us_vk, in_foreground())) return 1;
+    if (menu_unstuck_key_down()) return 1;
     unsigned short pb = 0;
     short lx = 0, ly = 0;
-    return testmode_pad_snapshot(&pb, &lx, &ly) && us_pad_down(pb, g_us_pad);
+    return testmode_pad_snapshot(&pb, &lx, &ly) && menu_unstuck_pad_down(pb);
 }
 
 static int edge_or_repeat(unsigned char *prev, unsigned *next, int down, unsigned now, int repeat)

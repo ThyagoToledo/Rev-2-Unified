@@ -70,6 +70,17 @@ static int us_hold_step(us_hold *h, int down, uint32_t now)
     return 0;
 }
 
+/* without a session only the first level acts (there is no partner sample to move to) and only on a human of this PC (+0x7920 = 0) */
+static int us_solo_level(int in_session, unsigned kind, int level)
+{
+#ifdef US_MODEL_BEFORE_SOLO
+    (void)in_session, (void)kind, (void)level;
+    return 0;
+#else
+    return !in_session && !(kind & 0xFFu) && level == 1;
+#endif
+}
+
 /* ---- the walk lock (player+0x7900, PlayerAttr type 9) that Voice_GinaSerch switches off only when its second voice line ends ---- */
 #define US_WALK_BIT 0x20000000u
 #define US_WALK_AREA 100u           /* no other script of this area sets type 9: past the markers no lock is legitimate */

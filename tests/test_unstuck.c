@@ -90,12 +90,21 @@ static void walk_lock(void)
     CHECK(us_walk_lock_step(&w, 100, 1, 1, 2000u) == 1, "tick wrap: 3000 ms");
 }
 
+static void solo(void)
+{
+    CHECK(us_solo_level(0, 0, 1), "offline: the key frees the human of this PC");
+    CHECK(!us_solo_level(0, 1, 1) && !us_solo_level(0, 2, 1), "never the AI partner or a puppet");
+    CHECK(!us_solo_level(0, 0, 2) && !us_solo_level(0, 0, 0), "no move to the partner offline");
+    CHECK(!us_solo_level(1, 0, 1), "a session keeps its own path");
+}
+
 int main(void)
 {
     settings();
     hold();
     refusals();
     walk_lock();
+    solo();
     printf("unstuck: %d checks, %d failed\n", n, bad);
     return bad != 0;
 }

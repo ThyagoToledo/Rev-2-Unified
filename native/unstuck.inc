@@ -33,22 +33,22 @@ static int us_holder_alive(unsigned p)
     return in.holder_found && in.holder_hp > 0;
 }
 
-static void us_facts_get(unsigned p, uint32_t now, us_facts *f)
+static void us_facts_get(unsigned p, int slot, uint32_t act_t, uint32_t use_t, int net, uint32_t now, us_facts *f)
 {
     unsigned act = rd32(p + 0x1A54);
     cp_state o;
     int seq, sm_act;
     memset(f, 0, sizeof *f);
-    f->dead = (int)rd32(p + 0x1A08) <= 0 || dl_dead_reasons(p) != 0 || dl_is_down_act(act) || (g_dl_on && g_dl_ready && dl_state(&g_dl, g_my_slot) != DL_ALIVE);
+    f->dead = (int)rd32(p + 0x1A08) <= 0 || dl_dead_reasons(p) != 0 || dl_is_down_act(act) || (net && g_dl_on && g_dl_ready && dl_state(&g_dl, slot) != DL_ALIVE);
     f->held = glue_is_held(act, rd32(p + 0x7900));
     f->holder_alive = f->held && us_holder_alive(p);
     f->scripted = act == 0x80000000u;
-    f->scripted_ms = now - g_us_act_t;
+    f->scripted_ms = now - act_t;
     sc_watched_state(&seq, &sm_act);
-    f->scene = w_demo_running() || sc_playing(0xFFFFFFFFu) || sc_sf_hold(seq, sm_act);
-    f->partner_playing = us_partner_sample(&o) && !(o.flags & (CP_SF_CUTSCENE | CP_SF_LOADING));
-    f->used = g_us_use_t != 0;
-    f->since_use_ms = now - g_us_use_t;
+    f->scene = w_demo_running() || sc_playing(0xFFFFFFFFu) || (net && sc_sf_hold(seq, sm_act));
+    f->partner_playing = net && us_partner_sample(&o) && !(o.flags & (CP_SF_CUTSCENE | CP_SF_LOADING));
+    f->used = use_t != 0;
+    f->since_use_ms = now - use_t;
 }
 
 static void us_change_action(unsigned p, unsigned id, unsigned arg2, unsigned arg5)
@@ -69,20 +69,20 @@ static void us_stop_overlay_layers(unsigned p)
 }
 
 /* the call the scripts make: PlayerAttr type 9, off (stdcall, 2 args; +4 = player index, +5 = type, +6 = on; 1 = no such player) */
-static void us_walk_unlock(unsigned p, const char *why)
+static void us_walk_unlock(unsigned p, int slot, const char *why)
 {
     unsigned char attr[16] = {0};
-    attr[4] = (unsigned char)g_my_slot, attr[5] = 9, attr[6] = 0;
+    attr[4] = (unsigned char)slot, attr[5] = 9, attr[6] = 0;
     unsigned args[2] = {(unsigned)attr, 0}, before = rd32(p + 0x7900);
     unsigned r = do_call(1, 0x875270, args, 2);
     if (g_us_walk_n++ < 30)
-        r2_log(US_LOG "walk lock off (%s): area %u, slot %d, flags7900 %08x -> %08x, result %u", why, story_area_id(), g_my_slot, before, rd32(p + 0x7900), r);
+        r2_log(US_LOG "walk lock off (%s): area %u, slot %d, flags7900 %08x -> %08x, result %u", why, story_area_id(), slot, before, rd32(p + 0x7900), r);
 }
 
-static void us_idle(unsigned p, int holder_alive)
+static void us_idle(unsigned p, int holder_alive, int slot, int net)
 {
     int held = glue_is_held(rd32(p + 0x1A54), rd32(p + 0x7900));
-    if (rd32(p + 0x7900) & US_WALK_BIT) us_walk_unlock(p, "key");
+    if (rd32(p + 0x7900) & US_WALK_BIT) us_walk_unlock(p, slot, "key");
     /* arg5=1 matches cEm1100ActGrapPL grab release (0xB9); arg2=1 forces idle reset even when already in action 0 */
     if (held) us_change_action(p, 0xB9u, 0u, 1u);
     else us_change_action(p, 0u, 1u, 0u);
@@ -106,6 +106,7 @@ static void us_idle(unsigned p, int holder_alive)
     wr(p + 0x7BD8, &z, 4);
     wr(p + 0x7BE8, &z, 4);
     wr(p + 0x7BEC, &z, 4);
+    if (!net) return;   /* offline the seats and the view mode are the game's (split screen) */
     padseat_apply("unstuck");
     unsigned gm = rd32(0x157AE00);
     if (gm && rd32(gm + 0x8F4) != 0 && !w_demo_running() && !sc_playing(0xFFFFFFFFu)) wr(gm + 0x8F4, &z, 4);
@@ -135,7 +136,7 @@ static void us_run(unsigned p, uint32_t now, int level)
 {
     if (level == 2 && !g_us_armed) return;
     us_facts f;
-    us_facts_get(p, now, &f);
+    us_facts_get(p, g_my_slot, g_us_act_t, g_us_use_t, 1, now, &f);
     if (level == 2) f.used = 0;   /* the same press: no cooldown against itself */
     int r = us_decide(&f);
     unsigned act = rd32(p + 0x1A54);
@@ -158,7 +159,7 @@ static void us_run(unsigned p, uint32_t now, int level)
         }
         g_us_moved++;
     } else
-        us_idle(p, f.holder_alive), g_us_armed = 1, g_us_n++;
+        us_idle(p, f.holder_alive, g_my_slot, 1), g_us_armed = 1, g_us_n++;
     g_us_use_t = now ? now : 1;
     w_view_give_back("free key");
     r2_log(US_LOG "level %d: action %u -> %u, pstate %08x ctrl %08x flags7900 %08x at (%.0f,%.0f,%.0f)", level, act, rd32(p + 0x1A54), rd32(p + 0x37B8), rd32(p + 0x78E8), rd32(p + 0x7900),
@@ -182,11 +183,47 @@ static void us_frame(void)
     unsigned area = story_area_id();
     int locked = (rd32(p + 0x7900) & US_WALK_BIT) != 0;
     int marker = locked && area == US_WALK_AREA && (scen_get(129) || scen_get(196) || scen_get(219));
-    if (us_walk_lock_step(&g_us_walk, area, locked, marker, now)) us_walk_unlock(p, "the script's voice line never ended");
+    if (us_walk_lock_step(&g_us_walk, area, locked, marker, now)) us_walk_unlock(p, g_my_slot, "the script's voice line never ended");
     unsigned act = rd32(p + 0x1A54);
     if (act != g_us_act_prev) g_us_act_prev = act, g_us_act_t = now;
     int level = us_hold_step(&g_us_hold, menu_unstuck_input(), now);
     if (level) us_run(p, now, level);
+}
+
+/* coop_game.inc, every frame without a session: only the key, level 1, for each human of this PC (never the AI partner) */
+static void us_solo_frame(void)
+{
+    static struct { us_hold hold; unsigned act_prev; uint32_t act_t, use_t; } st[2];
+    uint32_t now = GetTickCount();
+    unsigned gm = rd32(0x157AE00), raid[2] = {gm, 0xFFFFFFFFu};
+    int on = !(g_cs && cs_active(g_cs)) && gm && game_in_episode() && !game_paused() && !(do_call(2, 0x887910, raid, 2) & 0xFF);
+    unsigned p[2] = {on ? player_obj(0) : 0, on ? player_obj(1) : 0};
+    int two = p[0] && p[1] && !(rd32(p[0] + 0x7920) & 0xFF) && !(rd32(p[1] + 0x7920) & 0xFF);
+    for (int s = 0; s < 2; s++) {
+        if (!p[s] || (rd32(p[s] + 0x7920) & 0xFF)) {
+            us_hold_step(&st[s].hold, 0, now);
+            st[s].act_t = now;
+            continue;
+        }
+        unsigned act = rd32(p[s] + 0x1A54);
+        unsigned short pb = 0;
+        if (act != st[s].act_prev) st[s].act_prev = act, st[s].act_t = now;
+        int down = (mg_keyboard_ok(two, rd32(p[s] + 0x7924)) && menu_unstuck_key_down()) || (local_pad(p[s], two, &pb) && menu_unstuck_pad_down(pb));
+        int level = us_hold_step(&st[s].hold, down, now);
+        if (!us_solo_level(0, rd32(p[s] + 0x7920), level)) continue;
+        us_facts f;
+        us_facts_get(p[s], s, st[s].act_t, st[s].use_t, 0, now, &f);
+        int r = us_decide(&f);
+        r2_log(US_LOG "offline key, slot %d: %s (%d), action %u", s, r == US_OK ? "freed" : "refused", r, act);
+        if (r != US_OK) {
+            static const int strip[] = {0, MB_US_DEAD, MB_US_GRAB, MB_US_SCENE, MB_US_BUSY, MB_US_WAIT};
+            us_strip(strip[r], r == US_WAIT ? (US_COOLDOWN_MS - f.since_use_ms + 999) / 1000 : 0);
+            continue;
+        }
+        us_idle(p[s], f.holder_alive, s, 0);
+        st[s].use_t = now ? now : 1;
+        us_strip(MB_US_DONE, 0);
+    }
 }
 
 /* the partner freed its human: the puppet of it here follows at once */

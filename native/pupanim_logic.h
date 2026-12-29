@@ -178,4 +178,16 @@ static inline float pa_loco_blend(uint32_t action, uint8_t net_move, float step_
     return b;
 }
 
+/* +0x3990: bit 0 a move is pending (FUN_00ADCA10), bit 19 makes the player update (FUN_00708D30) apply it; never left without a pending move */
+#define PA_MOVE_PENDING 0x1u
+#define PA_MOVE_APPLY 0x80000u
+static inline unsigned pa_drive_flags(unsigned flags)
+{
+#ifdef PA_MODEL_BEFORE_DRIVEBIT
+    return flags;
+#else
+    return (flags & PA_MOVE_PENDING) ? flags | PA_MOVE_APPLY : flags & ~PA_MOVE_APPLY;
+#endif
+}
+
 #endif

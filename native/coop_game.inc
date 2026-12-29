@@ -369,7 +369,8 @@ static int sample_local(cp_state *st)
  * FUN_00ADC8C0 yaw). The campaign player's own update (0x708D30) applies that pending move (FUN_00ADAF60) only in special cases (+0x3990 bit 0x80000, or one
  * particular state), so a normally walking puppet can stay behind until it is farther than the snap distance. Far targets, teleport samples and big height steps
  * always use the hard teleport. The walk/idle blend (FUN_007129E0) is fed in both modes. */
-static int g_drive = 0, g_drive_frames = 3, g_apply_hp = 1;
+static int g_drive = -1, g_drive_frames = 3, g_apply_hp = 1;   /* -1: rev2_coop.ini puppet_drive */
+static int drive_on(void) { return g_drive < 0 ? menu_puppet_drive() : g_drive; }
 static int g_die_with = 1, g_auto_retry = 1;       /* a dead partner ends the run for both; a partner that retries takes this PC's death screen along */
 static unsigned g_retry_until, g_retry_last, g_remote_dead_epoch, g_died_with;
 static float g_drive_tele = 600.0f;
@@ -408,18 +409,24 @@ static void apply_remote(const cp_state *o)
     float step_xz = sqrtf(sdx * sdx + sdz * sdz);
     g_pup_prev_t = o->t_ms;
     int hard_tele = (o->flags & CP_SF_TELEPORT) || dist > g_drive_tele || fabsf(y - cy) > 200.0f || !g_pup_have;
-    int tele = g_drive == 0 || hard_tele;
+    int drive = drive_on(), tele = !drive || hard_tele;
     float loco_blend = pa_loco_blend(o->action, o->move, step_xz, dt_ms, hard_tele);
     wr(p + 0x39A0, &x, 4), wr(p + 0x39A4, &y, 4), wr(p + 0x39A8, &z, 4), wr(p + 0x39C4, &yaw, 4);
     if (tele) {
         unsigned a1[1] = {p};
         do_call(3, 0x710FD0, a1, 1);   /* the game's own remote-player teleport: target fields -> body, yaw, model */
         wr(p + 0x39A0, &x, 4), wr(p + 0x39A4, &y, 4), wr(p + 0x39A8, &z, 4);
+        if (drive) {
+            unsigned f = rd32(p + 0x3990) & ~PA_MOVE_APPLY;
+            wr(p + 0x3990, &f, 4);
+        }
         g_drive_snaps++;
     } else {
         unsigned a[2] = {p, (unsigned)g_drive_frames};
         do_call(2, 0xADCA10, a, 2);   /* position over N frames */
         do_call(2, 0xADC8C0, a, 2);   /* yaw over N frames */
+        unsigned f = pa_drive_flags(rd32(p + 0x3990));   /* without the bit 0x708D30 only turns the body */
+        wr(p + 0x3990, &f, 4);
         g_drive_engine++;
     }
     if (!hard_tele) {   /* FUN_007129E0 is thiscall with TWO stack arguments (ret 8; the game's callers push 0, then the blend). It is what smooths +0x792C into +0x7928, so writing +0x792C alone leaves the walk idle. */
@@ -478,7 +485,7 @@ static void apply_remote(const cp_state *o)
                 char sd[96];
                 sd_describe(p, sd, sizeof sd);
                 r2_log(NETLOG_PREFIX "puppet loco: %s (net %u) drive %d tele %d act %u pup %u move %u blend %.2f step %.1f dt %d ctrl %08x",
-                       sd, (unsigned)o->stride, g_drive, tele, act, rd32(p + 0x1A54), (unsigned)o->move, (double)loco_blend, (double)step_xz, (int)dt_ms, rd32(p + 0x78E8));
+                       sd, (unsigned)o->stride, drive, tele, act, rd32(p + 0x1A54), (unsigned)o->move, (double)loco_blend, (double)step_xz, (int)dt_ms, rd32(p + 0x78E8));
             }
         }
     }
@@ -867,6 +874,7 @@ static int game_tuple_changed(void)
 /* ---------------------------------------------------------------- per pass */
 static void us_on_event(const cp_event *e);   /* unstuck.inc */
 static void us_frame(void);
+static void us_solo_frame(void);
 static void retry_on_event(const cp_event *e);   /* warp.inc: the retry coupling (the pause menu's Retry, the lab warp) */
 static void sh_ok_on_event(const cp_event *e);   /* warp.inc: 0.3.1 R1, the partner is in Barry's half */
 static void handle_notes(void)
@@ -1003,6 +1011,7 @@ static void coop_game_frame(void)
     ks_frame();   /* 0.3.4: keyboard + mouse for player 1 and one pad for player 2 in the game's split screen (off by default) */
     downed_probe();   /* reads only; nothing happens unless a test instance armed it */
     mg_frame();
+    us_solo_frame();
     if (!g_cs) return;
     cs_set_pflags(g_cs, coopsave_pflags());   /* 0.2.1: the co-op save bits this PC advertises (a guest's HELLO, the host's row) */
     lm_frame();   /* lobbymust.inc: the end of Episode 1, the host's solo step, the guest's way back to the title (also after its session ended) */
@@ -1166,7 +1175,7 @@ static void glue_status(char *out, int size)
                   g_input_pref == 0 ? "pad" : g_input_pref == 1 ? "kbm" : "auto", g_kbm_patched, story_block() ? rd32(story_block() + 0x15C4BC) : 0, g_input_writes,
                   testmode_pad_activity() ? GetTickCount() - testmode_pad_activity() : 0);
     o += snprintf(out + o, size - o, "puppet drive %s (frames %d, snap beyond %.0f): engine moves %u, snaps %u; tracking error to the previous target mean %.2f max %.1f (%u passes); step per pass mean %.2f sd %.2f max %.1f (%u); drift log %s\n",
-                  g_drive ? "engine" : "teleport", g_drive_frames, g_drive_tele, g_drive_engine, g_drive_snaps, g_perr_n ? g_perr_sum / g_perr_n : 0.0, g_perr_max, g_perr_n,
+                  drive_on() ? "engine" : "teleport", g_drive_frames, g_drive_tele, g_drive_engine, g_drive_snaps, g_perr_n ? g_perr_sum / g_perr_n : 0.0, g_perr_max, g_perr_n,
                   g_step_n ? g_step_sum / g_step_n : 0.0, g_step_n ? sqrt(fmax(0.0, g_step_sq / g_step_n - (g_step_sum / g_step_n) * (g_step_sum / g_step_n))) : 0.0, g_step_max, g_step_n,
                   g_drift ? "on" : "off");
     unsigned gm = rd32(0x157AE00);
@@ -1232,12 +1241,12 @@ int coop_net_command(const char *arg, char *out, int size)
             g_perr_sum = g_perr_max = g_step_sum = g_step_sq = g_step_max = 0;
             g_perr_n = g_step_n = 0, g_drive_engine = g_drive_snaps = 0;
         } else if (rest[0]) {
-            int d = g_drive, f = g_drive_frames;
+            int d = drive_on(), f = g_drive_frames;
             float t = g_drive_tele;
             sscanf(rest, "%d %d %f", &d, &f, &t);
             g_drive = d != 0, g_drive_frames = f < 2 ? 2 : f > 30 ? 30 : f, g_drive_tele = t < 50 ? 50 : t;
         }
-        snprintf(out, size, "puppet drive %s, frames %d, snap beyond %.0f", g_drive ? "engine" : "teleport", g_drive_frames, g_drive_tele);
+        snprintf(out, size, "puppet drive %s, frames %d, snap beyond %.0f", drive_on() ? "engine" : "teleport", g_drive_frames, g_drive_tele);
     } else if (!strcmp(cmd, "downed")) {   /* net downed [on|off|auto] [bleed <s>] [hold <ms>] [range <u>] [pct <n>] [mode engine|mod|both] [hit <n>] [engine] [slots] [probe on|off|reset] [pkt <state> <from> <to>] (test instances only): stage 9, docs/downed-revive.md */
         downed_command(rest, out, size);
     } else if (!strcmp(cmd, "dying")) {   /* net dying [die_with 0|1] [auto_retry 0|1]: partner death / retry coupling */

@@ -29,6 +29,10 @@ enum { MB_NONE = 0, MB_WAIT = 1, MB_DOWN_SELF = 2, MB_DOWN_PARTNER = 3,   /* sta
        MB_US_DONE = 14, MB_US_MOVED, MB_US_NOPARTNER, MB_US_DEAD, MB_US_GRAB, MB_US_SCENE, MB_US_BUSY, MB_US_WAIT };   /* unstuck.inc, the order of LT_US_*; MB_US_WAIT: who = seconds */   /* 0.3.4 partner gate (pgate_logic.h): who = the partner's name; weak strips like MB_WAIT */   /* scene032: the skip vote (who = the partner's name); below MB_PARTNER_LEFT in rank: drawn as the MB_WAIT kind */
 void menu_banner(int kind, const char *who, unsigned ms);
 int menu_call_input(void);   /* 0.3.4: the partner call is held down now: key G (real or injected) while the game window is in front, or the two stick clicks L3+R3 of the local pad */
+int menu_unstuck_key_down(void);   /* the same key / pad mask, apart (one player at a time offline) */
+int menu_unstuck_pad_down(unsigned buttons);
+int menu_puppet_drive(void);
+const char *menu_ini_path(void);
 int menu_unstuck_input(void);   /* rev2_coop.ini unstuck_key / unstuck_pad held now (game thread) */
 int menu_split_keyboard(void);   /* 0.3.4: rev2_coop.ini split_keyboard=1 */
 int menu_split_layout(void);   /* 0.3.4: rev2_coop.ini split_layout=0|1 (splitlay.inc) */

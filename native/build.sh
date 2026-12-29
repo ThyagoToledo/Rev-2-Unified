@@ -11,4 +11,4 @@ mkdir -p "$(dirname "$OUT")"
   menu.c lobby.c lobby_text.c overlay.c gametex.c coopsave.c \
   coop_proto.c coop_net.c coop_steam.c coop_steam_real.c coop_session.c \
   "$ENET/callbacks.c" "$ENET/compress.c" "$ENET/host.c" "$ENET/list.c" "$ENET/packet.c" "$ENET/peer.c" "$ENET/protocol.c" "$ENET/win32.c" \
-  -luser32 -lgdi32 -lkernel32 -lws2_32 -liphlpapi -lole32 -luuid -lwinmm
+  -ladvapi32 -luser32 -lgdi32 -lkernel32 -lws2_32 -liphlpapi -lole32 -luuid -lwinmm
