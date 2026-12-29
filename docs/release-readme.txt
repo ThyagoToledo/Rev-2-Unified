@@ -5,6 +5,11 @@ Network co-op for the story campaign of Resident Evil Revelations 2 (PC, Steam b
 "The Struggle" and "Little Miss", for two players on two PCs, each PC with its own copy of the game and of this mod. Episode 1 is tested from start to end;
 the other episodes were tested stage by stage in the lab, not as complete playthroughs: see "Limits".
 
+New in 0.4.1 (testing)
+- Moira uses the game's weapon wheel (1 to 4, scroll or d-pad); F9 swaps flashlight and last weapon.
+- Keys: F6 help, F7 screenshot without the panels, F10 items and weapons, F11 skills, F12 debug and special log (Steam also uses F12).
+- Skills bought in co-op change that PC's save with no backup from the mod.
+
 What it does
 - The campaign's second character (Claire and Moira in the first half of an episode, Barry and Natalia in the second half; Moira and Evgeny in The Struggle,
   Natalia and Dark Natalia in Little Miss) is played by a second human over the network. Each PC shows its own character full screen; the other player's character is moved from the network.
