@@ -70,8 +70,8 @@ jobs:
         run: gh release upload $env:TAG (Get-Item dist\*.rescript).FullName --clobber
 
       - name: Guardar o artefato
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: rescript
           path: dist/*.rescript
+          archive: false # baixa o proprio .rescript, sem zip; o artefato leva o nome do arquivo
           if-no-files-found: error
