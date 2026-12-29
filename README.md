@@ -174,6 +174,14 @@ A DLL e gerada em `native/build/dinput8.dll` (32-bit, ~1,14 MB). Em seguida, bas
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1 -Version 0.4.1
 ```
 
+### Pacote `.rescript` (REModManager)
+
+Cada release publicada recebe o `rev2-unified-<versao>.rescript` pelo workflow [`rescript.yml`](.github/workflows/rescript.yml). A tag precisa ter o mesmo numero do `R2_VERSION` de `native/r2.h`. Para gerar no seu PC, com a CLI `rescript` instalada e `ZIG` / `ENET` definidos:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-rescript.ps1
+```
+
 ### Executar a bateria de testes offline
 
 ```bash
