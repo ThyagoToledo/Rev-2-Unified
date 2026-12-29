@@ -13,7 +13,7 @@
  * Break / Broken. A co-op change whose actor is the partner's puppet is this PC's replay and is not sent back. Shutters and pair co-op models get the stock press handler's steps before Act. */
 #define SSETMODEL_CELL 0x1581920u
 #include "objsync_logic.h"
-typedef struct { unsigned obj; int a; unsigned b, c; int act; unsigned char used, ok, kind; unsigned seen; os_prop_t prop; unsigned rp_t; unsigned char win_rp; } wsm_t;   /* seen: tick of the last scan that found the object; rp_t: when the partner's press was replayed on it here (os_replay_echo) */
+typedef struct { unsigned obj; int a; unsigned b, c; int act; unsigned char used, ok, kind; unsigned seen; os_prop_t prop; unsigned rp_t; unsigned char win_rp; unsigned open_t; } wsm_t;   /* seen: tick of the last scan that found the object; rp_t: when the partner's press was replayed on it here (os_replay_echo); open_t: when the partner's opening of a plain door was replayed (os_open_echo) */
 static wsm_t g_wsm[192];
 static void os_sm_learn_xf(wsm_t *e, unsigned o);   /* objsync.inc */
 static unsigned pm_sm_fill(unsigned o, int kind, int act, unsigned char *body, unsigned len, unsigned cap);   /* 0.3.2 anim032 (pmot.inc): a skipped lever / board / rock step carries the handle's motion */
@@ -28,7 +28,7 @@ static int g_w_shelf_peer_end;   /* the partner's shelf reached action 7 (os_she
 static unsigned g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_missing, g_w_sm_same, g_w_sm_scan_t, g_w_sm_first, g_w_sm_n, g_w_sm_quiet_until, g_w_sm_throttled, g_w_sm_skipped_coop;
 static unsigned g_w_sm_cap = 192;
 static int g_w_sm_coop;   /* `net w doors coop 1`: co-op set models (uSmCoopBase family) are mirrored too, with the sender's human as the action's actor (stage 6d, research, off by default) */
-static unsigned g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_remodel_skip, g_w_sm_door140_skip, g_w_sm_unsafe_skip;
+static unsigned g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_remodel_skip, g_w_sm_door140_skip, g_w_sm_unsafe_skip, g_w_sm_kicks, g_w_sm_open_kept;
 static unsigned g_w_sm_snap_at, g_w_sm_snap_tx;   /* host: one snapshot of every learned set model 6 s after a level (re)load: a joiner / retry that is behind gets the host's door states */
 
 /* Co-op set models (uSmCoopBase family: uSmDoorCoop, uSmShutterCoop, uSmCoopDemo ...) run player-side events (cSmCoopBaseEventPl_*, started through the player's vtable +0x36C) and need the partner objects: a bare ChangeAction on one
@@ -161,7 +161,7 @@ static void w_sm_scan(int send)
             wsm_t *e = &g_wsm[slot];
             e->seen = now;
             if (e->obj != o) {   /* the object was re-created: learn */
-                e->win_rp = 0;
+                e->win_rp = 0, e->open_t = 0;
                 e->obj = o, e->act = act, e->kind = (unsigned char)w_sm_kind(o), e->ok = !os_is_coop(e->kind);
                 os_sm_learn_xf(e, o);
                 continue;
@@ -171,7 +171,9 @@ static void w_sm_scan(int send)
             e->act = act;
             int win = os_window_echo(e->win_rp, prev, act);
             e->win_rp = 0;
-            if (win || !send || (int)(now - g_w_sm_quiet_until) < 0) continue;
+            int opened = os_open_echo(prev, act, e->open_t, now);
+            if (!os_act_is_open_hand(act)) e->open_t = 0;
+            if (win || opened || !send || (int)(now - g_w_sm_quiet_until) < 0) continue;
             int actor = os_is_coop(e->kind) || os_is_move(e->kind) ? w_sm_actor_rel(o) : OS_ACT_NONE;
             if (os_replay_echo(e->kind, act, actor, e->rp_t, now)) {   /* our own replay of the partner's press, whatever the action instance says (osPB 07:22:56) */
                 g_w_sm_echo_skip++;
@@ -233,6 +235,22 @@ static void w_sm_tick(void)
         }
         r2_log(W_LOG "door snapshot sent: %u set model states", g_w_sm_snap_tx);
     }
+}
+
+/* Which way a plain door swings: bit 0 of +0x37B8, set by the opening's start from the side its actor stands on (0x74F940 -> 0x780CF0). Our replay has no actor, so the door kept
+ * whatever side it had. The partner's character stands at the door here too: the same two engine calls with its position */
+#define W_DOOR_SIDE_DIST 400.0f
+static void w_sm_door_side(unsigned o)
+{
+    unsigned p = g_rem_slot >= 0 ? player_obj(g_rem_slot) : 0;
+    if (!p) return;
+    static float pos[4];
+    pos[0] = rdf(p + 0x40), pos[1] = rdf(p + 0x44), pos[2] = rdf(p + 0x48), pos[3] = 0;
+    float dx = pos[0] - rdf(o + 0x40), dy = pos[1] - rdf(o + 0x44), dz = pos[2] - rdf(o + 0x48);
+    if (!(dx * dx + dy * dy + dz * dz < W_DOOR_SIDE_DIST * W_DOOR_SIDE_DIST)) return;   /* a door the story opened, or a copy that is not there yet */
+    unsigned s[2] = {o, (unsigned)pos}, side[2] = {o, 0};
+    side[1] = do_call(2, 0x74F940, s, 2) & 0xFFu;
+    if (side[1] <= 1) do_call(2, 0x780CF0, side, 2);
 }
 
 static void w_sm_event(const cp_event *e)
@@ -314,6 +332,14 @@ static void w_sm_event(const cp_event *e)
                act_fn == 0x81BC40u ? (plan == OS_RP_FULL ? "the stock press steps + Act" : "the Act virtual") : "the bare event start", ovr ? ", mAccessType held at 0" : "", (int)rd32(o + 0x1A54));
         return;
     }
+    if (!coop && os_act_is_open_kick(act)) {   /* objsync_logic.h os_kick_act: the partner kicked a door open */
+        int hand = os_kick_act(w_sm_act_dti(o, act), w_sm_act_dti(o, 4), act);
+        if (hand != act) {
+            char kcn[100];
+            if ((int)g_w_sm_applied < g_w_sm_log) r2_log(W_LOG "DOOR: (%d,%u,%u) %s: the partner's kick (action %d) needs its actor here, the door plays the opening by hand (%d)", a, b, c, w_class(o, kcn, sizeof kcn), act, hand);
+            act = hand, g_w_sm_kicks++;
+        }
+    }
     unsigned class_dti = 0;
     if (!coop) {   /* stage 10: push boxes / carried objects: only what needs no actor (os_door_apply) */
         int la = os_is_move(kind) ? w_sm_actor_rel(o) : OS_ACT_NONE;
@@ -386,6 +412,11 @@ static void w_sm_event(const cp_event *e)
         wr(action + 0xC, &actor, 4);
         g_w_sm_coop_applied++;
     }
+    wsm_t *own = coop || act != 2 ? NULL : w_sm_entry(a, b, c);
+    if (own && own->obj == o && os_open_running(act, (int)rd32(o + 0x1A54), own->open_t, GetTickCount())) {
+        g_w_sm_open_kept++;
+        return;
+    }
     if (!coop && scene_door_veto(o, (int)rd32(o + 0x1A54), act, a, b, c)) return;   /* scene032 (scene.inc): a scene set model (uSmPlayerDemo / uSmOtherDemo) moves only forward */
     if ((int)rd32(o + 0x1A54) == act) {
         g_w_sm_same++;
@@ -402,12 +433,14 @@ static void w_sm_event(const cp_event *e)
         unsigned flags = rd32(o + 0x4530) | OS_BOX_NO_DROP;
         wr(o + 0x4530, &flags, 4);
     }
+    int opening = !coop && os_act_is_open_hand(act) && w_sm_act_dti(o, act) == OS_DTI_OPEN_HAND;
+    if (opening) w_sm_door_side(o);
     g_w_replay++;
     do_call(2, fn, args, 6);
     g_w_replay--;
     int after = (int)rd32(o + 0x1A54);
     for (int j = 0; j < (int)g_w_sm_cap; j++)   /* the scan must not send what this replay changed */
-        if (g_wsm[j].used && g_wsm[j].a == a && g_wsm[j].b == b && g_wsm[j].c == c) g_wsm[j].act = after, g_wsm[j].win_rp = act != asked;
+        if (g_wsm[j].used && g_wsm[j].a == a && g_wsm[j].b == b && g_wsm[j].c == c) g_wsm[j].act = after, g_wsm[j].win_rp = act != asked, g_wsm[j].open_t = !opening ? 0 : GetTickCount() ? GetTickCount() : 1;
     g_w_sm_applied++;
     if ((int)g_w_sm_applied < g_w_sm_log) r2_log(W_LOG "DOOR applied: %s layout (%d,%u,%u) action %d -> %d (asked %d, sender had %d before)", w_class(o, cn, sizeof cn), a, b, c, before, after, asked, prev);
 }
@@ -550,7 +583,7 @@ static void w_sm_command(const char *arg, char *out, int size)
     o += snprintf(out + o, size - o, "doors: sync %s, learned %u, sent %u, received %u (applied %u, already same %u, object missing %u), throttled %u, co-op set models skipped %u", g_w_sm_sync ? "on" : "off", g_w_sm_first, g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_same, g_w_sm_missing, g_w_sm_throttled, g_w_sm_skipped_coop);
     o += snprintf(out + o, size - o, "; co-op mirror %s (mode %d: 2 = stock press steps for shutters / pair co-op, 3 = for all; sent %u, received %u, applied %u, full press %u, refused here %u, echoes not sent %u, alias %u, access held %u (switch %d))",
                   g_w_sm_coop ? "ON" : "off", g_w_sm_coop, g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_full, g_w_sm_replay_refused, g_w_sm_echo_skip, g_w_sm_alias, g_w_sm_access_ovr, g_w_sm_access);
-    o += snprintf(out + o, size - o, "; movable set models: actions not sent %u, not replayed %u; weapon bench actions not replayed %u; uSm0140 action 5 skipped %u; unsafe replays skipped %u; cabinet hand-over %s (second presses sent %u, received %u, replayed %u, dropped %u, waits %u)", g_w_sm_move_skip, g_w_sm_move_refused, g_w_sm_remodel_skip, g_w_sm_door140_skip, g_w_sm_unsafe_skip, g_r2r_on ? "on" : "off", g_r2r_tx, g_r2r_rx, g_r2r_applied, g_r2r_dropped, g_r2r_waited);
+    o += snprintf(out + o, size - o, "; movable set models: actions not sent %u, not replayed %u; weapon bench actions not replayed %u; uSm0140 action 5 skipped %u, kicked doors opened by hand %u, open poses left to the running opening %u; unsafe replays skipped %u; cabinet hand-over %s (second presses sent %u, received %u, replayed %u, dropped %u, waits %u)", g_w_sm_move_skip, g_w_sm_move_refused, g_w_sm_remodel_skip, g_w_sm_door140_skip, g_w_sm_kicks, g_w_sm_open_kept, g_w_sm_unsafe_skip, g_r2r_on ? "on" : "off", g_r2r_tx, g_r2r_rx, g_r2r_applied, g_r2r_dropped, g_r2r_waited);
     if (!strncmp(arg, "info", 4)) {   /* net w doors info <a> <b> <c>: the set model and its embedded action object (+0x1A38): words 0..0x30 and the class chain */
         int a = 0;
         unsigned b = 0, c = 0;

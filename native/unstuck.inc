@@ -232,7 +232,7 @@ static void us_on_event(const cp_event *e)
     unsigned p = player_obj(g_rem_slot);
     if (e->len < 1 || g_state != G_RUN || !p || p == player_obj(g_my_slot)) return;
     pa_guard_reset(&g_pa);
-    g_pup_script_since = 0, g_pup_have = 0;   /* the next sample teleports the puppet and picks its action anew */
+    g_pup_script_since = g_pup_held_last = 0, g_pup_have = 0;   /* the next sample teleports the puppet and picks its action anew */
     unsigned act = rd32(p + 0x1A54), held = (rd32(p + 0x7900) & GLUE_HOLD_FLAG) != 0;   /* held by an enemy HERE: left to the grab */
     if (act == 0x80000000u && !held) us_change_action(p, 0u, 1u, 0u);
     g_us_rx++;

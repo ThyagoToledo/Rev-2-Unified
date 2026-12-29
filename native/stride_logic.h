@@ -46,6 +46,23 @@ static inline uint8_t sd_next(uint8_t cur, uint32_t action, uint8_t net, float b
 #endif
 }
 
+/* the receiver: the next +0x7A48, the seconds the character has been dashing. The controller leaves the dash start (state 8, a short motion) for the continuous run (state 9) only
+ * when this timer passes [sPlayer + 0x104] (0x727062), and plays the run stop only past [sPlayer + 0x108] (0x7270C2). The engine adds the frame time to it (0x7245C4) while the
+ * stride is a dash, the state is neither 0 nor 0xA, and bit 0 of the command word +0x78F8 (the stick is moved) is set. Nobody sets that bit on a campaign puppet (the Raid receiver
+ * 0xB416F0 does), so the puppet stayed in the dash start for the whole run. The bit is read by many action updates: the timer is fed instead, under the engine's own conditions. */
+static inline float sd_next_dash_t(float t, uint32_t state, uint32_t cls, uint8_t net, uint32_t cmd, float frame)
+{
+#ifdef SD_MODEL_BEFORE_DASHTIME
+    (void)state, (void)cls, (void)net, (void)cmd, (void)frame;
+    return t;
+#else
+    if (net != SD_DASH || (cls != SD_DASH_START && cls != SD_DASH) || state == 0u || state == 0xAu) return t;
+    if (cmd & 1u) return t;   /* the engine counts by itself */
+    if (!(frame > 0.0f && frame < 1000.0f) || !(t >= 0.0f && t < 100000.0f)) return t;
+    return t + frame;
+#endif
+}
+
 /* the receiver: the next +0x7958, in [-180, 180]. The engine wraps angles by adding 360 in a loop: a garbage float from the wire must not get there. */
 static inline float sd_next_dir(float cur, float aim, float base)
 {

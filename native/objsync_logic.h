@@ -180,6 +180,43 @@ static int os_act_class_allow(unsigned dti, int act)
 #endif
 }
 
+/* A kicked door (cSmDoorAct_OpenKick, 5 / 15 / 16) was skipped here, because it crashes without its actor (0x77C915), and only its end pose 2 came a second later: the partner saw a
+ * closed door jump open while the character had long finished the kick. The engine itself answers a kick with the opening by hand on doors that cannot be kicked (0x77B7C2:
+ * bit 20 of +0x4350 -> ChangeAction 4), and that one needs no actor: played instead. dti_of_4 = the class of entry 4 of this door's table */
+#define OS_DTI_OPEN_KICK 0x156CFA4u
+static int os_act_is_open_kick(int act) { return act == 5 || act == 15 || act == 16; }
+static int os_kick_act(unsigned dti, unsigned dti_of_4, int act)
+{
+#ifdef OS_MODEL_BEFORE_KICK
+    (void)dti, (void)dti_of_4;
+    return act;
+#else
+    return dti == OS_DTI_OPEN_KICK && os_act_is_open_kick(act) && dti_of_4 == OS_DTI_OPEN_HAND ? 4 : act;
+#endif
+}
+/* The open pose (2) that arrives while this copy is still opening cut the motion: a kick takes the owner half the time of our opening, and a late packet did the same to an opening by
+ * hand. OpenHand ends in the pose by itself (0x77C7A6): nothing to do */
+#define OS_OPEN_ECHO_MS 6000u   /* the longest an opening may take; after it the partner's pose is applied as before */
+static int os_open_running(int act, int local_act, unsigned rp_t, unsigned now)   /* rp_t = when this copy's opening was replayed for the partner (0 = it is not a replay) */
+{
+#ifdef OS_MODEL_BEFORE_KICK
+    (void)act, (void)local_act, (void)rp_t, (void)now;
+    return 0;
+#else
+    return rp_t != 0 && act == 2 && os_act_is_open_hand(local_act) && now - rp_t < OS_OPEN_ECHO_MS;
+#endif
+}
+/* the end of an opening that was the partner's is not news for them (they may have closed the door since) */
+static int os_open_echo(int prev, int act, unsigned rp_t, unsigned now)
+{
+#ifdef OS_MODEL_BEFORE_KICK
+    (void)prev, (void)act, (void)rp_t, (void)now;
+    return 0;
+#else
+    return rp_t != 0 && act == 2 && os_act_is_open_hand(prev) && now - rp_t < OS_OPEN_ECHO_MS;
+#endif
+}
+
 /* an opening that arrives at a copy already open / opening would close the door and open it again */
 static int os_open_stale(unsigned dti, int local_act) { return dti == OS_DTI_OPEN_HAND && (local_act == 2 || os_act_is_open_hand(local_act)); }
 
