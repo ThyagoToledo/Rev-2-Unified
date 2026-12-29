@@ -9,6 +9,10 @@
 
 /* proxy.c: log, environment, import-table and vtable patches, safe reads */
 void r2_log(const char *fmt, ...);
+void r2_event(const char *fmt, ...);   /* one of the last actions, kept for the special log (report_logic.h) */
+void r2_events_copy(void *rp_ring_out);
+void r2_events_clear(void);
+const char *r2_log_path(void);
 int r2_env(const char *name, char *out, int size);
 void *r2_patch_iat(const char *dll, const char *func, void *hook);   /* returns the previous pointer; remembered for r2_iat_check */
 void *r2_patch_vtable(void *obj, int index, void *hook);
@@ -61,9 +65,12 @@ int inject_apply_data(int dev_kind, void *buf, unsigned objsize, unsigned *count
 int inject_vk_down(int vk);
 void inject_vk_from_dik(int dik, int *vk);
 
-/* d3d.c: Direct3D 9 creation/device/Present hooks, screenshots (F11, console "shot", REV2_SHOTS) */
+/* d3d.c: Direct3D 9 creation/device/Present hooks, screenshots (F7, console "shot", REV2_SHOTS) */
 void d3d_install(void);
 void d3d_request_shot(void);
+void d3d_request_clean_shot(char *name, int size);   /* a frame without the mod's overlays (as F7); name = the file it will be */
+const char *d3d_shot_dir(void);
+int menu_shot_key(void);             /* menu.c: rev2_coop.ini shot_key (virtual key, 0 off) */
 void d3d_request_burst(int n, int ms);
 void d3d_devreset_request(int n);   /* test: the next Present makes n Reset calls answer DEVICELOST (console `devreset <n>`) */
 void console_shake_tick(void);

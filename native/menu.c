@@ -102,7 +102,8 @@ static void wr32(unsigned a, unsigned v) { wr_data(a, &v, 4); }
 /* ------------------------------------------------------------------ state */
 static int g_us_vk = US_DEFAULT_VK;   /* rev2_coop.ini unstuck_key (unstuck_logic.h) */
 static unsigned g_us_pad = US_DEFAULT_PAD;
-static int g_pn_vk = PN_VK_DEFAULT;   /* rev2_coop.ini panel_key (panel_logic.h) */
+static int g_keys[PN_K_COUNT] = {PN_VK_DEFAULT, PN_VK_HELP, PN_VK_SHOT, PN_VK_SKILLS, PN_VK_DEBUG};   /* rev2_coop.ini panel_key, help_key, ... (panel_logic.h) */
+static const char *const k_key_names[PN_K_COUNT] = {"panel_key", "help_key", "shot_key", "skills_key", "debug_key"};
 static unsigned g_pn_pad = PN_PAD_DEFAULT;
 static int g_split_kb;   /* 0.3.4: rev2_coop.ini split_keyboard=1 (kbsplit.inc) */
 static int g_puppet_drive;   /* rev2_coop.ini puppet_drive=0|1 (coop_game.inc apply_remote) */
@@ -240,7 +241,11 @@ static void settings_load(void)
         else if (!_stricmp(k, "enabled")) g_enabled = atoi(v) != 0;
         else if (!_stricmp(k, "unstuck_key")) g_us_vk = us_key_parse(v);
         else if (!_stricmp(k, "unstuck_pad")) g_us_pad = us_pad_parse(v);
-        else if (!_stricmp(k, "panel_key")) g_pn_vk = pn_key_parse(v);
+        else if (!_stricmp(k, "panel_key")) g_keys[PN_K_ITEMS] = pn_key_parse(v, PN_VK_DEFAULT);
+        else if (!_stricmp(k, "help_key")) g_keys[PN_K_HELP] = pn_key_parse(v, PN_VK_HELP);
+        else if (!_stricmp(k, "shot_key")) g_keys[PN_K_SHOT] = pn_key_parse(v, PN_VK_SHOT);
+        else if (!_stricmp(k, "skills_key")) g_keys[PN_K_SKILLS] = pn_key_parse(v, PN_VK_SKILLS);
+        else if (!_stricmp(k, "debug_key")) g_keys[PN_K_DEBUG] = pn_key_parse(v, PN_VK_DEBUG);
         else if (!_stricmp(k, "panel_pad")) g_pn_pad = pn_pad_parse(v);
         else if (!_stricmp(k, "split_keyboard")) g_split_kb = atoi(v) != 0;
         else if (!_stricmp(k, "split_layout")) g_split_layout = atoi(v) == 1 ? 1 : 0;
@@ -251,6 +256,7 @@ static void settings_load(void)
         else if (!_stricmp(k, "enemy_hp_mult")) { int x = atoi(v); g_enemy_hp_mult = x < 100 ? 100 : x > 250 ? 250 : x; }
     }
     fclose(f);
+    pn_keys_resolve(g_keys, g_us_vk);
     if (!g_loot_mode) g_set.sflags |= (int)LT_SESS_SHARED;
 }
 
@@ -273,9 +279,13 @@ static void settings_save(const lobby_settings *s)
     char us_key[8];
     us_key_name(g_us_vk, us_key, sizeof us_key);
     fprintf(f, "; free my stuck character (hold 1 s; 3 s also moves to the partner): unstuck_key=F1..F12, a letter, a digit or off; unstuck_pad=XInput button mask (0x0380 = LB+RB+R3, 0 off)\r\nunstuck_key=%s\r\nunstuck_pad=0x%04X\r\n", us_key, g_us_pad);
-    char pn_key[8];
-    pn_key_name(g_pn_vk, pn_key, sizeof pn_key);
-    fprintf(f, "; the campaign panel (ammo, weapons, god mode): panel_key=F1..F12 (not F9/F11), a letter, a digit or off; panel_pad=XInput button mask (0x0042 = L3 + d-pad down, 0 off)\r\npanel_key=%s\r\npanel_pad=0x%04X\r\n", pn_key, g_pn_pad);
+    fprintf(f, "; the mod's keys: panel_key (items, weapons, god mode), help_key, shot_key (screenshot without panels), skills_key, debug_key = F1..F12 (not F8/F9), a letter, a digit or off; panel_pad=XInput button mask (0x0042 = L3 + d-pad down, 0 off)\r\n");
+    for (int i = 0; i < PN_K_COUNT; i++) {
+        char key[8];
+        pn_key_name(g_keys[i], key, sizeof key);
+        fprintf(f, "%s=%s\r\n", k_key_names[i], key);
+    }
+    fprintf(f, "panel_pad=0x%04X\r\n", g_pn_pad);
     fprintf(f, "; the game's own split screen on one PC: split_keyboard=1 = player 1 plays with the keyboard and the mouse, player 2 joins with ONE gamepad (its Start button) (0.3.4; REV2_SPLITKB=0|1 overrides it)\r\nsplit_keyboard=%d\r\n", g_split_kb);
     fprintf(f, "; the game's own split screen on one PC: split_layout=0 the game's own two views (top and bottom), 1 side by side (0.3.4; also a row of the pause menu's co-op page; REV2_SPLITLAYOUT=0|1 overrides it)\r\nsplit_layout=%d\r\n", g_split_layout);
     fprintf(f, "; the host's downed / revive rule (also a row in the room): downed=1 on, downed_bleed=0..3 (60 s, 30 s, 120 s, never)\r\ndowned=%d\r\ndowned_bleed=%d\r\n", s->sflags & 1, (s->sflags >> 1) & 3);
@@ -288,7 +298,10 @@ static void settings_save(const lobby_settings *s)
 }
 
 int menu_p2_guns(void) { return g_p2_guns; }
-int menu_panel_key(void) { return g_pn_vk; }
+int menu_window_key(int k) { return k >= 0 && k < PN_K_COUNT ? g_keys[k] : 0; }
+int menu_shot_key(void) { return g_keys[PN_K_SHOT]; }
+const char *menu_host_address(void) { return g_set.ip; }
+void menu_unstuck_name(char *out, int size) { us_key_name(g_us_vk, out, (size_t)size); }
 unsigned menu_panel_pad(void) { return g_pn_pad; }
 int menu_loot_mode(void) { return g_loot_mode; }
 int menu_ammo_mult(void) { return g_ammo_mult; }

@@ -26,6 +26,7 @@
 #include "chain_logic.h"
 #include "gate_logic.h"
 #include "crashlog_logic.h"
+#include "report_logic.h"
 
 typedef HRESULT (WINAPI *DirectInput8Create_t)(HINSTANCE, DWORD, REFIID, LPVOID *, LPUNKNOWN);
 static DirectInput8Create_t real_DirectInput8Create;
@@ -36,6 +37,46 @@ static char exe_sha[65];
 static const char *exe_name = "";
 static int exe_caveat;
 static FILE *log_fp;
+static rp_ring events;
+static SRWLOCK events_lock = SRWLOCK_INIT;
+
+static void event_push(const char *text)
+{
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    char line[RP_TEXT];
+    snprintf(line, sizeof line, "%02d:%02d:%02d %s", t.wHour, t.wMinute, t.wSecond, text);
+    AcquireSRWLockExclusive(&events_lock);
+    rp_push(&events, line);
+    ReleaseSRWLockExclusive(&events_lock);
+}
+
+void r2_event(const char *fmt, ...)
+{
+    char text[RP_TEXT];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof text, fmt, ap);
+    va_end(ap);
+    event_push(text);
+    r2_log("event: %s", text);
+}
+
+void r2_events_copy(void *ring)
+{
+    AcquireSRWLockShared(&events_lock);
+    memcpy(ring, &events, sizeof events);
+    ReleaseSRWLockShared(&events_lock);
+}
+
+void r2_events_clear(void)
+{
+    AcquireSRWLockExclusive(&events_lock);
+    memset(&events, 0, sizeof events);
+    ReleaseSRWLockExclusive(&events_lock);
+}
+
+const char *r2_log_path(void) { return log_path; }
 
 /* O2 (Rev2CoopPlus): keep the log handle open across lines to avoid per-line CreateFile/CloseHandle syscalls.
  * Flush on every line so crash diagnostics remain durable in OS page cache. */
@@ -58,6 +99,16 @@ void r2_log(const char *fmt, ...)
         fflush(log_fp);
     }
     LeaveCriticalSection(&log_lock);
+    char seen[RP_TEXT - 16];
+    va_list again;
+    va_start(again, fmt);
+    vsnprintf(seen, sizeof seen, fmt, again);
+    va_end(again);
+    if (rp_is_error(seen)) {   /* the mod's own errors belong in the special log */
+        char text[RP_TEXT];
+        snprintf(text, sizeof text, "erro do mod: %s", seen);
+        event_push(text);
+    }
 }
 
 static void r2_log_close(void)
