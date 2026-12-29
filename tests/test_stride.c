@@ -106,12 +106,34 @@ static void test_direction(void)
     CHECK(sd_next_dir(12.0f, 1e30f, 0.0f) == 12.0f);
 }
 
+/* the engine's controller in the dash (0x727062: start -> continuous run past [sPlayer+0x104]; its own counter needs the stick bit a campaign puppet never has) */
+static void test_dash_time(void)
+{
+    const float frame = 1.0f / 60.0f, need = 0.4f;
+    float t = 0;
+    uint32_t state = 8, cls = SD_DASH_START;
+    int frames = 0;
+    for (; frames < 120 && state == 8; frames++) {
+        t = sd_next_dash_t(t, state, cls, SD_DASH, 0, frame);
+        if (t >= need) state = 9, cls = SD_DASH;
+    }
+    CHECK(state == 9 && frames >= 23 && frames <= 26);
+    CHECK(sd_next_dash_t(t, 9, SD_DASH, SD_DASH, 0, frame) > t);          /* counted on: the run stop needs it */
+    CHECK(sd_next_dash_t(0.1f, 8, SD_DASH_START, SD_DASH, 1, frame) == 0.1f);   /* the engine counts itself (Raid): not twice */
+    CHECK(sd_next_dash_t(0.1f, 8, SD_DASH_START, SD_RUN, 0, frame) == 0.1f);    /* the owner trots */
+    CHECK(sd_next_dash_t(0.1f, 8, SD_DASH_START, 0, 0, frame) == 0.1f);
+    CHECK(sd_next_dash_t(0.1f, 0, SD_DASH, SD_DASH, 0, frame) == 0.1f && sd_next_dash_t(0.1f, 0xA, SD_DASH, SD_DASH, 0, frame) == 0.1f);   /* the engine's own two exceptions */
+    CHECK(sd_next_dash_t(0.1f, 5, SD_RUN, SD_DASH, 0, frame) == 0.1f);
+    CHECK(sd_next_dash_t(0.1f, 8, SD_DASH, SD_DASH, 0, NAN) == 0.1f && sd_next_dash_t(0.1f, 8, SD_DASH, SD_DASH, 0, -1.0f) == 0.1f);
+}
+
 int main(void)
 {
     test_receiver();
     test_direction();
     test_wire();
     test_dash();
+    test_dash_time();
     printf("test_stride: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

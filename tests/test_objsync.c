@@ -859,6 +859,28 @@ static void t_shelf_turn(void)
     CHECK(os_shelf_turn_step(&done, &ok) == 1);
 }
 
+/* kicked doors: log 2026-12-28 19:16:20.883 (100,160,108) 1 -> 5, 19:16:21.918 5 -> 2: the partner saw nothing for 1 s, then an open door */
+static void t_kick(void)
+{
+    const unsigned KICK = 0x156CFA4u, HAND = 0x156CEC0u, WAIT = 0x156CFC4u;
+    static const int kicks[3] = {5, 15, 16};
+    for (int i = 0; i < 3; i++) {
+        int a = os_kick_act(KICK, HAND, kicks[i]);
+        CHECK(a == 4 && os_act_class_allow(HAND, a) && os_door_apply(OS_DOOR_BREAK_OP, a, OS_ACT_NONE));
+        CHECK(os_kick_act(KICK, 0, kicks[i]) == kicks[i]);      /* no opening by hand in this door's table: skipped as before */
+        CHECK(os_kick_act(0, HAND, kicks[i]) == kicks[i]);
+        CHECK(!os_act_class_allow(KICK, kicks[i]));             /* the kick itself never runs without its actor */
+    }
+    CHECK(os_kick_act(HAND, HAND, 4) == 4 && os_kick_act(WAIT, HAND, 2) == 2 && os_kick_act(KICK, HAND, 6) == 6);
+    CHECK(os_open_stale(HAND, 4));   /* a kick on a door already open(ing) here does not open it twice */
+    /* the open pose does not cut the running opening, and the opening's own end is not sent back */
+    CHECK(os_open_running(2, 4, 1000, 2000) && os_open_running(2, 17, 1000, 6900));
+    CHECK(!os_open_running(2, 4, 1000, 7100));   /* it hangs: the pose is applied */
+    CHECK(!os_open_running(2, 4, 0, 2000));      /* this PC's own opening */
+    CHECK(!os_open_running(2, 1, 1000, 2000) && !os_open_running(1, 4, 1000, 2000) && !os_open_running(7, 4, 1000, 2000));
+    CHECK(os_open_echo(4, 2, 1000, 3000) && !os_open_echo(4, 2, 0, 3000) && !os_open_echo(1, 2, 1000, 3000) && !os_open_echo(4, 1, 1000, 3000) && !os_open_echo(4, 2, 1000, 9000));
+}
+
 int main(void)
 {
     t_kinds();
@@ -880,6 +902,7 @@ int main(void)
     t_door140();
     t_allowlist();
     t_actclass();
+    t_kick();
     t_shelf_ambush();
     t_shelf_scene();
     t_shelf_turn();

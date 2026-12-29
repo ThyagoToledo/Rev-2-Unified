@@ -235,6 +235,16 @@ static void drive_bit(void)
     CHECK(pa_drive_flags(0x80004u) == 0x4u && pa_drive_flags(0x0u) == 0u);
 }
 
+/* a co-op door: the copy of the partner finishes its opening when the partner was through a moment earlier; a grab does not */
+static void script_tail(void)
+{
+    CHECK(pa_script_keep(1, 9000, 0, 0) == 1 && pa_script_keep(0, 100, PA_NONE, 0) == 1);
+    CHECK(pa_script_keep(0, 4000, 16, 0) == 1 && pa_script_keep(0, 4000, PA_SCRIPT_TAIL_MS - 1, 0) == 1);
+    CHECK(pa_script_keep(0, 4000, PA_SCRIPT_TAIL_MS, 0) == 0);
+    CHECK(pa_script_keep(0, 4000, 16, 1) == 0);
+    CHECK(pa_script_keep(0, 4000, PA_NONE, 0) == 0);
+}
+
 int main(void)
 {
     test_mask();
@@ -245,6 +255,7 @@ int main(void)
     test_p2();
     test_reset();
     drive_bit();
+    script_tail();
     printf("test_combat3: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -569,6 +569,61 @@ static void test_loco_blend(void)
     CHECK(pa_loco_blend(3, 0, 15.0f, 600, 0) == 0.0f);                    /* stale dt: 0 */
 }
 
+/* the hold's own idle pose, and the collision sweep of the body on a ladder / in a fall */
+static void test_hold_reset(void)
+{
+    pm_rx_t r;
+    uint8_t why;
+    pm_rx_reset(&r);
+    CHECK(rx(&r, 0x1000, 68, 1, 1000) == PM_RX_ENTER);
+    CHECK(pm_rx_hold(&r, 3, 1000) == 1);
+    pm_layer_in in = lin(0x67E, 0x338, 1000);
+    CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_SET && !(r.hold_reset & 1u));
+    in = lin(0x67E, 0x300, 1016);   /* the start of action 0 ran: idle (log 19:17:06.660: answered 66 ms later) */
+    CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_SET && (r.hold_reset & 1u) && r.resets[0] == 0);
+    in = lin(0x67E, 0x67E, 1032);
+    CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_KEEP && !(r.hold_reset & 1u));
+    /* still no endless fight: two free answers, then the old rule */
+    pm_rx_reset(&r);
+    CHECK(rx(&r, 0x1000, 72, 1, 2000) == PM_RX_ENTER && pm_rx_hold(&r, 3, 2000) == 1);
+    unsigned sets = 0;
+    for (unsigned t = 2000; t < 4000; t += 16) {
+        in = lin(0x40A, 0x0AA, t);
+        sets += pm_layer_plan(&r, 0, &in, &why) == PM_L_SET;
+    }
+    CHECK(sets == 1 + PM_HOLD_FREE_N + PM_RESET_MAX && r.n_gaveup == 1);
+    /* the puppet was in action 0 already: no hold, nothing expected */
+    pm_rx_reset(&r);
+    CHECK(rx(&r, 0x1000, 72, 1, 3000) == PM_RX_ENTER && pm_rx_hold(&r, 0, 3000) == 0);
+    in = lin(0x40A, 0x001, 3000);
+    CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_SET);
+    in = lin(0x40A, 0x0AA, 3016);
+    CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_NONE);
+}
+static void test_sweep(void)
+{
+    static const uint32_t moves[] = {55, 57, 58, 63, 68, 69, 72, 75, 78, 81, 83, 85};
+    pm_rx_t r;
+    for (unsigned i = 0; i < sizeof moves / sizeof *moves; i++) {
+        pm_rx_reset(&r);
+        uint32_t b = 0;
+        int w = pm_sweep_want(&r, 1, moves[i], b, 0);
+        CHECK(w == 1);
+        b = 0;   /* the start of the hold's action 0 cleared it (0x6FEF50): set again */
+        CHECK(pm_sweep_want(&r, 1, moves[i], b, 0) == 1);
+        CHECK(pm_sweep_want(&r, 1, moves[i], 1, 0) == -1);
+        CHECK(pm_sweep_want(&r, 1, 0, 1, 0) == 0);    /* the owner stands at the top, the mirror goes on: the floor is back */
+        CHECK(pm_sweep_want(&r, 1, 0, 0, 0) == -1);
+    }
+    pm_rx_reset(&r);
+    CHECK(pm_sweep_want(&r, 1, 72, 0, 0) == 1 && pm_sweep_want(&r, 0, 3, 1, 0) == 0 && pm_sweep_want(&r, 0, 3, 1, 0) == -1);   /* the exit, once */
+    pm_rx_reset(&r);
+    CHECK(pm_sweep_want(&r, 1, 72, 0, 0) == 1 && pm_sweep_want(&r, 0, 72, 1, 1) == -1 && !r.sweep_off);   /* an event of this PC took the puppet: its byte */
+    pm_rx_reset(&r);
+    static const uint32_t others[] = {PM_INT_MIN, 0, 1, 42, 84, 100, 104, 126, 127};
+    for (unsigned i = 0; i < sizeof others / sizeof *others; i++) CHECK(pm_sweep_want(&r, 1, others[i], 0, 0) == -1 && pm_sweep_want(&r, 1, others[i], 1, 0) == -1);   /* never ours: never cleared */
+}
+
 int main(void)
 {
     pa_anim_defaults(g_bits);
@@ -582,6 +637,8 @@ int main(void)
     test_timelines();
     test_exit_cleanup_and_ctrl();
     test_loco_blend();
+    test_hold_reset();
+    test_sweep();
     printf("test_pmot: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -178,6 +178,24 @@ static inline float pa_loco_blend(uint32_t action, uint8_t net_move, float step_
     return b;
 }
 
+/* The puppet stands in a scripted action (INT_MIN) of this PC: 1 = leave it there, 0 = its owner's action may be put over it. held = the owner is scripted too, in_ms = how long the
+ * puppet has been in it, free_ms = how long the owner has been out of it (PA_NONE: it never was in it), enemy = the puppet is held by an enemy here.
+ * A co-op door runs its own chain on each PC, and the partner's press starts it here one trip later than there: the owner is through while this copy still opens the door. The
+ * owner's walk was put over it in that same frame (the 1.5 s count from the start of the press, which waits for the other player), so the character left the animation early. The copy
+ * may finish for PA_SCRIPT_TAIL_MS. A grab is not extended: qte_puppet_step ends it with its owner. */
+#define PA_SCRIPT_MIN_MS 1500u
+#define PA_SCRIPT_TAIL_MS 600u
+static inline int pa_script_keep(int held, uint32_t in_ms, uint32_t free_ms, int enemy)
+{
+    if (held || in_ms < PA_SCRIPT_MIN_MS) return 1;
+#ifndef PA_MODEL_BEFORE_TAIL
+    if (!enemy && free_ms != PA_NONE && free_ms < PA_SCRIPT_TAIL_MS) return 1;
+#else
+    (void)free_ms, (void)enemy;
+#endif
+    return 0;
+}
+
 /* +0x3990: bit 0 a move is pending (FUN_00ADCA10), bit 19 makes the player update (FUN_00708D30) apply it; never left without a pending move */
 #define PA_MOVE_PENDING 0x1u
 #define PA_MOVE_APPLY 0x80000u

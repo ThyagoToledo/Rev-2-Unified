@@ -15,6 +15,7 @@
 #include <string.h>
 #include "coop_proto.h"
 #include "pupanim_logic.h"
+#include "glide_logic.h"
 #include "objsync_logic.h"
 
 #define PM_LAYERS 16
@@ -28,6 +29,8 @@
 #define PM_TAIL_LOST_MS 500u     /* motion mode ends when no tail came this long */
 #define PM_RESET_MAX 4u          /* re-sets of one layer and id after the puppet changed it, then the layer is left to the puppet (no fight) */
 #define PM_RESET_GAP_MS 50u      /* and not sooner than this after the previous set */
+#define PM_HOLD_FREE_MS 200u     /* after the hold: the start of the puppet's own action 0 runs later in the frame and puts its idle pose over our motions: that one is expected */
+#define PM_HOLD_FREE_N 2u        /* and answered at once, this many times per layer, without using up PM_RESET_MAX */
 #define PM_HOLD_RETRY_MS 1000u   /* the hold (ChangeAction 0) again at most once a second */
 #define PM_RATE_DEF 0.03f        /* frames per ms at speed 1 until a rate was measured from the owner's samples */
 #define PM_RATE_MAX 0.2f
@@ -129,6 +132,9 @@ typedef struct {
     uint16_t set_id[PM_LAYERS];   /* what this mirror set last on the layer (PM_NO_ID: stopped / nothing) */
     uint32_t set_t[PM_LAYERS];
     uint8_t resets[PM_LAYERS];
+    uint8_t hold_free[PM_LAYERS]; /* expected resets left after the last hold (PM_HOLD_FREE_*) */
+    uint32_t hold_reset;          /* bit l: the last SET of this layer answered the hold's own idle pose: it is blended in like a first set */
+    int sweep_off;                /* player +0x41F4 is 1 because of us */
     uint16_t refused_id[PM_LAYERS];   /* the target this layer refused or gave up: not tried again until the owner's id changes */
     uint8_t stop_gaveup[PM_LAYERS];   /* the puppet keeps filling a layer the owner has empty: left to it until the owner plays that layer */
     uint32_t touched;             /* layers set or stopped in this episode */
@@ -146,8 +152,8 @@ typedef struct {
 static inline void pm_rx_episode(pm_rx_t *r)
 {
     for (unsigned l = 0; l < PM_LAYERS; l++)
-        r->set_id[l] = r->refused_id[l] = r->r_id[l] = PM_NO_ID, r->set_t[l] = 0, r->resets[l] = 0, r->stop_gaveup[l] = 0, r->rate[l] = 0, r->r_t[l] = 0, r->r_frame[l] = 0;
-    r->touched = 0, r->enter_empty = 0, r->ctrl_had_bit3 = 0, r->exit_dead_down = 0, r->have_seq = 0;
+        r->set_id[l] = r->refused_id[l] = r->r_id[l] = PM_NO_ID, r->set_t[l] = 0, r->resets[l] = 0, r->hold_free[l] = 0, r->stop_gaveup[l] = 0, r->rate[l] = 0, r->r_t[l] = 0, r->r_frame[l] = 0;
+    r->touched = 0, r->hold_reset = 0, r->enter_empty = 0, r->ctrl_had_bit3 = 0, r->exit_dead_down = 0, r->have_seq = 0;
 }
 static inline void pm_rx_reset(pm_rx_t *r)
 {
@@ -238,6 +244,26 @@ static inline uint32_t pm_rx_exit_restore_ctrl(const pm_rx_t *r, int hold_mode, 
 #endif
 }
 
+/* The engine's fence / jump over / climb / drop / ladder actions set player +0x41F4 = 1 for their whole run (0x6C6F45, 0x6C8514, 0x6C64BE, 0x6C5F74, 0x6CC401): the collision and
+ * ground sweep of the body (0xAEBFD7) is off while the motion carries it. The puppet is held in action 0, whose start clears that byte (0x6FEF50), so the sweep kept pushing it out
+ * of the ladder / down to the floor between two positions of its owner: it jumped up and down. The mirror sets the byte itself while the owner is in such a move.
+ * Returns what to write (0 / 1), -1 = leave it. cur = the byte now, stock = the puppet is in an action of this PC's own that owns the byte (an event, a grab) */
+static inline int pm_sweep_want(pm_rx_t *r, int running, uint32_t own_act, uint32_t cur, int stock)
+{
+#ifdef PM_MODEL_BEFORE_SWEEP
+    (void)r, (void)running, (void)own_act, (void)cur, (void)stock;
+    return -1;
+#else
+    if (running && !stock && gl_is_traversal(own_act)) {
+        r->sweep_off = 1;
+        return (cur & 0xFFu) ? -1 : 1;
+    }
+    if (!r->sweep_off) return -1;
+    r->sweep_off = 0;
+    return stock ? -1 : 0;
+#endif
+}
+
 /* the hold: 1 = ChangeAction(0) on the puppet now (at the entry, again at most once a second when the puppet left 0 by itself) */
 static inline int pm_rx_hold(pm_rx_t *r, uint32_t pup_act, uint32_t now)
 {
@@ -246,6 +272,9 @@ static inline int pm_rx_hold(pm_rx_t *r, uint32_t pup_act, uint32_t now)
     if (r->hold_t) r->n_rehold++;
     else r->n_hold++;
     r->hold_t = now ? now : 1;
+#ifndef PM_MODEL_BEFORE_HOLDFREE
+    for (unsigned l = 0; l < PM_LAYERS; l++) r->hold_free[l] = PM_HOLD_FREE_N;
+#endif
     return 1;
 }
 
@@ -350,8 +379,11 @@ static inline int pm_layer_plan(pm_rx_t *r, unsigned l, const pm_layer_in *in, u
         else r->n_ref_bank++;
         return PM_L_REFUSE;
     }
+    r->hold_reset &= ~(1u << l);
     if (in->pid != target) {
-        if (r->set_id[l] == target) {   /* we set it, the puppet changed it */
+        if (r->set_id[l] == target && r->hold_free[l] && in->now - r->hold_t < PM_HOLD_FREE_MS) {   /* the idle pose of the hold itself: waiting PM_RESET_GAP_MS showed it for 4 frames, in a drop of 200 ms most of the fall */
+            r->hold_free[l]--, r->hold_reset |= 1u << l, r->n_reset++;
+        } else if (r->set_id[l] == target) {   /* we set it, the puppet changed it */
             if (in->now - r->set_t[l] < PM_RESET_GAP_MS) return PM_L_NONE;
             if (++r->resets[l] > PM_RESET_MAX) {
                 r->refused_id[l] = target, r->n_gaveup++, *why = PM_WHY_LOST;

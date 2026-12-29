@@ -443,6 +443,71 @@ static void test_stream_under_faults(const char *label, int loss, int dup, int r
     cs_free(h.s), cs_free(c.s);
 }
 
+/* Playtest of 0.4.x: "the partner's position oscillates". The owner runs along x and stops, climbs a ladder in steps, drops from an edge: x never goes back, y goes only one way in each
+ * part. On a link with uneven delay the copy must do the same: what it moves the wrong way is the oscillation, how far it moves in one frame is the jump. */
+static cp_state script_state(uint32_t t)
+{
+    cp_state s;
+    memset(&s, 0, sizeof s);
+    s.hp = s.hpmax = 800, s.weapon = 2;
+    float x = 0, y = 0;
+    uint32_t c = t % 6000u, n = t / 6000u;
+    if (c < 1500) x = 450.0f * (float)c / 1000.0f, s.action = 3;                     /* a fast run ... */
+    else x = 675.0f, s.action = c < 1700 ? 2 : 0;                                    /* ... and a stop */
+    if (c >= 2500 && c < 4500) {                                                     /* a ladder: 300 ms a rung, 200 ms still */
+        uint32_t k = (c - 2500) / 500, f = (c - 2500) % 500;
+        y = 40.0f * ((float)k + (f < 300 ? (float)f / 300.0f : 1.0f)), s.action = 72;
+    } else if (c >= 4500 && c < 5000) y = 160.0f, s.action = 0;
+    else if (c >= 5000 && c < 5400) {                                                /* a drop of 160 units */
+        float d = (float)(c - 5000) / 400.0f;
+        y = 160.0f * (1.0f - d * d), s.action = 68;
+    }
+    s.pos[0] = 675.0f * (float)n + x, s.pos[1] = y;
+    return s;
+}
+static void test_no_oscillation(int jitter, int loss)
+{
+    Node h, c;
+    unreg_all();
+    node_init(&h, "Host", CP_CHAR_CLAIRE, 0);
+    node_init(&c, "Client", CP_CHAR_NONE, 0);
+    reg(&h), reg(&c);
+    faults(0, 0, 0, 10, 0, 7);
+    CHECK(connect_pair(&h, &c, 9));
+    start_game(&h, &c);
+    faults(loss, 0, 0, 25, jitter, 4711);
+    double back = 0, wrong_y = 0, jump = 0, late = 0;
+    float px = 0, py = 0;
+    int have = 0, n = 0;
+    uint32_t t0 = cs_now(h.s);
+    for (int t = 0; t < 60000; t += 5) {
+        if (t % 50 == 0) {
+            cp_state s = script_state(cs_now(h.s) - t0);
+            cs_submit_state(h.s, &s);
+        }
+        step(5);
+        if (t > 6000 && t % 15 == 0) {
+            cp_state o;
+            if (cs_remote_sample(c.s, 0, cs_now(c.s), &o) == CS_SAMPLE_NONE) continue;
+            if (have) {
+                double dx = o.pos[0] - px, dy = o.pos[1] - py;
+                uint32_t p = (cs_now(h.s) - t0) % 6000u;
+                if (dx < 0) back -= dx;
+                if (p >= 2900 && p < 4500 && dy < 0) wrong_y -= dy;
+                if (p >= 5300 && p < 5990 && dy > 0) wrong_y += dy;
+                if (fabs(dx) > jump) jump = fabs(dx);
+                late += (double)(cs_now(h.s) - o.t_ms), n++;
+            }
+            px = o.pos[0], py = o.pos[1], have = 1;
+        }
+    }
+    printf("-- run / stop / ladder / drop, jitter %d ms loss %d%%: moved back %.1f units, wrong way on the ladder and in the drop %.1f units, largest step in 15 ms %.1f (the run: 6.8), shown %.0f ms late\n", jitter, loss, back, wrong_y, jump, n ? late / n : -1);
+    CHECK(n > 3000);
+    CHECK(back < 12.0 && wrong_y < 8.0 && jump < 20.0);
+    CHECK(n && late / n < 260.0);
+    cs_free(h.s), cs_free(c.s);
+}
+
 static void test_interpolation_cases(void)
 {
     printf("-- interpolation: teleport, extrapolation cap, stale, yaw wrap\n");
@@ -1729,6 +1794,9 @@ int main(void)
     test_version_gate();
     test_lobbymust();
     test_game_loop_away();
+    test_no_oscillation(0, 0);
+    test_no_oscillation(60, 0);
+    test_no_oscillation(80, 5);
     printf("%s: %d checks, %d failed\n", fails ? "FAILED" : "OK", checks, fails);
     return fails ? 1 : 0;
 }

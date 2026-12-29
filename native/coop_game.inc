@@ -101,6 +101,7 @@ static unsigned g_hold_applied;
 static int g_qte_fwd = 1, g_rem_held_prev;
 static unsigned g_qte_force_until, g_qte_releases, g_qte_writes;
 static unsigned g_pup_orphan_since, g_pup_orphan_last, g_pup_frees;   /* 6g: puppet held while its owner is free */
+static unsigned g_pup_held_last;     /* tick of the last sample in which the owner was scripted too while the puppet was (pa_script_keep), 0 = none in this one */
 static unsigned g_pup_script_since;   /* 6f: tick since the puppet has stood in the scripted action INT_MIN (0 = it does not) */
 static unsigned g_anim_bits[8] = {PA_ANIM_W0, PA_ANIM_W1, PA_ANIM_W2, PA_ANIM_W3, PA_ANIM_W4, PA_ANIM_W5, PA_ANIM_W6, PA_ANIM_W7};   /* combat3: pupanim_logic.h (knife, throws, dodge, crouch, flashlight, reload, heal, hit reactions); stage 6b: 256-bit mask (bit n = id n), `net anim add <id> ...` / `net anim list`; 6c adds 13, 17, 21 (aim, seen with LT on Barry) and 22 (fire, RT while aiming): the puppet shows aiming and firing (unverified); combat2 adds the grapple ids 43..54 (the partner's physical attack / follow-up, grapple_logic.h) */
 static unsigned g_anim_mask = 0x7C;  /* action ids the puppet may be switched to with ChangeAction: bit n = id n. 2 idle and 3 walk/run are seen; 4-6 are the next ids of the same family (FUN_00723630 puts ids 1-3 in the on-foot
@@ -299,6 +300,7 @@ static unsigned equipped_item(unsigned p, int slot_type)
     return idx == 0xFFFFFFFFu ? 0 : item_id_at((int)(rd32(p + 0x790C) & 0xFF), idx);
 }
 
+#include "glide_logic.h"     /* gl_is_traversal */
 #include "stride.inc"        /* the puppet's walk: the owner's stride in the engine's record of a remote player */
 
 static int g_action_seen[256];
@@ -412,7 +414,7 @@ static void apply_remote(const cp_state *o)
     float step_xz = sqrtf(sdx * sdx + sdz * sdz);
     g_pup_prev_t = o->t_ms;
     int hard_tele = (o->flags & CP_SF_TELEPORT) || dist > g_drive_tele || fabsf(y - cy) > 200.0f || !g_pup_have;
-    int drive = drive_on(), tele = !drive || hard_tele;
+    int drive = drive_on(), tele = !drive || hard_tele || gl_is_traversal(o->action);   /* a ladder, a climb, a fall: the engine's own move over N frames is for the floor (the Raid receiver teleports there too) */
     float loco_blend = pa_loco_blend(o->action, o->move, step_xz, dt_ms, hard_tele);
     wr(p + 0x39A0, &x, 4), wr(p + 0x39A4, &y, 4), wr(p + 0x39A8, &z, 4), wr(p + 0x39C4, &yaw, 4);
     if (tele) {
@@ -452,7 +454,8 @@ static void apply_remote(const cp_state *o)
     if (pup_cur == 0x80000000u) {
         unsigned tnow = GetTickCount();
         if (!g_pup_script_since) g_pup_script_since = tnow ? tnow : 1;
-        if ((o->flags & CP_SF_HELD) || tnow - g_pup_script_since < 1500) pup_scripted = 1;
+        if (o->flags & CP_SF_HELD) g_pup_held_last = tnow ? tnow : 1;
+        pup_scripted = pa_script_keep((o->flags & CP_SF_HELD) != 0, tnow - g_pup_script_since, g_pup_held_last ? tnow - g_pup_held_last : PA_NONE, (rd32(p + 0x7900) & 0x2000) != 0);
         static unsigned stuck_log;
         if (!(o->flags & (CP_SF_HELD | CP_SF_CUTSCENE | CP_SF_LOADING)) && tnow - g_pup_script_since > 8000 && tnow - stuck_log > 15000) {   /* 6g (d): the puppet stays in the scripted action while its owner plays normally (129 s after a retry in 6f2): say what it looks like */
             stuck_log = tnow;
@@ -460,7 +463,7 @@ static void apply_remote(const cp_state *o)
                    tnow - g_pup_script_since, o->action, o->flags, rd32(p + 0x37B8), rd32(p + 0x78E8), rd32(p + 0x7900), (int)rd32(p + 0x1A08), w_demo_recent(), g_scene_gate, rd32(rd32(0x157AE00) + 0x8F4));
         }
     } else
-        g_pup_script_since = 0;
+        g_pup_script_since = g_pup_held_last = 0;
     int pm_run = pm_rx_frame(p, o);   /* 0.3.2 anim032: the owner is in an action the mirror below does not replay: the puppet (held in action 0) plays its motions instead */
     sd_apply(p, o, loco_blend, pup_scripted || pm_run);
     if (g_anim && !pup_scripted && !pm_run) {
@@ -485,7 +488,7 @@ static void apply_remote(const cp_state *o)
             static unsigned loco_log_t;
             if ((act == 3u || act == 4u) && tnow - loco_log_t > 5000u) {
                 loco_log_t = tnow;
-                char sd[96];
+                char sd[128];
                 sd_describe(p, sd, sizeof sd);
                 r2_log(NETLOG_PREFIX "puppet loco: %s (net %u) drive %d tele %d act %u pup %u move %u blend %.2f step %.1f dt %d ctrl %08x",
                        sd, (unsigned)o->stride, drive, tele, act, rd32(p + 0x1A54), (unsigned)o->move, (double)loco_blend, (double)step_xz, (int)dt_ms, rd32(p + 0x78E8));
