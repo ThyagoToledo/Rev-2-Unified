@@ -321,7 +321,7 @@ static int sample_local(cp_state *st)
     st->pstate = rd32(p + 0x37B8), st->ctrl = rd32(p + 0x78E8);
     float mv = rdf(p + 0x792C);
     st->move = (uint8_t)(mv <= 0 ? 0 : mv >= 1 ? 255 : (int)(mv * 255.0f));
-    st->stride = sd_wire(rd32(p + 0x7A3C));
+    st->stride = sd_wire(rd32(p + 0x7A3C), st->ctrl);
     st->elev = (int16_t)(int)(rdf(p + 0x7954) * 100.0f);
     st->aimp = (st->ctrl & 4u) ? cp_aimp_enc(rdf(p + 0x798C)) : 0;   /* 0.3.5: the aim pitch value the engine keeps in +0x798C, only while aiming (ctrl bit 2); Rev2 never replayed any pitch: the partner's pistol arm stayed level */
     {   /* 6g: the engine's own game-over state (glue_logic.h): the dead mask of sGameMan, the game-over state of aGame, the engine's per-pass predicate. 6f guessed from hp / action id and missed a held human's fall into the void (hp 96, act INT_MIN, pstate 4000) */
@@ -414,7 +414,7 @@ static void apply_remote(const cp_state *o)
     float step_xz = sqrtf(sdx * sdx + sdz * sdz);
     g_pup_prev_t = o->t_ms;
     int hard_tele = (o->flags & CP_SF_TELEPORT) || dist > g_drive_tele || fabsf(y - cy) > 200.0f || !g_pup_have;
-    int drive = drive_on(), tele = !drive || hard_tele || gl_is_traversal(o->action);   /* a ladder, a climb, a fall: the engine's own move over N frames is for the floor (the Raid receiver teleports there too) */
+    int drive = drive_on(), tele = !drive || hard_tele || gl_rides_motion(o->action);   /* a ladder, a climb, a fall, a narrow gap: the engine's own move over N frames is for the floor (the Raid receiver teleports there too) */
     float loco_blend = pa_loco_blend(o->action, o->move, step_xz, dt_ms, hard_tele);
     wr(p + 0x39A0, &x, 4), wr(p + 0x39A4, &y, 4), wr(p + 0x39A8, &z, 4), wr(p + 0x39C4, &yaw, 4);
     if (tele) {
@@ -484,10 +484,20 @@ static void apply_remote(const cp_state *o)
                 }
             }
         }
+        if (pa_script_drop(act, pup_cur, pup_scripted, (rd32(p + 0x7900) & 0x2000) != 0)) {
+            unsigned fn = rd32(rd32(p) + 0xB8), args[6] = {p, 0, 1, 0, 0xFFFFFFFFu, 0};
+            if (fn > 0x400000 && fn < 0x1400000) {
+                do_call(2, fn, args, 6);
+                r2_log(NETLOG_PREFIX "puppet (slot %d): its owner stands free, the scripted action ends here too (now %d)", g_rem_slot, (int)rd32(p + 0x1A54));
+            }
+        }
         {
-            static unsigned loco_log_t;
-            if ((act == 3u || act == 4u) && tnow - loco_log_t > 5000u) {
-                loco_log_t = tnow;
+            static unsigned loco_log_t, loco_key, legs_log_t;   /* the walk every 5 s; the legs of any other action (aim, reload, turn) when the stride changes, at most twice a second */
+            unsigned key = act << 8 | o->stride;
+            int walk = act == 3u || act == 4u, other = (!walk && o->stride) || SD_IS_TURN(o->stride);
+            if ((walk && tnow - loco_log_t > 5000u) || (other && key != loco_key && tnow - legs_log_t > 500u)) {
+                if (other) loco_key = key, legs_log_t = tnow;
+                else loco_log_t = tnow;
                 char sd[128];
                 sd_describe(p, sd, sizeof sd);
                 r2_log(NETLOG_PREFIX "puppet loco: %s (net %u) drive %d tele %d act %u pup %u move %u blend %.2f step %.1f dt %d ctrl %08x",

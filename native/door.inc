@@ -199,6 +199,10 @@ static void w_sm_scan(int send)
             float pos[3] = {rdf(o + 0x40), rdf(o + 0x44), rdf(o + 0x48)};   /* stage 10 tail: position + kind, for the alias of a border shutter (older receivers read 18 bytes) */
             memcpy(b + 18, pos, 12), b[30] = e->kind;
             unsigned blen = pm_sm_fill(o, e->kind, act, b, e->ok ? 16 : 31, sizeof b);   /* 0.3.2 anim032: + the handle's layer-0 motion for a step the receiver does not replay (48 bytes; b[16] stays 0 = not co-op) */
+            if (e->ok) {   /* the bit is this opening's once its start ran (+0x4354 = 4) */
+                int opens = (os_act_is_open_hand(act) && w_sm_act_dti(o, act) == OS_DTI_OPEN_HAND) || (os_act_is_open_kick(act) && w_sm_act_dti(o, act) == OS_DTI_OPEN_KICK);
+                blen = os_side_enc(b, blen, sizeof b, opens, (rd32(o + 0x4354) & 0xFFu) == 4, rd32(o + 0x37B8));
+            }
             w_ev_send(EV_W_DOOR, b, blen);
             g_w_sm_tx++;
             if (!e->ok) g_w_sm_coop_tx++;
@@ -206,6 +210,7 @@ static void w_sm_scan(int send)
     }
 }
 
+static void w_drawer_tick(void);
 static void w_sm_tick(void)
 {
     if (!g_w_sm_sync || !w_session_running()) return;
@@ -213,6 +218,7 @@ static void w_sm_tick(void)
     if (now - g_w_sm_scan_t < 100) return;   /* 10 Hz is plenty for a door */
     g_w_sm_scan_t = now;
     w_sm_scan(1);
+    w_drawer_tick();
     raise2_tick();   /* 0.3.7: the partner's second press on the cabinet waits here for this PC's chain (raise2.inc) */
     w_sm_acc_tick(now);
     if (g_w_rp_check.obj && now - g_w_rp_check.t >= 500) {
@@ -240,17 +246,47 @@ static void w_sm_tick(void)
 /* Which way a plain door swings: bit 0 of +0x37B8, set by the opening's start from the side its actor stands on (0x74F940 -> 0x780CF0). Our replay has no actor, so the door kept
  * whatever side it had. The partner's character stands at the door here too: the same two engine calls with its position */
 #define W_DOOR_SIDE_DIST 400.0f
-static void w_sm_door_side(unsigned o)
+static int w_sm_door_side_pos(unsigned o)   /* 0 / 1, -1 = that character is not at the door */
 {
     unsigned p = g_rem_slot >= 0 ? player_obj(g_rem_slot) : 0;
-    if (!p) return;
+    if (!p) return -1;
     static float pos[4];
     pos[0] = rdf(p + 0x40), pos[1] = rdf(p + 0x44), pos[2] = rdf(p + 0x48), pos[3] = 0;
     float dx = pos[0] - rdf(o + 0x40), dy = pos[1] - rdf(o + 0x44), dz = pos[2] - rdf(o + 0x48);
-    if (!(dx * dx + dy * dy + dz * dz < W_DOOR_SIDE_DIST * W_DOOR_SIDE_DIST)) return;   /* a door the story opened, or a copy that is not there yet */
-    unsigned s[2] = {o, (unsigned)pos}, side[2] = {o, 0};
-    side[1] = do_call(2, 0x74F940, s, 2) & 0xFFu;
-    if (side[1] <= 1) do_call(2, 0x780CF0, side, 2);
+    if (!(dx * dx + dy * dy + dz * dz < W_DOOR_SIDE_DIST * W_DOOR_SIDE_DIST)) return -1;   /* a door the story opened, or a copy that is not there yet */
+    unsigned s[2] = {o, (unsigned)pos}, r = do_call(2, 0x74F940, s, 2) & 0xFFu;
+    return r <= 1 ? (int)r : -1;
+}
+static void w_sm_door_side_set(unsigned o, int side)
+{
+    unsigned a[2] = {o, (unsigned)side};
+    if (side >= 0) do_call(2, 0x780CF0, a, 2);
+}
+
+/* a drawer opened for the partner: its motion waits for the hand (os_drawer_hand) */
+static struct { unsigned obj, t; } g_w_drawer[4];
+static void w_drawer_note(unsigned o)
+{
+    static unsigned next;
+    unsigned now = GetTickCount();
+    g_w_drawer[next].obj = o, g_w_drawer[next].t = now ? now : 1, next = (next + 1) % 4;
+}
+static void w_drawer_tick(void)
+{
+    unsigned now = GetTickCount();
+    for (int i = 0; i < 4; i++) {
+        unsigned o = g_w_drawer[i].obj;
+        if (!o) continue;
+        if (now - g_w_drawer[i].t >= OS_DRAWER_HAND_MS) {
+            g_w_drawer[i].obj = 0;
+            continue;
+        }
+        unsigned inst = rd32(o + 0x1A38 + 0x30);
+        int state = inst >= 0x10000 && inst < 0x7FFF0000u ? (int)rd32(inst + 0x14) : -1;
+        if (!os_drawer_hand(g_w_drawer[i].t, (int)rd32(o + 0x1A54), state, (int)(rd32(o + 0x1A61) & 0xFFu), now)) continue;
+        unsigned char one = 1;
+        wr(o + 0x1A61, &one, 1);
+    }
 }
 
 static void w_sm_event(const cp_event *e)
@@ -391,7 +427,7 @@ static void w_sm_event(const cp_event *e)
                 if (unsafe_logs++ < 80) r2_log(W_LOG "DOOR skipped unsafe replay: %s (%d,%u,%u) action %d -> %d (fail-closed allowlist, action class DTI %08x)", w_class(o, ucn, sizeof ucn), a, b, c, (int)rd32(o + 0x1A54), act, dti);
                 return;
             }
-            if (!listed && (os_open_stale(dti, (int)rd32(o + 0x1A54)) || os_box_stale(dti, (int)rd32(o + 0x1A54), rd32(o + 0x37B8)))) {
+            if (!listed && (os_open_stale(dti, (int)rd32(o + 0x1A54)) || os_box_stale(dti, (int)rd32(o + 0x1A54), rd32(o + 0x37B8)) || os_drawer_stale(dti, (int)rd32(o + 0x1A54)))) {
                 if (dti == OS_DTI_BOX_BREAK && lt_box_twin(act, prev, (int)rd32(o + 0x1A54), (rd32(o + 0x4530) & OS_BOX_NO_DROP) != 0)) g_lt.twins++;
                 g_w_sm_same++;
                 return;
@@ -434,10 +470,19 @@ static void w_sm_event(const cp_event *e)
         wr(o + 0x4530, &flags, 4);
     }
     int opening = !coop && os_act_is_open_hand(act) && w_sm_act_dti(o, act) == OS_DTI_OPEN_HAND;
-    if (opening) w_sm_door_side(o);
+    int side = -1;
+    if (opening) {
+        int told = os_side_dec(e->body, e->len), pos = w_sm_door_side_pos(o);
+        side = told >= 0 ? told : pos;
+        static unsigned side_logs;
+        if (side_logs++ < 60) r2_log(W_LOG "DOOR: (%d,%u,%u) swings to side %d (the partner's PC says %d, by the partner's position here %d, the door had %u)", a, b, c, side, told, pos, rd32(o + 0x37B8) & 1u);
+        w_sm_door_side_set(o, side);
+    }
     g_w_replay++;
     do_call(2, fn, args, 6);
     g_w_replay--;
+    if (opening) w_sm_door_side_set(o, side);
+    if (class_dti == OS_DTI_DRAWER_OPEN) w_drawer_note(o);
     int after = (int)rd32(o + 0x1A54);
     for (int j = 0; j < (int)g_w_sm_cap; j++)   /* the scan must not send what this replay changed */
         if (g_wsm[j].used && g_wsm[j].a == a && g_wsm[j].b == b && g_wsm[j].c == c) g_wsm[j].act = after, g_wsm[j].win_rp = act != asked, g_wsm[j].open_t = !opening ? 0 : GetTickCount() ? GetTickCount() : 1;
@@ -562,7 +607,7 @@ static void smtrace_command(const char *arg, char *out, int size)
 
 static void w_sm_reset(void)
 {
-    memset(g_wsm, 0, sizeof g_wsm);
+    memset(g_wsm, 0, sizeof g_wsm), memset(g_w_drawer, 0, sizeof g_w_drawer);
     memset(g_w_acc_hold, 0, sizeof g_w_acc_hold);   /* the objects of the old level are gone */
     g_w_rp_check.obj = 0;
     os_level_reset();   /* objsync.inc */

@@ -27,6 +27,8 @@ static void test_straight(void)
     CHECK(!gl_straight(3, 0x80000000u));
     for (uint32_t a = 55; a <= 85; a++) CHECK(gl_is_traversal(a) == (a != 84));
     CHECK(!gl_is_traversal(54) && !gl_is_traversal(86) && !gl_is_traversal(3) && !gl_is_traversal(0x80000000u) && !gl_is_traversal(100));
+    /* a narrow gap (log 2026-12-29 18:28:11: the puppet stood 50 units above its owner in 103): it rides with its owner's samples too */
+    for (uint32_t a = 0; a < 242; a++) CHECK(gl_rides_motion(a) == (gl_is_traversal(a) || (a >= 100 && a <= 107)));
     CHECK(!gl_straight(72, 72) && !gl_straight(3, 68) && !gl_straight(68, 3));
 }
 

@@ -29,6 +29,8 @@ if ./build/test_session_preglide.exe > build/test_session_preglide.txt; then ech
 if ./build/test_glide.exe > build/test_glide.txt; then tail -1 build/test_glide.txt; else grep "^FAIL" build/test_glide.txt; echo "FAIL: test_glide"; exit 1; fi
 "$ZIG" cc $CF -DGL_MODEL_BEFORE -o build/test_glide_pre.exe test_glide.c
 if ./build/test_glide_pre.exe > build/test_glide_pre.txt; then echo "FAIL: test_glide passes on the model before the position smoothing"; exit 1; fi
+"$ZIG" cc $CF -DGL_MODEL_BEFORE_GAP -o build/test_glide_pregap.exe test_glide.c
+if ./build/test_glide_pregap.exe > build/test_glide_pregap.txt; then echo "FAIL: test_glide passes on the model before the narrow gap"; exit 1; fi
 "$ZIG" cc $CF -I"$ENET/include" -o build/test_steam.exe test_steam.c steam_mock.c ../native/coop_proto.c ../native/coop_net.c ../native/coop_steam.c ../native/coop_steam_real.c ../native/coop_session.c "$@" -lws2_32 -lwinmm
 # steamgap over the Steam backend (mock universe): the same pattern through the Steam receive loop; the suite must pass and the pre-fix model must fail
 if ./build/test_steam.exe > build/test_steam.txt; then tail -1 build/test_steam.txt; else grep "^FAIL" build/test_steam.txt; tail -1 build/test_steam.txt; echo "FAIL: test_steam"; exit 1; fi
@@ -148,7 +150,7 @@ if ./build/test_scene_prereqptr.exe > build/test_scene_prereqptr.txt; then echo 
 "$ZIG" cc $CF -DSC_MODEL_BEFORE_SFHOLD -o build/test_scene_presfhold.exe test_scene.c
 if ./build/test_scene_presfhold.exe > build/test_scene_presfhold.txt; then echo "FAIL: test_scene passes on the model before the scenario marker hold"; exit 1; fi
 # shelf scene: the partner's blows still go out, and the no-holder escape waits it out and a moment more; built without each rule the checks have to fail
-for m in SHELF_MHIT SHELF_HOLD SHELF_GRACE SHELF_TURN BOARD_BREAK BOXBREAK SHELF_FRESH WINDOW SHELF_END SHELF_HP VIEW_BACK KICK; do
+for m in SHELF_MHIT SHELF_HOLD SHELF_GRACE SHELF_TURN BOARD_BREAK BOXBREAK SHELF_FRESH WINDOW SHELF_END SHELF_HP VIEW_BACK KICK SHELF_AFTER VIEW_FREE DRAWER SIDE; do
     "$ZIG" cc $CF -DOS_MODEL_BEFORE_$m -o build/test_objsync_pre_$m.exe test_objsync.c
     if ./build/test_objsync_pre_$m.exe > build/test_objsync_pre_$m.txt; then echo "FAIL: test_objsync passes on the model OS_MODEL_BEFORE_$m"; exit 1; fi
 done
@@ -225,6 +227,9 @@ if ./build/test_combat3_predrive.exe > build/test_combat3_predrive.txt; then ech
 # a co-op door: the partner's copy finishes its opening; built as the logic before it the checks have to fail
 "$ZIG" cc $CF -DPA_MODEL_BEFORE_TAIL -o build/test_combat3_pretail.exe test_combat3.c
 if ./build/test_combat3_pretail.exe > build/test_combat3_pretail.txt; then echo "FAIL: test_combat3 passes on the model before the script tail"; exit 1; fi
+# the step down plays the engine's own fall, and a scripted pose ends with its owner's (playtest 2026-12-29); built as the logic before it the checks have to fail
+"$ZIG" cc $CF -DPA_MODEL_BEFORE_FALL -o build/test_combat3_prefall.exe test_combat3.c
+if ./build/test_combat3_prefall.exe > build/test_combat3_prefall.txt; then echo "FAIL: test_combat3 passes on the model before the step down"; exit 1; fi
 # 0.3.2 anim032 (notes\motion-mirror.md): the puppet plays its owner's motions where the action mirror cannot (doors, levers, pickups, ladders, climbs), bank 15 references balanced,
 # a skipped lever / board / rock step carries the handle's motion, the STATE tail keeps the 60 bytes of 0.3.1; built as rel032 cfd6200 (no motion mirror) the checks have to fail
 "$ZIG" cc $CF -o build/test_pmot.exe test_pmot.c ../native/coop_proto.c
@@ -247,6 +252,9 @@ if ./build/test_stride_predir.exe > build/test_stride_predir.txt; then echo "FAI
 if ./build/test_stride_predash.exe > build/test_stride_predash.txt; then echo "FAIL: test_stride passes on the model before the fast run"; exit 1; fi
 "$ZIG" cc $CF -DSD_MODEL_BEFORE_DASHTIME -o build/test_stride_predasht.exe test_stride.c ../native/coop_proto.c
 if ./build/test_stride_predasht.exe > build/test_stride_predasht.txt; then echo "FAIL: test_stride passes on the model before the dash timer"; exit 1; fi
+# playtest 2026-12-29: the legs in the aim, the reload and the quick turn; built as the logic that sent only the steps of the walk the checks have to fail
+"$ZIG" cc $CF -DSD_MODEL_BEFORE_FULL -o build/test_stride_prefull.exe test_stride.c ../native/coop_proto.c
+if ./build/test_stride_prefull.exe > build/test_stride_prefull.txt; then echo "FAIL: test_stride passes on the model that sends only the walk"; exit 1; fi
 # combat4 (notes\combat4.md): the partner's inventory copy follows its owner (consumed items, rounds, herbs, the GUI hand-over, checkpoint / retry), the puppet's hand
 # follows an empty hand and the light, the partner's throw is shown with its damage once; built as rev2-int 7f75163 (only PICKUP / GRANT, the hand set for slots 1..3, no throw) the checks have to fail
 "$ZIG" cc $CF -o build/test_combat4.exe test_combat4.c

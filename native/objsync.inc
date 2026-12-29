@@ -37,10 +37,14 @@ static void os_write_xf(unsigned o, int kind, const os_xf_t *x, int rest)
     if (rest && kind == OS_MOVE_PRESS) wr(o + 0x4360, pos, 16), wr(o + 0x4370, pos, 16);
 }
 
-static int os_shelf_sf206_active(int a, unsigned b, unsigned c)
+/* the ambush on this PC: 0 not running, 1 running, 2 over (os_prop_shelf_locked) */
+static int os_shelf_phase_now(void)
 {
-    if (!os_prop_is_shelf1871(a, b, c) || story_area_id() != OS_SHELF_A) return 0;
-    return scen_get(OS_SHELF_SF_AMBUSH) != 0;
+    static os_shelf_scene_t s;
+    unsigned area = story_area_id();
+    int in = area == OS_SHELF_A && os_shelf_scene_step(&s, area, scen_get(OS_SHELF_SF_AMBUSH), scen_get(OS_SHELF_SF_END), GetTickCount());
+    if (area != OS_SHELF_A) s.ended = 0;
+    return os_shelf_phase(&s, in);
 }
 
 static void os_tick(void)
@@ -55,7 +59,7 @@ static void os_tick(void)
         if (!e->used || !os_is_move(e->kind) || now - e->seen > 400) continue;   /* only objects of the last door scan (a stale pointer of an unloaded block is never touched) */
         unsigned o = e->obj;
         int cur_act = (int)rd32(o + 0x1A54);
-        if (os_prop_shelf_locked(e->a, e->b, e->c, cur_act, os_shelf_sf206_active(e->a, e->b, e->c))) continue;
+        if (os_prop_shelf_locked(e->a, e->b, e->c, cur_act, os_shelf_phase_now())) continue;
         os_xf_t cur, raw;
         os_read_xf(o, &raw);
         int rel = w_sm_actor_rel(o);
@@ -108,12 +112,12 @@ static void os_prop_event(const cp_event *ev)
         return;
     }
     int local_act = (int)rd32(o + 0x1A54);
-    int sf206 = os_shelf_sf206_active(m.a, m.b, m.c);
-    if (os_prop_shelf_locked(m.a, m.b, m.c, local_act, sf206)) {
+    int phase = os_shelf_phase_now();
+    if (os_prop_shelf_locked(m.a, m.b, m.c, local_act, phase)) {
         g_os_ignored++;
         if (g_os_logs < 30) {
             g_os_logs++;
-            r2_log(W_LOG "PROP ignored (shelf scripted lock): (%d,%u,%u) local act %d sf206 %d sender act %d seq %u", m.a, m.b, m.c, local_act, sf206, m.act, m.seq);
+            r2_log(W_LOG "PROP ignored (shelf scripted lock): (%d,%u,%u) local act %d scene %d sender act %d seq %u", m.a, m.b, m.c, local_act, phase, m.act, m.seq);
         }
         return;
     }

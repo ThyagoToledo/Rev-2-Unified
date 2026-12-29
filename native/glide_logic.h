@@ -25,6 +25,16 @@
 /* fence, jump over, climb, drop, fall, ladder, step up (55..83), long jump (85): the owner's body follows a motion, not the stick. 84 (slam_on_brake) stays on the floor */
 static inline int gl_is_traversal(uint32_t a) { return (a >= 55u && a <= 83u) || a == 85u; }
 
+/* the moves whose body follows a motion through a place where a standing body does not fit: the ones above and the walk sideways through a narrow gap (100..107). The puppet is held in
+ * the waiting action there, whose collision kept it on the upper floor when its owner stepped down inside the gap (playtest 2026-12-29: 50 units above him) */
+static inline int gl_rides_motion(uint32_t a)
+{
+#ifndef GL_MODEL_BEFORE_GAP
+    if (a >= 100u && a <= 107u) return 1;
+#endif
+    return gl_is_traversal(a);
+}
+
 /* may the position run on past the newest sample? Only from one sample of a plain move to the next of the same */
 static inline int gl_straight(uint32_t act_prev, uint32_t act_new)
 {

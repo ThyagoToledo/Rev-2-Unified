@@ -2250,6 +2250,66 @@ static void w_view_give_back(const char *why)
     r2_log(W_LOG "view: the camera given back to my character (%s): viewport 0 was on %s camera %08x", why, who == OS_VIEW_SHELF ? "the shelf's" : "the partner's", cam);
 }
 
+/* viewport 0 is on another player's camera while this PC's human walks about (os_view_free_step): any area, any role */
+static void w_view_free(void)
+{
+    static os_view_free_t st;
+    static unsigned logs;
+    unsigned p = g_my_slot >= 0 ? player_obj(g_my_slot) : 0, bc = rd32(0x15DE88C), gm = rd32(0x157AE00), act = p ? rd32(p + 0x1A54) : 0x80000000u;
+    int walking = p && bc && gm && (act == 3 || act == 4) && (int)rd32(p + 0x1A08) > 0 && rdf(p + 0x792C) > 0.0f;
+    unsigned sm = story_area_id() == OS_SHELF_A ? w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C) : 0, cam = 0, mine = p ? rd32(p + 0x4780) : 0;
+    int k = -1, who = p && bc && gm && mine ? w_view_who(sm, &cam, &k) : OS_VIEW_MINE;
+    static uint32_t t_over;
+    uint32_t now = GetTickCount();
+    if (os_shelf_phase_now() != 2) t_over = 0;
+    else if (!t_over) t_over = now ? now : 1;
+    int n = os_view_free_step(&st, 1, who, walking, t_over && now - t_over < OS_VIEW_FREE_OTHER_MS, now);
+    if (!n) return;
+    int busy = w_view_busy(), lock = (int)(rd32(bc + 0x1270) & 0xFF);
+    unsigned mode = rd32(gm + 0x8F4), slot0 = rd32(gm + 0x8F8);
+    if (who == OS_VIEW_SHELF && sm) {
+        unsigned a[2] = {sm, (unsigned)k};
+        do_call(2, 0x81B3B0, a, 2);
+    }
+    if (lock) {   /* "follow the partner" (0x4AC5B0) left on: it puts his camera back every frame */
+        unsigned char zero = 0;
+        wr(bc + 0x1270, &zero, 1);
+    }
+    unsigned a[3] = {gm, 0, (unsigned)g_my_slot}, m[3] = {gm, 0, 1}, c[2] = {bc, mine};
+    do_call(2, 0x8882D0, a, 3);   /* as the view guard (coop3.c) */
+    do_call(2, 0x8882F0, m, 3);
+    do_call(2, 0x4AE570, c, 1);
+    if (n > 1) do_call(2, 0x4AC400, c, 2);   /* every viewport to this camera: the call the event itself used for the other player's */
+    if (logs++ < 40)
+        r2_log(W_LOG "view: my character walks but viewport 0 was on %s camera %08x (mine %08x; mode %u slot %u follow %d busy %d): given back, try %d, now %08x",
+               who == OS_VIEW_PARTNER ? "the partner's" : who == OS_VIEW_SHELF ? "the shelf's" : "another", cam, mine, mode, slot0, lock, busy, n, rd32(bc + 0x34));
+}
+
+/* the zombie of the shelf scene where Claire is a puppet (os_shelf_zombie_left) */
+static void w_shelf_zombie(void)
+{
+    static unsigned t, last, tries;
+    unsigned now = GetTickCount(), sp = rd32(0x1567EAC);
+    if (now - t < 1000 || story_area_id() != OS_SHELF_A || !sp) return;
+    t = now;
+    int phase = os_shelf_phase_now(), me_moira = 0;
+    if (phase != 2) return;
+    unsigned en = w_find_active(SENEMY_CELL, OS_SHELF_ENEMY_A, OS_SHELF_ENEMY_B, OS_SHELF_ENEMY_C);
+    if (!en || !w_orig_for(en)) return;
+    unsigned claire = w_shelf_puppet_claire(sp, &me_moira);
+    int hp = (int)rd32(en + 0x1A08);
+    if (!os_shelf_zombie_left(phase, me_moira, claire != 0, hp)) return;
+    if (en != last) last = en, tries = 0;
+    if (++tries > 5) return;   /* it does not die this way: left alone */
+    static unsigned char di[0x280];
+    memset(di, 0, sizeof di);
+    g_w_replay++;
+    w_orig_for(en)((void *)en, di, hp);
+    g_w_replay--;
+    w_note_death(en);
+    r2_log(W_LOG "SHELF: the zombie of the scene was still here (hp %d -> %d): ended, Claire's PC has none any more", hp, (int)rd32(en + 0x1A08));
+}
+
 static void w_shelf_view(void)
 {
     static os_view_back_t st;
@@ -2526,6 +2586,8 @@ static void w_tick(void)
     w_shelf_turn();
     w_shelf_end();
     w_shelf_view();
+    w_view_free();
+    w_shelf_zombie();
     w_shelf_log();
     if (cs_is_host(g_cs)) w_send_enemies(), story_send_digest(), mh_tick();
     story_send_items();

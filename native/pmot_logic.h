@@ -254,7 +254,7 @@ static inline int pm_sweep_want(pm_rx_t *r, int running, uint32_t own_act, uint3
     (void)r, (void)running, (void)own_act, (void)cur, (void)stock;
     return -1;
 #else
-    if (running && !stock && gl_is_traversal(own_act)) {
+    if (running && !stock && gl_rides_motion(own_act)) {
         r->sweep_off = 1;
         return (cur & 0xFFu) ? -1 : 1;
     }

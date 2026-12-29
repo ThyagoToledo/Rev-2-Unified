@@ -165,6 +165,38 @@ static int os_act_is_open_hand(int act) { return act == 4 || act == 13 || act ==
 /* a box this PC already broke (or is about to: its Wait update breaks it on bit 31 of +0x37B8) is not broken again */
 static int os_box_stale(unsigned dti, int local_act, unsigned flags37b8) { return dti == OS_DTI_BOX_BREAK && (local_act == 1 || (flags37b8 & 0x80000000u)); }
 
+/* Drawers and cabinets that hold an item (uSmTreasureBox: uSm1440 / 1795 / 1796, uSmOpenShelf: uSm1710). Their Open (action 1) needs no actor: the starts 0x814FA0 (tests it, and gives
+ * out the item) and 0x815730 (never reads it) and the updates 0x815390 / 0x8157D0 read only the owner. The drawer waits with its motion for byte +0x1A61, which the opening player's
+ * event sets when the hand reaches it: nobody does on a copy without an actor, so the replay sets it. Playtest 2026-12-29 18:29:19: skipped, the player here had to open it again */
+#define OS_DTI_DRAWER_OPEN 0x1577FE8u
+#define OS_DTI_SHELF_OPEN 0x1578050u
+#define OS_DRAWER_HAND_MS 1000u
+static int os_drawer_stale(unsigned dti, int local_act) { return (dti == OS_DTI_DRAWER_OPEN || dti == OS_DTI_SHELF_OPEN) && local_act != 0; }
+/* the start runs a frame after ChangeAction and clears the byte: it is set at the next scans, until the motion runs (state of the action instance != 0) */
+static int os_drawer_hand(unsigned rp_t, int local_act, int state, int hand, unsigned now) { return rp_t != 0 && local_act == 1 && state == 0 && !hand && now - rp_t < OS_DRAWER_HAND_MS; }
+
+/* Which way a door swings is bit 0 of +0x37B8, set when the opening starts from the side its actor stands on. The PC of the player who opens it knows the bit; the other one worked it
+ * out from where it shows that player (playtest 2026-12-29: a door swung against the player's hand). The DOOR event of an opening carries it after the 31-byte tail: 'S', 0 / 1 */
+#define OS_SIDE_MAGIC 0x53u
+#define OS_SIDE_OFF 31u
+#define OS_SIDE_LEN 33u
+static unsigned os_side_enc(unsigned char *body, unsigned len, unsigned cap, int opening, int started, unsigned flags37b8)
+{
+#ifdef OS_MODEL_BEFORE_SIDE
+    (void)body, (void)cap, (void)opening, (void)started, (void)flags37b8;
+    return len;
+#else
+    if (!opening || !started || len > OS_SIDE_OFF || cap < OS_SIDE_LEN) return len;   /* not started: the bit is still the last opening's */
+    body[OS_SIDE_OFF] = OS_SIDE_MAGIC, body[OS_SIDE_OFF + 1] = (unsigned char)(flags37b8 & 1u);
+    return OS_SIDE_LEN;
+#endif
+}
+static int os_side_dec(const unsigned char *body, unsigned len)   /* -1 = not in the event (an older partner, a snapshot) */
+{
+    if (len != OS_SIDE_LEN || body[OS_SIDE_OFF] != OS_SIDE_MAGIC || body[OS_SIDE_OFF + 1] > 1) return -1;
+    return body[OS_SIDE_OFF + 1];
+}
+
 static int os_act_class_allow(unsigned dti, int act)
 {
 #ifdef OS_MODEL_BEFORE_ACTCLASS
@@ -175,6 +207,9 @@ static int os_act_class_allow(unsigned dti, int act)
     if (dti == OS_DTI_DOOR_WAIT) return act == 2;
 #ifndef OS_MODEL_BEFORE_BOXBREAK
     if (dti == OS_DTI_BOX_BREAK) return act == 1;
+#endif
+#ifndef OS_MODEL_BEFORE_DRAWER
+    if (dti == OS_DTI_DRAWER_OPEN || dti == OS_DTI_SHELF_OPEN) return act == 1;
 #endif
     return 0;
 #endif
@@ -414,14 +449,21 @@ static int os_prop_is_shelf1871(int a, unsigned b, unsigned c)
     return a == OS_SHELF_A && b == OS_SHELF_B && c == OS_SHELF_C;
 }
 
-static int os_prop_shelf_locked(int a, unsigned b, unsigned c, int local_act, int sf206)
+/* scene: 1 = the ambush runs (SF[206] on, SF[207] off), 0 = not, 2 = over for OS_SHELF_END_GRACE_MS and more. After it the shelf is an ordinary one again and has to be pushed the rest
+ * of the way: locked by SF[206] alone, which stays on for good, it never moved again on the other PC (playtest 2026-12-29 18:38:39). Over also lifts the lock of an action 7 that waits for
+ * its player's event there. */
+static int os_prop_shelf_locked(int a, unsigned b, unsigned c, int local_act, int scene)
 {
 #if defined(OS_MODEL_RELEASE020) || defined(OS_MODEL_BEFORE_SHELF)
-    (void)a, (void)b, (void)c, (void)local_act, (void)sf206;
+    (void)a, (void)b, (void)c, (void)local_act, (void)scene;
     return 0;
 #else
     if (!os_prop_is_shelf1871(a, b, c)) return 0;
-    return local_act >= OS_SHELF_SCRIPT_ACT || sf206 != 0;
+#ifdef OS_MODEL_BEFORE_SHELF_AFTER
+    if (scene == 2) return 1;
+#endif
+    if (scene == 1) return 1;
+    return scene != 2 && local_act >= OS_SHELF_SCRIPT_ACT;
 #endif
 }
 
@@ -443,6 +485,7 @@ static int os_shelf_enemy_scripted(int enemy_a, unsigned enemy_b, unsigned enemy
  * whatever the network role (in the measured game Moira's PC hosted). SF[237] is set by action 6 only: rising during this scene while this shelf is still in action 5, it came from the other PC. One already on when the scene
  * starts (a retried attempt) does not count: the turn would run before Claire's. *step: 0 nothing seen, 1 SF[237] seen off in this scene, 2 turned. */
 #define OS_SHELF_SF_TURNED 237
+#define OS_SHELF_END_GRACE_MS 5000u
 typedef struct { unsigned area; int coop, sf206, sf207, sf237, act, state, me_moira, claire_puppet, zombie; } os_shelf_turn_in;
 static int os_shelf_turn_step(int *step, const os_shelf_turn_in *in)
 {
@@ -537,6 +580,41 @@ static int os_view_back_step(os_view_back_t *v, const os_view_back_in *in, uint3
 #endif
 }
 
+/* The rule above waits while anything with a right to the view may be going on (busy), gives up a minute after the scene, and knows only the shelf. Playtest 2026-12-29: Moira's PC showed
+ * the shelf, then Claire, for seven minutes, until the next cutscene. A human who walks about under its own control is in no scene, grab or demo on its PC: the view belongs to it,
+ * whatever the rest says. Only the time spent walking counts (OS_VIEW_FREE_MS in all). A camera that is neither player's nor the shelf's (OTHER) counts right after the shelf scene only. */
+#define OS_VIEW_FREE_MS 1500u
+#define OS_VIEW_FREE_OTHER_MS 30000u
+typedef struct { uint32_t walked, last, tries; } os_view_free_t;
+static int os_view_free_step(os_view_free_t *v, int coop, int who, int walking, int after_shelf, uint32_t now)
+{
+#ifdef OS_MODEL_BEFORE_VIEW_FREE
+    (void)v, (void)coop, (void)who, (void)walking, (void)after_shelf, (void)now;
+    return 0;
+#else
+    uint32_t dt = v->last ? now - v->last : 0;
+    v->last = now ? now : 1;
+    if (!coop || !(os_view_stuck(who) || (who == OS_VIEW_OTHER && after_shelf))) return v->walked = v->tries = 0;
+    if (!walking) return 0;
+    v->walked += dt > 100u ? 100u : dt;
+    if (v->walked < OS_VIEW_FREE_MS) return 0;
+    v->walked = 0;
+    return (int)++v->tries;   /* 1 = the gentle way first, 2 and more = by force */
+#endif
+}
+
+/* The zombie of the shelf scene is taken away by Claire's own actions (gone on her PC in the frame of 6 -> 7). Where she is a puppet it stayed: alive under the shelf, and as the host's
+ * record it was asked for again on her PC every second for five minutes. Once the scene is over there: 1 = end it now */
+static int os_shelf_zombie_left(int scene, int me_moira, int claire_puppet, int hp)
+{
+#ifdef OS_MODEL_BEFORE_VIEW_FREE
+    (void)scene, (void)me_moira, (void)claire_puppet, (void)hp;
+    return 0;
+#else
+    return scene == 2 && me_moira && claire_puppet && hp > 0;
+#endif
+}
+
 /* what h_intel_update does with a client's replica */
 enum { OS_AI_MHIT = 1, OS_AI_RUN = 2, OS_AI_SKIP = 4 };
 static int os_replica_ai_plan(int shelf_scripted)
@@ -548,8 +626,9 @@ static int os_replica_ai_plan(int shelf_scripted)
 }
 
 /* the shelf scene still counts for a moment past SF[207]: the stock releases Moira right after it, the escape must not get there first */
-#define OS_SHELF_END_GRACE_MS 5000u
 typedef struct { uint32_t t_end; int ended; } os_shelf_scene_t;   /* ended: 0 no, 1 in the grace time, 2 over */
+/* for os_prop_shelf_locked / os_shelf_zombie_left */
+static int os_shelf_phase(const os_shelf_scene_t *s, int in_scene) { return s->ended == 2 ? 2 : in_scene && !s->ended; }
 static int os_shelf_scene_step(os_shelf_scene_t *s, unsigned area, int sf206, int sf207, uint32_t now)
 {
     if (area != OS_SHELF_A || !sf206) return s->ended = 0;

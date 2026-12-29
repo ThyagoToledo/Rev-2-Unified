@@ -89,9 +89,9 @@ static void test_sender(void)
 {
     pm_tx_t t;
     pm_tx_reset(&t);
-    static const uint32_t mask_ids[] = {2, 3, 4, 8, 13, 17, 21, 22, 24, 28, 32, 43, 47, 86, 87, 158, 172, 205};
+    static const uint32_t mask_ids[] = {2, 3, 4, 8, 13, 17, 21, 22, 24, 28, 32, 43, 47, 68, 86, 87, 158, 172, 205};
     for (unsigned i = 0; i < sizeof mask_ids / sizeof *mask_ids; i++) CHECK(!pm_tx_want(&t, g_bits, mask_ids[i], 0, 0, 0));
-    static const uint32_t covered[] = {PM_INT_MIN, 127, 126, 42, 55, 57, 58, 63, 68, 69, 72, 75, 76, 81, 82, 83, 85, 100, 104, 107};
+    static const uint32_t covered[] = {PM_INT_MIN, 127, 126, 42, 55, 57, 58, 63, 69, 72, 75, 76, 81, 82, 83, 85, 100, 104, 107};
     for (unsigned i = 0; i < sizeof covered / sizeof *covered; i++) {
         pm_tx_reset(&t);
         CHECK(pm_tx_want(&t, g_bits, covered[i], 0, 0, 0));
@@ -481,7 +481,7 @@ static void test_timelines(void)
 static void test_exit_cleanup_and_ctrl(void)
 {
     /* Verify PA_RANGE rewrite kept every single bit identical across all 8 words */
-    CHECK(g_bits[0] == 0xFFFFFFFCu && g_bits[1] == 0x007FFB83u && g_bits[2] == 0xFFC00000u && g_bits[3] == 0x0000000Fu);
+    CHECK(g_bits[0] == 0xFFFFFFFCu && g_bits[1] == 0x007FFB83u && g_bits[2] == 0xFFC00010u && g_bits[3] == 0x0000000Fu);
     CHECK(g_bits[4] == 0xFF1FFFF8u && g_bits[5] == 0xFFFFFFFFu && g_bits[6] == 0x01FFFFFFu && g_bits[7] == 0u);
 
     /* action 68 (L606-616): layers 2, 3, 6, 7 were empty on entry, mirror populated 0..7 -> exit stops 2..7, leaves 0..1 */
@@ -575,7 +575,7 @@ static void test_hold_reset(void)
     pm_rx_t r;
     uint8_t why;
     pm_rx_reset(&r);
-    CHECK(rx(&r, 0x1000, 68, 1, 1000) == PM_RX_ENTER);
+    CHECK(rx(&r, 0x1000, 57, 1, 1000) == PM_RX_ENTER);
     CHECK(pm_rx_hold(&r, 3, 1000) == 1);
     pm_layer_in in = lin(0x67E, 0x338, 1000);
     CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_SET && !(r.hold_reset & 1u));
@@ -602,7 +602,7 @@ static void test_hold_reset(void)
 }
 static void test_sweep(void)
 {
-    static const uint32_t moves[] = {55, 57, 58, 63, 68, 69, 72, 75, 78, 81, 83, 85};
+    static const uint32_t moves[] = {55, 57, 58, 63, 68, 69, 72, 75, 78, 81, 83, 85, 100, 103, 104, 107};
     pm_rx_t r;
     for (unsigned i = 0; i < sizeof moves / sizeof *moves; i++) {
         pm_rx_reset(&r);
@@ -620,7 +620,7 @@ static void test_sweep(void)
     pm_rx_reset(&r);
     CHECK(pm_sweep_want(&r, 1, 72, 0, 0) == 1 && pm_sweep_want(&r, 0, 72, 1, 1) == -1 && !r.sweep_off);   /* an event of this PC took the puppet: its byte */
     pm_rx_reset(&r);
-    static const uint32_t others[] = {PM_INT_MIN, 0, 1, 42, 84, 100, 104, 126, 127};
+    static const uint32_t others[] = {PM_INT_MIN, 0, 1, 42, 84, 99, 108, 126, 127};
     for (unsigned i = 0; i < sizeof others / sizeof *others; i++) CHECK(pm_sweep_want(&r, 1, others[i], 0, 0) == -1 && pm_sweep_want(&r, 1, others[i], 1, 0) == -1);   /* never ours: never cleared */
 }
 

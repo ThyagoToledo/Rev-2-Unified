@@ -29,7 +29,7 @@ static void sd_write(unsigned p, uint32_t action, uint8_t net, float blend, int 
         g_sd_norec++;
         return;
     }
-    uint8_t cur = (uint8_t)rd32(rec + 0x66), next = sd_next(cur, action, net, blend, blocked || !sd_enabled());
+    uint8_t cur = (uint8_t)rd32(rec + 0x66), next = sd_next(cur, action, net, blend, blocked || !sd_enabled(), (rd32(p + 0x78E8) & SD_CTRL_AIM) != 0);
     if (next != cur) wr(rec + 0x66, &next, 1), g_sd_writes++;
 }
 

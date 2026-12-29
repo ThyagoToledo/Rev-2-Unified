@@ -668,6 +668,10 @@ static void t_shelf_ambush(void)
     CHECK(os_prop_shelf_locked(100, 14, 0, 8, 0));
     CHECK(os_prop_shelf_locked(100, 14, 0, 0, 1));
     CHECK(os_prop_shelf_locked(100, 14, 0, 1, 1));
+#ifndef OS_MODEL_BEFORE_SHELF
+    CHECK(os_prop_shelf_locked(100, 14, 0, 7, 0));
+#endif
+    for (int act = 0; act <= 8; act++) CHECK(!os_prop_shelf_locked(100, 14, 0, act, 2));   /* over: an ordinary shelf again, also where action 7 hangs */
     /* Other OS_MOVE_PRESS boxes are completely unaffected */
     CHECK(!os_prop_shelf_locked(101, 3, 3, 5, 1));
     CHECK(!os_prop_shelf_locked(151, 3, 4, 6, 1));
@@ -806,6 +810,88 @@ static void t_view_back(void)
 #undef KEPT
 }
 
+/* playtest 2026-12-29 18:38: SF[206] 13.198, SF[207] 36.082, Claire pushes the shelf on from 39.849: the other PC has to follow */
+static void t_shelf_after(void)
+{
+    os_shelf_scene_t s = {0};
+    int in = os_shelf_scene_step(&s, 100, 0, 0, 13000);
+    CHECK(os_shelf_phase(&s, in) == 0);
+    for (unsigned t = 13198; t < 36082; t += 500) {
+        in = os_shelf_scene_step(&s, 100, 1, 0, t);
+        CHECK(os_shelf_phase(&s, in) == 1 && os_prop_shelf_locked(100, 14, 0, 6, os_shelf_phase(&s, in)));
+    }
+    in = os_shelf_scene_step(&s, 100, 1, 1, 36082);
+    CHECK(os_shelf_phase(&s, in) == 0 && os_prop_shelf_locked(100, 14, 0, 7, 0));
+    in = os_shelf_scene_step(&s, 100, 1, 1, 39849);
+    CHECK(!os_prop_shelf_locked(100, 14, 0, 1, os_shelf_phase(&s, in)));   /* the PC that pushes: sent */
+    in = os_shelf_scene_step(&s, 100, 1, 1, 36082 + OS_SHELF_END_GRACE_MS);
+    CHECK(os_shelf_phase(&s, in) == 2 && !os_prop_shelf_locked(100, 14, 0, 6, 2));   /* the other one, its own copy still in 6 */
+    CHECK(os_shelf_zombie_left(2, 1, 1, 188));
+    CHECK(!os_shelf_zombie_left(1, 1, 1, 188) && !os_shelf_zombie_left(0, 1, 1, 188) && !os_shelf_zombie_left(2, 0, 1, 188) && !os_shelf_zombie_left(2, 1, 0, 188) && !os_shelf_zombie_left(2, 1, 1, 0));
+}
+
+/* the same playtest: Moira's PC stayed on Claire's camera from 18:38:44 to 18:45:38 with Moira walking about */
+static void t_view_free(void)
+{
+    os_view_free_t v = {0};
+    unsigned t = 1000, first = 0;
+    int n = 0;
+    for (; t < 5000 && !n; t += 16) n = os_view_free_step(&v, 1, OS_VIEW_PARTNER, 1, 0, t), first = t;
+    CHECK(n == 1 && first >= 1000 + OS_VIEW_FREE_MS && first < 1100 + OS_VIEW_FREE_MS);
+    for (n = 0; t < 9000 && !n; t += 16) n = os_view_free_step(&v, 1, OS_VIEW_PARTNER, 1, 0, t);
+    CHECK(n == 2);   /* still there: by force */
+    CHECK(!os_view_free_step(&v, 1, OS_VIEW_MINE, 1, 0, t) && v.tries == 0 && v.walked == 0);
+    /* seven minutes of short walks count, standing does not */
+    memset(&v, 0, sizeof v), n = 0;
+    for (t = 1000; t < 420000; t += 50) n |= os_view_free_step(&v, 1, OS_VIEW_PARTNER, 0, 0, t);
+    CHECK(!n);
+    for (; t < 440000 && !n; t += 50) n = os_view_free_step(&v, 1, OS_VIEW_SHELF, t % 1000 < 200, 0, t);
+    CHECK(n == 1);
+    /* a hitch is not a walk; another camera (a scene's) only right after the shelf */
+    memset(&v, 0, sizeof v);
+    CHECK(!os_view_free_step(&v, 1, OS_VIEW_PARTNER, 1, 0, 1000) && !os_view_free_step(&v, 1, OS_VIEW_PARTNER, 1, 0, 9000));
+    memset(&v, 0, sizeof v), n = 0;
+    for (t = 1000; t < 60000; t += 16) n |= os_view_free_step(&v, 1, OS_VIEW_OTHER, 1, 0, t) | os_view_free_step(&v, 1, OS_VIEW_MINE, 1, 1, t);
+    CHECK(!n);
+    for (; t < 65000 && !n; t += 16) n = os_view_free_step(&v, 1, OS_VIEW_OTHER, 1, 1, t);
+    CHECK(n == 1);
+    memset(&v, 0, sizeof v), n = 0;
+    for (t = 1000; t < 9000; t += 16) n |= os_view_free_step(&v, 0, OS_VIEW_PARTNER, 1, 0, t);
+    CHECK(!n);
+}
+
+/* log 2026-12-29 18:29:19: a drawer the partner opened was skipped here */
+static void t_drawer(void)
+{
+    static const unsigned open[2] = {0x1577FE8u, 0x1578050u};
+    for (int i = 0; i < 2; i++) {
+        for (int a = -1; a <= 8; a++) CHECK(os_act_class_allow(open[i], a) == (a == 1));
+        CHECK(!os_drawer_stale(open[i], 0) && os_drawer_stale(open[i], 1) && os_drawer_stale(open[i], 2));   /* open(ing) here already: its item is not given out again */
+    }
+    CHECK(!os_drawer_stale(0x156CEC0u, 2));
+    CHECK(!os_act_class_allow(0x1577FA8u, 1) && !os_act_class_allow(0x1577FC8u, 0) && !os_act_class_allow(0x1577F48u, 2));   /* the player's event, wait, end */
+    CHECK(os_drawer_hand(5000, 1, 0, 0, 5100) && os_drawer_hand(5000, 1, 0, 0, 5900));
+    CHECK(!os_drawer_hand(5000, 1, 0, 1, 5100) && !os_drawer_hand(5000, 1, 1, 0, 5100) && !os_drawer_hand(5000, 2, 0, 0, 5100) && !os_drawer_hand(5000, 1, -1, 0, 5100));
+    CHECK(!os_drawer_hand(0, 1, 0, 0, 100) && !os_drawer_hand(5000, 1, 0, 0, 5000 + OS_DRAWER_HAND_MS));
+}
+
+/* the side of a door comes from the PC of the player who opens it */
+static void t_side(void)
+{
+    for (unsigned side = 0; side < 2; side++) {
+        unsigned char b[48];
+        memset(b, 0xEE, sizeof b);
+        CHECK(os_side_enc(b, 16, sizeof b, 1, 1, 0xFFFFFFFEu | side) == OS_SIDE_LEN && os_side_dec(b, OS_SIDE_LEN) == (int)side);
+        CHECK(b[30] == 0xEE && b[33] == 0xEE);
+    }
+    unsigned char b[48] = {0};
+    CHECK(os_side_enc(b, 16, sizeof b, 0, 1, 1) == 16 && os_side_enc(b, 16, sizeof b, 1, 0, 1) == 16);   /* no opening / its start has not run: unknown, by position */
+    CHECK(os_side_enc(b, 48, sizeof b, 1, 1, 1) == 48 && os_side_enc(b, 16, 32, 1, 1, 1) == 16);   /* the handle tail keeps its bytes */
+    CHECK(os_side_dec(b, 16) == -1 && os_side_dec(b, 31) == -1 && os_side_dec(b, 33) == -1 && os_side_dec(b, 48) == -1);
+    b[31] = 0x53, b[32] = 2;
+    CHECK(os_side_dec(b, 33) == -1);
+}
+
 static void t_shelf_turn(void)
 {
     const os_shelf_turn_in ok = {.area = 100, .coop = 1, .sf206 = 1, .sf237 = 1, .act = 5, .state = 3, .me_moira = 1, .claire_puppet = 1, .zombie = 1};
@@ -908,6 +994,10 @@ int main(void)
     t_shelf_turn();
     t_view_back();
     t_shelf_end();
+    t_shelf_after();
+    t_view_free();
+    t_drawer();
+    t_side();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else

@@ -43,6 +43,7 @@ static void test_mask(void)
         39,                                                  /* lighter */
         43, 47, 54,                                          /* grapple (combat2) */
         90, 99,                                              /* gets_up */
+        68,                                                  /* free_fall: the step down */
         131, 145, 148, 152, 157,                             /* reactions */
         158, 161, 166, 172, 185, 200, 205, 207, 216,         /* damage reactions */
     };
@@ -50,7 +51,7 @@ static void test_mask(void)
         0, 1,                                                /* wait: the puppet settles by itself */
         34, 35, 36, 37,                                      /* weapon_change: the equipment sync owns the hand */
         38, 42,                                              /* Raid rocket launcher, the inventory UI */
-        55, 56, 57, 58, 61, 62, 67, 68, 69, 75, 81, 82, 83, 84, 85,   /* move / ladder actions: the owner's environment target */
+        55, 56, 57, 58, 61, 62, 67, 69, 75, 81, 82, 83, 84, 85,   /* move / ladder actions: the owner's environment target */
         100, 107,                                            /* crab walk */
         108, 113, 118, 119, 121,                             /* die / dying: the game-over coupling */
         122, 123, 124, 125,                                  /* the rescue chain: downed1 */
@@ -66,7 +67,7 @@ static void test_mask(void)
     for (unsigned i = 0; i < sizeof never / sizeof never[0]; i++) CHECK(!pa_anim_allowed(bits, never[i]));
     /* every id in the table has a decision: allowed exactly when it is one of these families */
     for (uint32_t id = 0; id < 242; id++) {
-        int want = (id >= 2 && id <= 33) || id == 39 || id == 40 || id == 41 || (id >= 43 && id <= 54) || (id >= 86 && id <= 99) || (id >= 131 && id <= 148) || (id >= 152 && id <= 216);
+        int want = (id >= 2 && id <= 33) || id == 39 || id == 40 || id == 41 || (id >= 43 && id <= 54) || id == 68 || (id >= 86 && id <= 99) || (id >= 131 && id <= 148) || (id >= 152 && id <= 216);
         CHECK(pa_anim_allowed(bits, id) == want);
         CHECK(strcmp(pa_family(id), "?") != 0);
     }
@@ -245,6 +246,22 @@ static void script_tail(void)
     CHECK(pa_script_keep(0, 4000, PA_NONE, 0) == 0);
 }
 
+/* playtest 2026-12-29: the step down showed the idle pose; and Moira stood in the pose of the shelf scene for 30 s with her owner free in action 0 */
+static void step_down(void)
+{
+    uint32_t bits[8];
+    pa_anim_defaults(bits);
+    pa_guard_t g;
+    pa_guard_reset(&g);
+    CHECK(pa_decide(&g, bits, 68, 3, 1000) == 1);
+    CHECK(pa_decide(&g, bits, 68, 68, 1016) == 0);
+    for (uint32_t t = 1600; t < 3000; t += 16) CHECK(pa_decide(&g, bits, 68, 0, t) == 0);   /* it landed before its owner: one fall */
+    CHECK(pa_decide(&g, bits, 3, 0, 3000) == 1 && pa_decide(&g, bits, 68, 3, 3500) == 1);   /* the next step */
+    CHECK(pa_script_drop(0, 0x80000000u, 0, 0) && pa_script_drop(1, 0x80000000u, 0, 0));
+    CHECK(!pa_script_drop(0, 0x80000000u, 1, 0) && !pa_script_drop(0, 0x80000000u, 0, 1));   /* a scene of both, an enemy's grab */
+    CHECK(!pa_script_drop(3, 0x80000000u, 0, 0) && !pa_script_drop(0x80000000u, 0x80000000u, 0, 0) && !pa_script_drop(0, 0, 0, 0) && !pa_script_drop(0, 17, 0, 0));
+}
+
 int main(void)
 {
     test_mask();
@@ -256,6 +273,7 @@ int main(void)
     test_reset();
     drive_bit();
     script_tail();
+    step_down();
     printf("test_combat3: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }
