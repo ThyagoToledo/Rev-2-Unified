@@ -228,6 +228,12 @@ cargo build --release --manifest-path tools/rev2-cli/Cargo.toml
 | `split_layout` | `0` / `1` | `0` | Split-screen local: `0` layout original, `1` side-by-side |
 | `unstuck_key` | `F1..F12`, letra, digito ou `off` | `F8` | Tecla para destravar o proprio personagem |
 | `unstuck_pad` | mascara XInput (`0` desliga) | `0x0380` | Combinacao no controle (`LB+RB+R3`) |
+| `help_key` | `F1..F12` (menos `F8`/`F9`), letra, digito ou `off` | `F6` | Painel de ajuda |
+| `shot_key` | idem | `F7` | Print sem os paineis do mod, salvo em `rev2_coop\shots` na pasta do jogo |
+| `panel_key` | idem | `F10` | Painel de itens, armas e imortalidade |
+| `panel_pad` | mascara XInput (`0` desliga) | `0x0042` | `L3` + direcional para baixo abre o painel de itens |
+| `skills_key` | `F1..F12` (menos `F8`/`F9`), letra, digito ou `off` | `F11` | Painel de habilidades |
+| `debug_key` | idem | `F12` | Depuracao e log especial, salvo em `rev2_coop\relatorios` na pasta do jogo |
 
 ### Comandos disponiveis via console UDP (`tools/r2console.py`)
 
