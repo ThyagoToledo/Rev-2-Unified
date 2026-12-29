@@ -105,6 +105,18 @@ static inline uint32_t mg_cycle(const uint32_t *ids, int n, uint32_t current)
 #endif
 }
 
+/* The game's own light use (FUN_00705B10 and others) calls FUN_006F1A30 with her flashlight, which takes the hand AND slot 1:
+ * refused only while she holds a gun there. Scenes and the mod's own way back (slot 1 written first) pass. */
+static inline int mg_keep_gun(int mine, int gun_in_hand, int obj_is_light, int scene)
+{
+#ifdef MG_MODEL_BEFORE_KEEP
+    (void)mine, (void)gun_in_hand, (void)obj_is_light, (void)scene;
+    return 0;
+#else
+    return mine && gun_in_hand && obj_is_light && !scene;
+#endif
+}
+
 /* NULL = the press is taken */
 static inline const char *mg_refusal(int human, int paused, int scene, int aiming)
 {

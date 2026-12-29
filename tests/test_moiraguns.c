@@ -1,6 +1,7 @@
 /* test_moiraguns.c: the pure rules of Moira's campaign firearms (native/moiraguns_logic.h).
  * -DMG_MODEL_BEFORE_ARMED (today: she never gets a gun), -DMG_MODEL_BEFORE_LIGHT (0e06086: the flashlight in slot 1 was hidden),
- * -DMG_MODEL_BEFORE_CYCLE (0e06086: the toggle re-equipped the flashlight) and
+ * -DMG_MODEL_BEFORE_CYCLE (0e06086: the toggle re-equipped the flashlight),
+ * -DMG_MODEL_BEFORE_KEEP (b7cb884: the game put the flashlight back over a drawn gun) and
  * -DMG_MODEL_BEFORE_OFFLINE (0.4.0: nothing without a session) must fail. */
 #include <stdio.h>
 #include <string.h>
@@ -51,6 +52,8 @@ int main(void)
     CHECK(mg_cycle(bag, 6, 0x105) == 0x106 && mg_cycle(bag, 6, 0x106) == 0x10C);
     CHECK(mg_cycle(bag, 6, 0x10C) == 0);                     /* and back to the light */
     CHECK(mg_cycle(light_only, 2, 0) == 0);
+    CHECK(mg_keep_gun(1, 1, 1, 0));                          /* the game's light does not take a drawn gun back */
+    CHECK(!mg_keep_gun(0, 1, 1, 0) && !mg_keep_gun(1, 0, 1, 0) && !mg_keep_gun(1, 1, 0, 0) && !mg_keep_gun(1, 1, 1, 1));
     CHECK(!mg_refusal(1, 0, 0, 0) && mg_refusal(0, 0, 0, 0) && mg_refusal(1, 1, 0, 0) && mg_refusal(1, 0, 1, 0) && mg_refusal(1, 0, 0, 1));
 
 

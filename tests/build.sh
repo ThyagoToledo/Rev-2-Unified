@@ -95,7 +95,7 @@ if ./build/test_coopsave_pre031.exe > build/test_coopsave_pre031.txt; then echo 
 # Moira firearms (native/moiraguns_logic.h): built as today (never armed) and with the stock slot 1 rule (aim leaves the flashlight) the checks have to fail
 "$ZIG" cc $CF -o build/test_moiraguns.exe test_moiraguns.c
 if ./build/test_moiraguns.exe > build/test_moiraguns.txt; then tail -1 build/test_moiraguns.txt; else grep "^FAIL" build/test_moiraguns.txt; echo "FAIL: test_moiraguns"; exit 1; fi
-for m in ARMED LIGHT OFFLINE CYCLE; do
+for m in ARMED LIGHT OFFLINE CYCLE KEEP; do
     "$ZIG" cc $CF -DMG_MODEL_BEFORE_$m -o build/test_moiraguns_pre.exe test_moiraguns.c
     if ./build/test_moiraguns_pre.exe > build/test_moiraguns_pre.txt; then echo "FAIL: test_moiraguns passes on the model before $m"; exit 1; fi
 done
