@@ -74,16 +74,45 @@ static inline int mg_stable(mg_pending_t *p, uint32_t item, int scene, uint32_t 
     return 1;
 }
 
-/* May the stock aim / fire / reload rules pull weapon slot 1 out? Moira's aim was the flashlight only because slot 1 was empty:
- * in light mode (and for her puppet, whose hand follows its owner) slot 1 keeps looking empty to those rules. */
-static inline int mg_slot1_visible(int local, int gun_mode)
+/* May the stock aim / fire / reload rules pull weapon slot 1 out? The base game keeps Moira's flashlight IN slot 1 (seen live: slot 1 holds 0x155),
+ * so anything that is not a firearm must stay as it is without the mod. A firearm there is only for the human who controls her here:
+ * the AI partner was never seen using one, and her puppet's hand follows its owner. */
+static inline int mg_slot1_visible(int local, int firearm)
 {
 #ifdef MG_MODEL_BEFORE_LIGHT
-    (void)local, (void)gun_mode;
-    return 1;
+    return local && firearm;
 #else
-    return local && gun_mode;
+    return !firearm || local;
 #endif
+}
+
+#define MG_LIGHT_ITEM 0x155u   /* her flashlight, when a save already held a gun in slot 1 */
+
+/* the toggle's next firearm after `current` (0 = none drawn), by category then id; 0 = back to the flashlight or nothing to draw */
+static inline uint32_t mg_cycle(const uint32_t *ids, int n, uint32_t current)
+{
+#ifdef MG_MODEL_BEFORE_CYCLE
+    (void)ids, (void)n, (void)current;
+    return 0;   /* it re-equipped what slot 1 held: the flashlight */
+#else
+    uint32_t after = mg_category(current) ? ((uint32_t)mg_category(current) << 16) | current : 0, best = 0, best_key = 0;
+    for (int i = 0; i < n; i++) {
+        int cat = mg_category(ids[i]);
+        uint32_t key = ((uint32_t)cat << 16) | ids[i];
+        if (cat && key > after && (!best || key < best_key)) best = ids[i], best_key = key;
+    }
+    return best;
+#endif
+}
+
+/* NULL = the press is taken */
+static inline const char *mg_refusal(int human, int paused, int scene, int aiming)
+{
+    if (!human) return "Moira is not controlled by a human (switch to her)";
+    if (paused) return "the game is paused";
+    if (scene) return "a scene is playing";
+    if (aiming) return "she is aiming";
+    return NULL;
 }
 
 /* which of two players is Moira next to Claire: 0, 1 or -1 (Barry / Natalia, one player alone) */
@@ -108,7 +137,7 @@ static inline int mg_may_run(int p2_guns, int online, int net_slots_ok)
 static inline int mg_human(unsigned kind) { return (kind & 0xFFu) == 0; }
 
 /* offline the player switched away from her: the AI keeps the flashlight */
-static inline int mg_force_light(int human, int gun_mode, int gun_in_hand) { return !human && (gun_mode || gun_in_hand); }
+static inline int mg_force_light(int human, int firearm_in_slot1) { return !human && firearm_in_slot1; }
 
 /* split screen: the keyboard is seat 0's device */
 static inline int mg_keyboard_ok(int two_humans, unsigned seat) { return !two_humans || seat == 0; }

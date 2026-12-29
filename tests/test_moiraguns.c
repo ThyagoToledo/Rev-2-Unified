@@ -1,5 +1,6 @@
 /* test_moiraguns.c: the pure rules of Moira's campaign firearms (native/moiraguns_logic.h).
- * -DMG_MODEL_BEFORE_ARMED (today: she never gets a gun), -DMG_MODEL_BEFORE_LIGHT (stock slot 1 rule: her aim leaves the flashlight) and
+ * -DMG_MODEL_BEFORE_ARMED (today: she never gets a gun), -DMG_MODEL_BEFORE_LIGHT (0e06086: the flashlight in slot 1 was hidden),
+ * -DMG_MODEL_BEFORE_CYCLE (0e06086: the toggle re-equipped the flashlight) and
  * -DMG_MODEL_BEFORE_OFFLINE (0.4.0: nothing without a session) must fail. */
 #include <stdio.h>
 #include <string.h>
@@ -42,9 +43,15 @@ int main(void)
     CHECK(!mg_stable(&p, 0x105, 0, 9000));                        /* and only once per wait */
     CHECK(!mg_stable(&p, 0x105, 1, 20000) && !mg_stable(&p, 0x105, 0, 20001));   /* a scene restarts the wait */
 
-    CHECK(!mg_slot1_visible(1, 0));                               /* light mode: her aim stays the flashlight */
-    CHECK(mg_slot1_visible(1, 1));
-    CHECK(!mg_slot1_visible(0, 1) && !mg_slot1_visible(0, 0));    /* her puppet's hand follows its owner */
+    /* slot 1 holds the flashlight in the base game: everyone sees it; a gun there only for the human who controls her */
+    CHECK(mg_slot1_visible(1, 0) && mg_slot1_visible(0, 0));
+    CHECK(mg_slot1_visible(1, 1) && !mg_slot1_visible(0, 1));
+    static const uint32_t bag[] = {0x155, 0x14D, 0x10C, 0x105, 0x106, 0x105}, light_only[] = {0x155, 0x14D};
+    CHECK(mg_cycle(bag, 6, 0) == 0x105);                     /* the flashlight in slot 1 does not stop the draw */
+    CHECK(mg_cycle(bag, 6, 0x105) == 0x106 && mg_cycle(bag, 6, 0x106) == 0x10C);
+    CHECK(mg_cycle(bag, 6, 0x10C) == 0);                     /* and back to the light */
+    CHECK(mg_cycle(light_only, 2, 0) == 0);
+    CHECK(!mg_refusal(1, 0, 0, 0) && mg_refusal(0, 0, 0, 0) && mg_refusal(1, 1, 0, 0) && mg_refusal(1, 0, 1, 0) && mg_refusal(1, 0, 0, 1));
 
 
     CHECK(mg_may_run(1, 0, 0) && mg_may_run(1, 1, 1));            /* solo / split screen without a session */
@@ -52,7 +59,7 @@ int main(void)
     CHECK(mg_moira_of(MG_CHAR_CLAIRE, MG_CHAR_MOIRA) == 1 && mg_moira_of(MG_CHAR_MOIRA, MG_CHAR_CLAIRE) == 0);
     CHECK(mg_moira_of(MG_CHAR_MOIRA, 0x18) == -1 && mg_moira_of(MG_CHAR_CLAIRE, MG_CHAR_CLAIRE) == -1);
     CHECK(mg_human(0) && !mg_human(1) && !mg_human(2));
-    CHECK(mg_force_light(0, 1, 0) && mg_force_light(0, 0, 1) && !mg_force_light(0, 0, 0) && !mg_force_light(1, 1, 1));
+    CHECK(mg_force_light(0, 1) && !mg_force_light(0, 0) && !mg_force_light(1, 1));
     CHECK(mg_keyboard_ok(0, 1) && mg_keyboard_ok(1, 0) && !mg_keyboard_ok(1, 1));
     printf("test_moiraguns: %d ok, %d failed\n", g_ok, g_fail);
     return g_fail ? 1 : 0;
