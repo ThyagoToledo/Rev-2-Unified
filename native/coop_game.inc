@@ -48,6 +48,7 @@ static void pgate_on_event(const cp_event *e);   /* pgate.inc (0.3.4) */
 static void pgate_frame(void);
 static void ks_frame(void);   /* kbsplit.inc (0.3.4) */
 static void mg_frame(void);   /* moiraguns.inc: the offline campaign */
+static void lt_frame(void);   /* loot.inc: the offline copy of pick-ups */
 static void pn_frame(void);   /* panel.inc: the F10 panel */
 static int pn_god_blocks(unsigned p);
 static void lay_frame(void);   /* splitlay.inc (0.3.4) */
@@ -1013,6 +1014,7 @@ static void coop_game_frame(void)
     ks_frame();   /* 0.3.4: keyboard + mouse for player 1 and one pad for player 2 in the game's split screen (off by default) */
     downed_probe();   /* reads only; nothing happens unless a test instance armed it */
     mg_frame();
+    lt_frame();
     pn_frame();
     us_solo_frame();
     if (!g_cs) return;

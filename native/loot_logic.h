@@ -81,6 +81,17 @@ static inline int lt_give(lt_state_t *s, unsigned flag, unsigned item, unsigned 
     return LT_GAVE;
 }
 
+/* offline campaign: does the other local character get a copy of what this human just picked up? `shareable` = the co-op's classes */
+static inline int lt_offline_copy(int online, int loot_mode, int picker_human, int shareable, int ammo, int other_natalia)
+{
+#ifdef LT_MODEL_BEFORE_OFFLINE_COPY
+    (void)online, (void)loot_mode, (void)picker_human, (void)shareable, (void)ammo, (void)other_natalia;
+    return 0;
+#else
+    return !online && loot_mode == 1 && picker_human && shareable && !(ammo && other_natalia);
+#endif
+}
+
 static inline int lt_key_is(const char *line, const char *key)
 {
     size_t n = strlen(key);

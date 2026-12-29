@@ -1,7 +1,7 @@
 /* moiraguns.inc: Moira's campaign firearms (p2_guns >= 1; 0 patches and does nothing). Rules: moiraguns_logic.h.
  * Included by story.inc; online only the PC whose own human is Moira grants (the owner's inventory is the one that counts, invmirror_logic.h),
  * the other PC gets the gun through the ordinary GRANT and equipment replay. Offline (solo / split screen) she gets it whoever controls her,
- * and nothing is sent. F9 or R3 + d-pad up: flashlight -> each of her guns -> flashlight. */
+ * and nothing is sent. The game's own weapon keys / wheel pick among her guns; F9 or R3 + d-pad up: flashlight <-> the last gun used. */
 #include "moiraguns_logic.h"
 #include "save_backup.h"
 
@@ -9,12 +9,17 @@
 #define MG_VK_TOGGLE 0x78                  /* F9: not bound by the mod */
 #define MG_PAD_TOGGLE 0x0081u              /* XInput right thumb + d-pad up */
 #define MG_SLOT1_FN 0x6FB220u              /* FUN_006fb220: the object in weapon slot 1 (+0x73A0) */
+#define MG_SUPPORT_FN 0x7015C0u            /* 1 for the support character (role +0x790C == 1) */
+#define MG_WHEEL_SITE 0xA18B1Eu            /* the weapon-key input FUN_00A18840 leaves early on that answer */
+#define MG_IN_TWO_GUNS 0xA7Fu              /* player input: "the save has two guns", without it the slot keys do nothing */
 
 static int g_mg_hooked, g_mg_tried, g_mg_key_prev, g_mg_logs, g_mg_press_logs;
 static int g_mg_did;   /* the mod itself equipped since the last state line */
 static unsigned g_mg_light, g_mg_light_hand;   /* what slot 1 and the hand held before a gun came out */
 static unsigned g_mg_owner, g_mg_blocked, g_mg_t;
 static mg_pending_t g_mg_pend;
+static unsigned g_mg_last, g_mg_had, g_mg_back;   /* last gun used; gun in hand while a human held her; gun to give back */
+static int g_mg_was_human;
 
 static unsigned mg_char(unsigned p)
 {
@@ -74,15 +79,37 @@ static __attribute__((thiscall)) void h_tohand(void *self, unsigned obj, unsigne
 {
     static int logs;
     unsigned p = (unsigned)self, from = (unsigned)__builtin_return_address(0) - 0x400000;
-    int moira, claire;
-    if (obj && obj != rd32(p + 0x7380) && mg_pair(&moira, &claire) && mg_char(p) == MG_CHAR_MOIRA && mg_is_light(obj)) {
-        int mine = mg_online() ? p == player_obj(g_my_slot) : mg_human(rd32(p + 0x7920));
+    int moira, claire, hers = obj && obj != rd32(p + 0x7380) && mg_pair(&moira, &claire) && mg_char(p) == MG_CHAR_MOIRA;
+    int mine = hers && (mg_online() ? p == player_obj(g_my_slot) : mg_human(rd32(p + 0x7920)));
+    if (mine && !g_w_replay && mg_category(mg_char(obj))) {   /* the game's own change: the wheel, a key or the scroll */
+        static int drawn_logs;
+        unsigned held = equipped_item(p, 1);
+        if (held && !mg_category(held)) g_mg_light = held, g_mg_light_hand = mg_hand(p);
+        if (drawn_logs++ < 60) r2_log(MG_LOG "wheel: the game puts %04x into her hand (slot 1 was %04x, from exe+%x)", mg_char(obj), held, from);
+    }
+    if (hers && mg_is_light(obj)) {
         int gun = mg_category(equipped_item(p, 1)) && mg_hand(p) == 1;
         int keep = mg_keep_gun(mine, gun, 1, w_demo_running() || sc_playing(0xFFFFFFFFu));
         if (gun && logs++ < 60) r2_log(MG_LOG "the game puts the light into her hand (from exe+%x, kind %u, action %u): %s", from, rd32(p + 0x7920), rd32(p + 0x1A54), keep ? "refused, the gun stays" : "let through");
         if (keep) return;
     }
     o_tohand(self, obj, a2, a3);
+}
+
+static __attribute__((naked)) void mg_wheel_stub(void);
+
+static int mg_patch_call(unsigned site, unsigned expect, void *hook)
+{
+    unsigned char cur[5] = {0};
+    int rel = 0;
+    DWORD old = 0;
+    if (r2_safe_read((void *)site, cur, 5)) memcpy(&rel, cur + 1, 4);
+    if (cur[0] != 0xE8 || site + 5u + (unsigned)rel != expect || !VirtualProtect((void *)site, 5, PAGE_EXECUTE_READWRITE, &old)) return 0;
+    rel = (int)((unsigned)hook - (site + 5u));
+    memcpy((void *)(site + 1), &rel, 4);
+    VirtualProtect((void *)site, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), (void *)site, 5);
+    return 1;
 }
 
 static void mg_install(int *ok)
@@ -113,8 +140,29 @@ static void mg_install(int *ok)
     void *t = w_tramp(0x6F1A30, b_hand, 5);
     if (t) o_tohand = (tohand_t)t, w_jmp(0x6F1A30, 5, (void *)h_tohand);
     else r2_log(MG_LOG "bytes at 006f1a30 are not the expected ones: the game may take a drawn gun back");
+    if (!mg_patch_call(MG_WHEEL_SITE, MG_SUPPORT_FN, (void *)mg_wheel_stub))
+        r2_log(MG_LOG "bytes at %08x are not the expected ones: the weapon keys stay off for her", MG_WHEEL_SITE);
     g_mg_hooked = 1, *ok += 5;
-    r2_log(MG_LOG "on: flashlight <-> gun with F9 or right stick click + d-pad up");
+    r2_log(MG_LOG "on: weapon keys / wheel, and flashlight <-> gun with F9 or right stick click + d-pad up");
+}
+
+static void mg_read(int slot, mg_inv_t *inv)
+{
+    memset(inv, 0, sizeof *inv);
+    unsigned pi = inv_personal(slot);
+    for (unsigned i = 0; pi && i < 0x22; i++) {
+        mg_inv_add(inv, item_id_at(slot, i));
+        if (i >= MG_GUN_FIRST && i < MG_GUN_END && !rd32(pi + 0xC + 4 * i)) inv->free_slots++;
+    }
+}
+
+static void mg_give_starter(unsigned p, int inv, int cat, const mg_inv_t *before)
+{
+    unsigned count = 0, ammo = mg_starter_ammo(before, cat, inv_find(inv, mg_ammo_of(cat)) >= 0, &count);
+    if (!ammo) return;
+    unsigned char out[16] = {0};
+    ((putitem_t)0x6ECE30)((void *)p, out, (int)ammo, count, 0, 0, 0);
+    r2_log(MG_LOG "starter ammo %04x x%u for her first gun of category %d: %s", ammo, count, cat, out[0] ? "ok" : "REFUSED");
 }
 
 /* the game's own PutItem, through the mod's hook when it is installed (never story_put): online the partner gets it as a story GRANT,
@@ -127,20 +175,13 @@ static int mg_give(unsigned p, int inv, unsigned item, unsigned *obj)
     *obj = 0;
     if (inv_find(inv, item) >= 0) return 0;
     if (!o_putitem && (!r2_safe_read((void *)0x6ECE30, cur, sizeof cur) || memcmp(cur, b_put, sizeof cur))) return 0;
+    mg_inv_t before;
+    mg_read(inv, &before);
     ((putitem_t)0x6ECE30)((void *)p, out, (int)item, 0xFFFFFFFFu, 0, 0, 0);
     if (!out[0]) return 0;
     memcpy(obj, out + 8, 4);
+    if (mg_char(p) == MG_CHAR_MOIRA) mg_give_starter(p, inv, mg_category(item), &before);
     return 1;   /* slot 1 keeps the flashlight until the toggle draws a gun */
-}
-
-static void mg_read(int slot, mg_inv_t *inv)
-{
-    memset(inv, 0, sizeof *inv);
-    unsigned pi = inv_personal(slot);
-    for (unsigned i = 0; pi && i < 0x22; i++) {
-        mg_inv_add(inv, item_id_at(slot, i));
-        if (i >= MG_GUN_FIRST && i < MG_GUN_END && !rd32(pi + 0xC + 4 * i)) inv->free_slots++;
-    }
 }
 
 static void mg_hold(unsigned p, int idx)
@@ -223,7 +264,7 @@ static void mg_press(unsigned p, int inv, int human, int scene)
     uint32_t ids[0x22];
     for (unsigned i = 0; i < 0x22; i++) ids[i] = item_id_at(inv, i);
     unsigned held = equipped_item(p, 1), drawn = mg_category(held) && mg_hand(p) == 1 ? held : 0;
-    unsigned next = mg_cycle(ids, 0x22, drawn);
+    unsigned next = mg_toggle(ids, 0x22, drawn, g_mg_last);
     if (no)
         snprintf(did, sizeof did, "refused: %s", no);
     else if (next) {
@@ -237,6 +278,37 @@ static void mg_press(unsigned p, int inv, int human, int scene)
         snprintf(did, sizeof did, "refused: no firearm in her inventory");
     if (g_mg_press_logs++ < 200) r2_log(MG_LOG "toggle: %s (slot 1 now %04x, hand %u)", did, equipped_item(p, 1), mg_hand(p));
     mg_ammo_log();
+}
+
+/* replaces "is this the support character" for the weapon-key input; `in` = that player's input object */
+static unsigned __cdecl mg_wheel_gate(unsigned p, unsigned in) __asm__("mg_wheel_gate") __attribute__((used));
+static unsigned __cdecl mg_wheel_gate(unsigned p, unsigned in)
+{
+    unsigned a[1] = {p};
+    unsigned support = do_call(2, MG_SUPPORT_FN, a, 1) & 0xFF;
+    int moira, claire;
+    if (!support || !mg_pair(&moira, &claire) || mg_char(p) != MG_CHAR_MOIRA) return support;
+    int online = mg_online();
+    int mine = (!online || p == player_obj(g_my_slot)) && mg_human(rd32(p + 0x7920));
+    unsigned q = player_obj(claire);
+    unsigned short pb = 0;
+    int pad = mine && local_pad(p, !online && mg_human(rd32(q + 0x7920)), &pb) && (pb & MG_PAD_TOGGLE) == MG_PAD_TOGGLE;
+    mg_inv_t bag;
+    mg_read(mg_inv_no(p, moira), &bag);
+    if (!mg_wheel_unlock(mine, bag.cats != 0, pad)) return support;
+    unsigned char yes = 1;
+    wr(in + MG_IN_TWO_GUNS, &yes, 1);   /* one gun is enough for its own key */
+    return 0;
+}
+
+/* thiscall site: ecx = player, and FUN_00A18840 keeps its input object in ebp */
+static __attribute__((naked)) void mg_wheel_stub(void)
+{
+    __asm__ volatile("pushl %ebp\n\t"
+                     "pushl %ecx\n\t"
+                     "calll mg_wheel_gate\n\t"
+                     "addl $8, %esp\n\t"
+                     "retl");
 }
 
 /* once per game run, before the first offline grant; no copy, no gun */
@@ -266,6 +338,25 @@ static int mg_backup_save(void)
     return done = 1;
 }
 
+/* remembers the gun in her hand and gives it back when the player returns to her */
+static void mg_follow(unsigned p, int inv, int online, int human, int scene)
+{
+    unsigned back = mg_restore(online, g_mg_was_human, human, g_mg_had);
+    g_mg_was_human = human;
+    if (back) g_mg_back = back;
+    if (!human) g_mg_back = 0;
+    if (!human || scene) return;
+    if (g_mg_back) {
+        int idx = inv_find(inv, g_mg_back);
+        if (idx >= 0) mg_hold(p, idx);
+        if (g_mg_press_logs++ < 200) r2_log(MG_LOG "back to her: %s %04x", idx >= 0 ? "drew again" : "no longer holds", g_mg_back);
+        g_mg_back = 0;
+    }
+    unsigned held = equipped_item(p, 1), hand = mg_hand(p);
+    g_mg_had = mg_remember(g_mg_had, held, hand);
+    if (hand == MG_HAND_SLOT1 && mg_category(held)) g_mg_last = held;
+}
+
 static void mg_tick(int scene)
 {
     int moira_slot, claire_slot;
@@ -273,9 +364,10 @@ static void mg_tick(int scene)
     unsigned p = player_obj(moira_slot), q = player_obj(claire_slot), now = GetTickCount();
     int online = mg_online();
     if (online && (moira_slot != g_my_slot || rd32(p + 0x7920) != 0)) return;   /* only her own PC */
-    if (p != g_mg_owner) g_mg_owner = p, g_mg_blocked = 0, g_mg_light = 0, g_mg_pend.item = 0;   /* a new level / retry */
     int inv = mg_inv_no(p, moira_slot), human = online || mg_human(rd32(p + 0x7920));
+    if (p != g_mg_owner) g_mg_owner = p, g_mg_blocked = 0, g_mg_light = 0, g_mg_pend.item = 0, g_mg_last = g_mg_had = g_mg_back = 0, g_mg_was_human = human;   /* a new level / retry */
     mg_state_log(p);
+    mg_follow(p, inv, online, human, scene);
     int down = mg_toggle_down(p, !online && human && mg_human(rd32(q + 0x7920)));
     if (down && !g_mg_key_prev) mg_press(p, inv, human, scene);
     g_mg_key_prev = down;

@@ -88,20 +88,79 @@ static inline int mg_slot1_visible(int local, int firearm)
 
 #define MG_LIGHT_ITEM 0x155u   /* her flashlight, when a save already held a gun in slot 1 */
 
-/* the toggle's next firearm after `current` (0 = none drawn), by category then id; 0 = back to the flashlight or nothing to draw */
-static inline uint32_t mg_cycle(const uint32_t *ids, int n, uint32_t current)
+/* one press: from a drawn gun back to the flashlight (0), otherwise the last gun used, or the first by category then id (the game's wheel picks among guns) */
+static inline uint32_t mg_toggle(const uint32_t *ids, int n, uint32_t drawn, uint32_t last)
 {
 #ifdef MG_MODEL_BEFORE_CYCLE
-    (void)ids, (void)n, (void)current;
+    (void)ids, (void)n, (void)drawn, (void)last;
     return 0;   /* it re-equipped what slot 1 held: the flashlight */
 #else
-    uint32_t after = mg_category(current) ? ((uint32_t)mg_category(current) << 16) | current : 0, best = 0, best_key = 0;
+    uint32_t after = 0, best = 0, best_key = 0;
+#ifdef MG_MODEL_BEFORE_DIRECT
+    (void)last;
+    if (mg_category(drawn)) after = ((uint32_t)mg_category(drawn) << 16) | drawn;
+#else
+    if (drawn) return 0;
+    for (int i = 0; i < n; i++)
+        if (ids[i] == last && mg_category(last)) return last;
+#endif
     for (int i = 0; i < n; i++) {
         int cat = mg_category(ids[i]);
         uint32_t key = ((uint32_t)cat << 16) | ids[i];
         if (cat && key > after && (!best || key < best_key)) best = ids[i], best_key = key;
     }
     return best;
+#endif
+}
+
+/* May the game's own weapon keys / wheel work for her? The stock input ignores the support character's keys. */
+static inline int mg_wheel_unlock(int local_moira, int has_firearm, int pad_toggle_held)
+{
+#ifdef MG_MODEL_BEFORE_WHEEL
+    (void)local_moira, (void)has_firearm, (void)pad_toggle_held;
+    return 0;
+#else
+    return local_moira && has_firearm && !pad_toggle_held;   /* the toggle's d-pad up is also a wheel button */
+#endif
+}
+
+#define MG_HAND_SLOT1 1u
+#define MG_HAND_LIGHT 4u
+
+/* the gun to give back when the player returns: only the light in the hand forgets it (a holster or a knife does not) */
+static inline uint32_t mg_remember(uint32_t prev, uint32_t slot1, unsigned hand)
+{
+    if (hand == MG_HAND_SLOT1 && mg_category(slot1)) return slot1;
+    return hand == MG_HAND_LIGHT ? 0 : prev;
+}
+
+static inline uint32_t mg_restore(int online, int was_human, int human, uint32_t had)
+{
+#ifdef MG_MODEL_BEFORE_RESTORE
+    (void)online, (void)was_human, (void)human, (void)had;
+    return 0;
+#else
+    return !online && !was_human && human ? had : 0;
+#endif
+}
+
+/* the small stack that comes with her first gun of a category when she holds none of that ammunition; 0 = nothing */
+static inline uint32_t mg_ammo_of(int cat)
+{
+    static const uint16_t ammo[MG_CAT_COUNT] = {0, 0x201, 0x202, 0x20A, 0x203, 0x204, 0x205};
+    return cat > MG_CAT_NONE && cat < MG_CAT_COUNT ? ammo[cat] : 0;
+}
+
+static inline uint32_t mg_starter_ammo(const mg_inv_t *before, int cat, int has_ammo_of_cat, unsigned *count)
+{
+    static const uint8_t stack[MG_CAT_COUNT] = {0, 15, 6, 30, 20, 5, 3};
+#ifdef MG_MODEL_BEFORE_STARTER
+    (void)before, (void)cat, (void)has_ammo_of_cat, (void)count, (void)stack;
+    return 0;
+#else
+    if (cat <= MG_CAT_NONE || cat >= MG_CAT_COUNT || (before->cats & (1u << cat)) || has_ammo_of_cat) return 0;
+    *count = stack[cat];
+    return mg_ammo_of(cat);
 #endif
 }
 

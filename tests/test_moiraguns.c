@@ -1,6 +1,8 @@
 /* test_moiraguns.c: the pure rules of Moira's campaign firearms (native/moiraguns_logic.h).
  * -DMG_MODEL_BEFORE_ARMED (today: she never gets a gun), -DMG_MODEL_BEFORE_LIGHT (0e06086: the flashlight in slot 1 was hidden),
  * -DMG_MODEL_BEFORE_CYCLE (0e06086: the toggle re-equipped the flashlight),
+ * -DMG_MODEL_BEFORE_DIRECT (2d4e752: the toggle stepped through every gun), -DMG_MODEL_BEFORE_WHEEL (2d4e752: no weapon keys for her),
+ * -DMG_MODEL_BEFORE_RESTORE (2d4e752: she came back with the flashlight), -DMG_MODEL_BEFORE_STARTER (2d4e752: a gun with no ammunition),
  * -DMG_MODEL_BEFORE_KEEP (b7cb884: the game put the flashlight back over a drawn gun) and
  * -DMG_MODEL_BEFORE_OFFLINE (0.4.0: nothing without a session) must fail. */
 #include <stdio.h>
@@ -48,10 +50,27 @@ int main(void)
     CHECK(mg_slot1_visible(1, 0) && mg_slot1_visible(0, 0));
     CHECK(mg_slot1_visible(1, 1) && !mg_slot1_visible(0, 1));
     static const uint32_t bag[] = {0x155, 0x14D, 0x10C, 0x105, 0x106, 0x105}, light_only[] = {0x155, 0x14D};
-    CHECK(mg_cycle(bag, 6, 0) == 0x105);                     /* the flashlight in slot 1 does not stop the draw */
-    CHECK(mg_cycle(bag, 6, 0x105) == 0x106 && mg_cycle(bag, 6, 0x106) == 0x10C);
-    CHECK(mg_cycle(bag, 6, 0x10C) == 0);                     /* and back to the light */
-    CHECK(mg_cycle(light_only, 2, 0) == 0);
+    CHECK(mg_toggle(bag, 6, 0, 0) == 0x105);                 /* the flashlight in slot 1 does not stop the draw */
+    CHECK(mg_toggle(bag, 6, 0, 0x10C) == 0x10C);             /* the last gun used */
+    CHECK(mg_toggle(bag, 6, 0x105, 0x105) == 0 && mg_toggle(bag, 6, 0x10C, 0x10C) == 0);   /* one press back to the light */
+    CHECK(mg_toggle(bag, 6, 0, 0x12C) == 0x105);             /* the last one is gone: the first */
+    CHECK(mg_toggle(light_only, 2, 0, 0) == 0);
+
+    CHECK(mg_wheel_unlock(1, 1, 0));
+    CHECK(!mg_wheel_unlock(0, 1, 0) && !mg_wheel_unlock(1, 0, 0) && !mg_wheel_unlock(1, 1, 1));
+
+    CHECK(mg_remember(0, 0x105, 1) == 0x105 && mg_remember(0x105, 0x105, 0) == 0x105);
+    CHECK(mg_remember(0x105, 0x105, 4) == 0 && mg_remember(0, 0x155, 1) == 0);
+    CHECK(mg_restore(0, 0, 1, 0x105) == 0x105);
+    CHECK(!mg_restore(0, 1, 1, 0x105) && !mg_restore(0, 0, 0, 0x105) && !mg_restore(1, 0, 1, 0x105) && !mg_restore(0, 0, 1, 0));
+
+    unsigned count = 0;
+    CHECK(mg_starter_ammo(&m0, MG_CAT_HANDGUN, 0, &count) == 0x201 && count == 15);
+    CHECK(mg_starter_ammo(&m0, MG_CAT_SMG, 0, &count) == 0x20A && count == 30);
+    CHECK(mg_starter_ammo(&m0, MG_CAT_RIFLE, 0, &count) == 0x203 && mg_starter_ammo(&m0, MG_CAT_SNIPER, 0, &count) == 0x204);
+    CHECK(!mg_starter_ammo(&m1, MG_CAT_HANDGUN, 0, &count));   /* not her first gun of the category */
+    CHECK(!mg_starter_ammo(&m0, MG_CAT_HANDGUN, 1, &count));   /* she already carries the ammunition */
+    CHECK(!mg_starter_ammo(&m0, MG_CAT_NONE, 0, &count));
     CHECK(mg_keep_gun(1, 1, 1, 0));                          /* the game's light does not take a drawn gun back */
     CHECK(!mg_keep_gun(0, 1, 1, 0) && !mg_keep_gun(1, 0, 1, 0) && !mg_keep_gun(1, 1, 0, 0) && !mg_keep_gun(1, 1, 1, 1));
     CHECK(!mg_refusal(1, 0, 0, 0) && mg_refusal(0, 0, 0, 0) && mg_refusal(1, 1, 0, 0) && mg_refusal(1, 0, 1, 0) && mg_refusal(1, 0, 0, 1));

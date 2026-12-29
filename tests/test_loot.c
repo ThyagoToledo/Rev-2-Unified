@@ -60,6 +60,11 @@ int main(void)
     CHECK(lt_equal(1, 0, 0) && !lt_equal(1, LT_SESS_SHARED, 1) && lt_equal(1, 1u | 8u, 0));
     CHECK(!lt_equal(0, 0, 0) && lt_equal(0, LT_SESS_SHARED, 1));
 
+    CHECK(lt_offline_copy(0, 1, 1, 1, 1, 0) && lt_offline_copy(0, 1, 1, 1, 0, 1));   /* ammo to Moira, a herb to Natalia */
+    CHECK(!lt_offline_copy(1, 1, 1, 1, 1, 0));   /* the co-op has its own path */
+    CHECK(!lt_offline_copy(0, 0, 1, 1, 1, 0) && !lt_offline_copy(0, 1, 0, 1, 1, 0) && !lt_offline_copy(0, 1, 1, 0, 0, 0));
+    CHECK(!lt_offline_copy(0, 1, 1, 1, 1, 1));   /* no ammo for Natalia */
+
     char a[600], b[600];
     CHECK(lt_ini_migrate("; p2_guns=0..2\r\nname=x\r\np2_guns=0\r\nloot_mode=0\r\nammo_mult=150", a, sizeof a));
     CHECK(!strcmp(a, "; p2_guns=0..2\r\nname=x\r\nammo_mult=150\r\np2_guns=1\r\nloot_mode=1\r\nrev2cp_defaults=40\r\n"));
