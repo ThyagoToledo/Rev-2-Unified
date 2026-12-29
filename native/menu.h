@@ -39,7 +39,9 @@ int menu_split_layout(void);   /* 0.3.4: rev2_coop.ini split_layout=0|1 (splitla
 void menu_split_layout_save(int v);   /* 0.3.4: remember the layout in the settings file */
 int menu_p2_guns(void);        /* Rev2CoopPlus: 0=off, 1=compact (Natalia compact / Moira full), 2=full */
 int menu_loot_mode(void);      /* Rev2CoopPlus: 0=shared, 1=equal */
-int menu_panel_key(void);      /* the F10 panel: rev2_coop.ini panel_key (virtual key, 0 off) */
+int menu_window_key(int k);    /* panel_logic.h PN_K_*: rev2_coop.ini panel_key, help_key, ... (virtual key, 0 off) */
+void menu_unstuck_name(char *out, int size);
+const char *menu_host_address(void);   /* the lobby settings' ip / host name (kept out of the special log) */
 unsigned menu_panel_pad(void); /* panel_pad: XInput button mask, 0 off */
 int menu_ammo_mult(void);      /* Rev2CoopPlus: 100..300 percent */
 int menu_enemy_hp_mult(void);  /* Rev2CoopPlus: 100..250 percent */

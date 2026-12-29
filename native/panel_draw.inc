@@ -79,7 +79,7 @@ static void panel_paint(const pn_view *v, int rh)
     for (int i = 0; i < PN_VISIBLE; i++, y += rh) {
         if (i >= v->nrows) continue;
         if (i == v->sel) panel_fill(pad / 2, y, P.w - pad, rh, 0xFF7A2E12u), panel_fill(pad / 2, y, 5, rh, 0xFFF4902Eu);
-        panel_text(v->rows[i].label, pad, y, w * 3 / 4, rh, font, i == v->sel, RGB(0xF2, 0xE4, 0xCC), one);
+        panel_text(v->rows[i].label, pad, y, v->rows[i].value[0] ? w * 3 / 4 : w, rh, font, i == v->sel, RGB(0xF2, 0xE4, 0xCC), one);
         panel_text(v->rows[i].value, pad + w / 2, y, w / 2, rh, font, 0, RGB(0xF4, 0xC0, 0x80), one | DT_RIGHT);
     }
     if (v->more_down) panel_text("\xE2\x96\xBC mais", pad, y, w, rh, font * 8 / 10, 0, RGB(0x8E, 0x86, 0x7C), one | DT_RIGHT);

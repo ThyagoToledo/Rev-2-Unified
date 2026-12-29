@@ -1,5 +1,5 @@
-/* panel_logic.h: the F10 panel of the campaign, pure rules and menu model (panel.inc runs them; tests/test_panel.c).
- * -DPN_MODEL_BEFORE_<SLOTS|OWNED|NATALIA|P2GUNS|COOP|RAID|DEAD|REFILL|ARM|DRAIN> drop one rule each and must FAIL the tests. */
+/* panel_logic.h: the panels of the campaign, pure rules and the F10 menu model (panel.inc runs them; tests/test_panel.c, test_panels2.c).
+ * -DPN_MODEL_BEFORE_<SLOTS|OWNED|NATALIA|P2GUNS|COOP|RAID|DEAD|REFILL|ARM|DRAIN|TARGET|SWITCH|KEYS> drop one rule each and must FAIL the tests. */
 #ifndef PANEL_LOGIC_H
 #define PANEL_LOGIC_H
 
@@ -11,6 +11,10 @@
 #include "moiraguns_logic.h"
 
 #define PN_VK_DEFAULT 0x79           /* F10 */
+#define PN_VK_HELP 0x75              /* F6 */
+#define PN_VK_SHOT 0x76              /* F7 */
+#define PN_VK_SKILLS 0x7A            /* F11 */
+#define PN_VK_DEBUG 0x7B             /* F12 */
 #define PN_PAD_DEFAULT 0x0042u       /* XInput left thumb + d-pad down */
 #define PN_VISIBLE 14
 #define PN_LOAD_TIMEOUT_MS 10000u
@@ -114,6 +118,20 @@ static inline int pn_targets(const unsigned chr[2], const unsigned kind[2], int 
     return n;
 }
 
+/* the panel opens on the character the human of this PC controls (player+0x7920 == 0), not on slot 0 */
+static inline int pn_initial_target(const unsigned kind[2], const int *list, int n)
+{
+#ifndef PN_MODEL_BEFORE_TARGET
+    for (int i = 0; i < n; i++)
+        if ((kind[list[i]] & 0xFF) == 0) return i;
+#else
+    (void)kind, (void)list, (void)n;
+#endif
+    return 0;
+}
+
+static inline void pn_given_text(char *out, size_t size, const char *item, const char *who) { snprintf(out, size, "%s: entregue para %s", item, who); }
+
 static inline int pn_available(int in_episode, int raid, int scene)
 {
 #ifdef PN_MODEL_BEFORE_RAID
@@ -146,18 +164,41 @@ static inline int pn_refill_value(unsigned id, int count, int max)
     return counted && max > 0 && max <= 999 && count >= 0 && count < max ? max : -1;
 }
 
-/* ---- settings: rev2_coop.ini panel_key = F1..F12 | a letter or digit | off; panel_pad = a hex mask of XInput buttons | 0 ---- */
-static inline int pn_key_parse(const char *s)
+/* ---- settings: rev2_coop.ini help_key, shot_key, panel_key, skills_key, debug_key = F1..F12 (not F8 / F9) | a letter or digit | off;
+ * panel_pad = a hex mask of XInput buttons | 0 ---- */
+static inline int pn_key_parse(const char *s, int def)
 {
-    if (!s || !s[0]) return PN_VK_DEFAULT;
+    if (!s || !s[0]) return def;
     if (!strcmp(s, "0") || !strcmp(s, "off") || !strcmp(s, "OFF")) return 0;
     char c = s[0] >= 'a' && s[0] <= 'z' ? (char)(s[0] - 32) : s[0];
     if (c == 'F' && s[1]) {
         int n = atoi(s + 1);
-        if (n < 1 || n > 12 || n == 9 || n == 11) return PN_VK_DEFAULT;   /* F9 Moira's guns, F11 screenshot */
+        if (n < 1 || n > 12 || n == 8 || n == 9) return def;   /* F8 frees a stuck character, F9 Moira's guns */
         return 0x70 + n - 1;
     }
-    return !s[1] && ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) ? c : PN_VK_DEFAULT;
+    return !s[1] && ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) ? c : def;
+}
+
+/* one key, one function: a key already taken (an earlier entry, F8, F9, the unstuck key) falls back to the entry's default, else off */
+enum { PN_K_ITEMS, PN_K_HELP, PN_K_SHOT, PN_K_SKILLS, PN_K_DEBUG, PN_K_COUNT };
+static const int pn_key_defaults[PN_K_COUNT] = {PN_VK_DEFAULT, PN_VK_HELP, PN_VK_SHOT, PN_VK_SKILLS, PN_VK_DEBUG};
+static inline int pn_key_taken(const int *vk, int n, int key, int unstuck)
+{
+    if (key == 0x77 || key == 0x78 || (unstuck && key == unstuck)) return 1;
+    for (int i = 0; i < n; i++)
+        if (vk[i] == key) return 1;
+    return 0;
+}
+static inline void pn_keys_resolve(int vk[PN_K_COUNT], int unstuck)
+{
+#ifdef PN_MODEL_BEFORE_KEYS
+    (void)vk, (void)unstuck;
+#else
+    for (int i = 0; i < PN_K_COUNT; i++) {
+        if (!vk[i] || !pn_key_taken(vk, i, vk[i], unstuck)) continue;
+        vk[i] = pn_key_taken(vk, i, pn_key_defaults[i], unstuck) ? 0 : pn_key_defaults[i];
+    }
+#endif
 }
 static inline void pn_key_name(int vk, char *out, size_t size)
 {
@@ -173,13 +214,17 @@ static inline unsigned pn_pad_parse(const char *s)
     return end == s || v > 0xFFFFu ? PN_PAD_DEFAULT : (unsigned)v;
 }
 
-/* ---- input: open / close and navigation from one button mask a pass ---- */
-enum { PN_B_TOGGLE = 1, PN_B_UP = 2, PN_B_DOWN = 4, PN_B_LEFT = 8, PN_B_RIGHT = 16, PN_B_OK = 32, PN_B_BACK = 64 };
+/* ---- input: open / close / switch and navigation from one button mask a pass ----
+ * one bit per window key (TOGGLE = the F10 items panel); in->open is the bit of the window on screen, 0 = none */
+enum { PN_B_TOGGLE = 1, PN_B_UP = 2, PN_B_DOWN = 4, PN_B_LEFT = 8, PN_B_RIGHT = 16, PN_B_OK = 32, PN_B_BACK = 64, PN_B_HELP = 128, PN_B_SKILLS = 256, PN_B_DEBUG = 512, PN_B_SWITCH = 1024 };
+#define PN_B_WINDOWS (PN_B_TOGGLE | PN_B_HELP | PN_B_SKILLS | PN_B_DEBUG)
+#define PN_W_GAME (PN_B_TOGGLE | PN_B_SKILLS)   /* change the game: campaign play only, never Raid, cutscenes or menus */
 #define PN_B_REPEAT (PN_B_UP | PN_B_DOWN | PN_B_LEFT | PN_B_RIGHT)
 
 typedef struct { int open, armed, draining; unsigned prev; uint32_t next; } pn_input_t;
 
-/* the pressed edges of this pass (moves repeat); TOGGLE opens (if may_open) and closes; nothing else is heard until the opening keys are up */
+/* the pressed edges of this pass (moves repeat). may_open = the window bits allowed now. The open window's own key comes back as TOGGLE (close),
+ * another allowed window's key switches to it (SWITCH); nothing else is heard until the opening keys are up */
 static inline unsigned pn_input_step(pn_input_t *in, unsigned down, int may_open, uint32_t now)
 {
     unsigned edge = down & ~in->prev;
@@ -188,7 +233,8 @@ static inline unsigned pn_input_step(pn_input_t *in, unsigned down, int may_open
     in->prev = down;
     if (in->draining && !down) in->draining = 0;
     if (!in->open) {
-        if ((edge & PN_B_TOGGLE) && may_open) in->open = 1, in->armed = 0;
+        unsigned want = edge & (unsigned)may_open & PN_B_WINDOWS;
+        if (want) in->open = (int)(want & (0u - want)), in->armed = 0;
         return 0;
     }
 #ifndef PN_MODEL_BEFORE_ARM
@@ -197,6 +243,16 @@ static inline unsigned pn_input_step(pn_input_t *in, unsigned down, int may_open
         return 0;
     }
 #endif
+    unsigned other = edge & PN_B_WINDOWS & ~(unsigned)in->open;
+    edge &= ~other;
+#ifndef PN_MODEL_BEFORE_SWITCH
+    other &= (unsigned)may_open;
+    if (other) {
+        in->open = (int)(other & (0u - other)), in->armed = 0;
+        return PN_B_SWITCH;
+    }
+#endif
+    if (edge & (unsigned)in->open) edge = (edge & ~(unsigned)in->open) | PN_B_TOGGLE;
     return edge;
 }
 static inline void pn_input_close(pn_input_t *in)
@@ -278,9 +334,9 @@ static inline int pn_menu_step(pn_menu_t *m, unsigned edge, const pn_item **item
 
 /* what overlay.c draws; filled on the game thread (panel.inc), read on the Present thread through pn_view_get */
 typedef struct pn_view {
-    char title[64], target[48], status[160], hint[200];
+    char title[64], target[64], status[160], hint[256];
     int nrows, sel, more_up, more_down;
-    struct { char label[64], value[24]; } rows[PN_VISIBLE];
+    struct { char label[96], value[48]; } rows[PN_VISIBLE];
 } pn_view;
 int pn_view_get(pn_view *out);
 

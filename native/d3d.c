@@ -7,7 +7,8 @@
  *
  *   REV2_SHOTDIR=<dir>  where screenshots go (default: rev2_coop\shots next to the exe)
  *   REV2_SHOTS=s1,s2    also save a frame this many seconds after the device was created
- *   F11 (game window in front) or the console command "shot": save the next presented frame as shotNNNN_SSS.bmp
+ *   F7 (game window in front; rev2_coop.ini shot_key): save the frame before the mod's overlays are drawn, as shotNNNN_SSS.bmp
+ *   console command "shot": the same file, with the overlays
  */
 #define COBJMACROS
 #include <windows.h>
@@ -43,13 +44,24 @@ static HRESULT do_reset(IDirect3DDevice9 *dev, D3DPRESENT_PARAMETERS *pp)
 void d3d_devreset_request(int n) { InterlockedExchange(&devreset_test_pending, n); }
 
 static char shot_dir[MAX_PATH];
-static int shot_secs[32], shot_count, shot_next, shot_serial;
+static int shot_secs[32], shot_count, shot_next;
+static volatile LONG shot_serial, clean_asked;   /* clean_asked: the serial a clean shot was promised under, 0 none */
 static DWORD t0;
 static volatile LONG shot_asked;
 static volatile unsigned frames;
 
 unsigned d3d_frames(void) { return frames; }
 void d3d_request_shot(void) { InterlockedExchange(&shot_asked, 1); }
+const char *d3d_shot_dir(void) { return shot_dir; }
+static void shot_name(char *out, int size, LONG serial) { snprintf(out, (size_t)size, "shot%04ld_%03lu.bmp", serial, (GetTickCount() - t0) / 1000); }
+static char clean_name[40];
+void d3d_request_clean_shot(char *name, int size)
+{
+    LONG serial = InterlockedIncrement(&shot_serial);
+    shot_name(clean_name, sizeof clean_name, serial);
+    snprintf(name, (size_t)size, "%s", clean_name);
+    InterlockedExchange(&clean_asked, serial);
+}
 /* `shot <n> <ms>` (stage 6f): n frames, one per `ms` milliseconds, taken inside the Present hook (a console round trip is about a second: too slow for a 0.7 s attack animation) */
 static volatile LONG burst_left;
 static volatile DWORD burst_ms, burst_next;
@@ -59,7 +71,7 @@ void d3d_request_burst(int n, int ms)
     InterlockedExchange(&burst_left, n < 0 ? 0 : n > 40 ? 40 : n);
 }
 
-/* O5 (Rev2CoopPlus): write raw BMP files on a background worker thread so F11 never stalls Present. */
+/* O5 (Rev2CoopPlus): write raw BMP files on a background worker thread so a screenshot never stalls Present. */
 typedef struct {
     char path[MAX_PATH + 40];
     UINT w, h;
@@ -87,7 +99,7 @@ static DWORD WINAPI shot_writer_thread(LPVOID arg)
     return 0;
 }
 
-static void save_frame(IDirect3DDevice9 *dev)
+static void save_frame(IDirect3DDevice9 *dev, const char *name)
 {
     IDirect3DSurface9 *bb = NULL, *sys = NULL;
     D3DSURFACE_DESC d;
@@ -127,7 +139,9 @@ static void save_frame(IDirect3DDevice9 *dev)
         CreateDirectoryA(path, NULL);
     }
     CreateDirectoryA(shot_dir, NULL);
-    snprintf(path, sizeof path, "%s\\shot%04d_%03lu.bmp", shot_dir, ++shot_serial, (GetTickCount() - t0) / 1000);
+    char fresh[40];
+    if (!name) shot_name(fresh, sizeof fresh, InterlockedIncrement(&shot_serial)), name = fresh;
+    snprintf(path, sizeof path, "%s\\%s", shot_dir, name);
     {
         DWORD row = d.Width * 4, size = row * d.Height;
         shot_job_t *j = (shot_job_t *)malloc(sizeof *j);
@@ -190,6 +204,13 @@ static HRESULT WINAPI hook_Present(IDirect3DDevice9 *dev, const RECT *s, const R
         return S_OK;
     }
     t_in_present++;
+    /* before menu_present, so the picture holds the game without any of the mod's panels or strips; the key counts only with the game window in front */
+    static int key_was;
+    int vk = menu_shot_key();
+    int key = vk && (inject_vk_down(vk) || ((GetAsyncKeyState(vk) & 0x8000) && testmode_find_window() && GetForegroundWindow() == testmode_find_window()));
+    if (InterlockedExchange(&clean_asked, 0)) save_frame(dev, clean_name);
+    else if (key && !key_was) save_frame(dev, NULL);
+    key_was = key;
     if (TryEnterCriticalSection(&ov_lock)) {
         menu_present(dev);   /* the lobby overlay (stage 8), above the screenshot code below so that shots show it */
         LeaveCriticalSection(&ov_lock);
@@ -208,23 +229,16 @@ static HRESULT WINAPI hook_Present(IDirect3DDevice9 *dev, const RECT *s, const R
                 trace_install();
         }
     }
-    /* F11: only while the game window is really in front (never reacts to keys meant for another window) */
-    static int f11_was;
-    HWND gw = testmode_window();
-    int f11 = (GetAsyncKeyState(VK_F11) & 0x8000) && gw && GetForegroundWindow() == gw;
-    if (f11 && !f11_was)
-        shot_asked = 1;
-    f11_was = f11;
     if (shot_asked && InterlockedExchange(&shot_asked, 0))
-        save_frame(dev);
+        save_frame(dev, NULL);
     if (burst_left > 0 && (int)(GetTickCount() - burst_next) >= 0) {   /* `shot <n> <ms>` */
         InterlockedDecrement(&burst_left);
         burst_next = GetTickCount() + burst_ms;
-        save_frame(dev);
+        save_frame(dev, NULL);
     }
     if (shot_next < shot_count && GetTickCount() - t0 >= (DWORD)shot_secs[shot_next] * 1000) {
         shot_next++;
-        save_frame(dev);
+        save_frame(dev, NULL);
     }
     HRESULT hr = real_Present(dev, s, d, w, r);
     t_in_present--;

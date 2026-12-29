@@ -108,8 +108,9 @@ static void test_menu(void)
 static void test_settings(void)
 {
     char n[8];
-    CHECK(pn_key_parse("") == PN_VK_DEFAULT && pn_key_parse("F10") == 0x79 && pn_key_parse("F7") == 0x76 && pn_key_parse("off") == 0 && pn_key_parse("k") == 'K');
-    CHECK(pn_key_parse("F9") == PN_VK_DEFAULT && pn_key_parse("F11") == PN_VK_DEFAULT && pn_key_parse("banana") == PN_VK_DEFAULT);
+    CHECK(pn_key_parse("", PN_VK_DEFAULT) == PN_VK_DEFAULT && pn_key_parse("F10", 0) == 0x79 && pn_key_parse("F7", 0) == 0x76 && pn_key_parse("off", PN_VK_HELP) == 0 && pn_key_parse("k", 0) == 'K');
+    CHECK(pn_key_parse("F9", PN_VK_DEFAULT) == PN_VK_DEFAULT && pn_key_parse("F8", PN_VK_DEFAULT) == PN_VK_DEFAULT && pn_key_parse("banana", PN_VK_HELP) == PN_VK_HELP);
+    CHECK(pn_key_parse("F11", PN_VK_DEFAULT) == PN_VK_SKILLS);
     pn_key_name(0x79, n, sizeof n);
     CHECK(!strcmp(n, "F10"));
     CHECK(pn_pad_parse("") == PN_PAD_DEFAULT && pn_pad_parse("0") == 0 && pn_pad_parse("0x0021") == 0x21 && pn_pad_parse("x") == PN_PAD_DEFAULT);

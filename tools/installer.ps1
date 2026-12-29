@@ -402,7 +402,7 @@ function Do-Uninstall($g) {
     Remove-Item -LiteralPath (Join-Path $g "coop-backup") -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $g "Uninstall Co-op.bat") -Force -ErrorAction SilentlyContinue
     # What the mod's DLL itself leaves next to rerev2.exe when the game ran: its log (rev2_coop.log, the older starts rev2_coop.1.log ... .4.log)
-    # and, after a screenshot (F11), rev2_coop\shots. The logs go; the two folders only when empty (screenshots are the player's own).
+    # and, after a screenshot (F7), rev2_coop\shots. The logs go; the two folders only when empty (screenshots are the player's own).
     foreach ($f in @(Get-ChildItem -LiteralPath $g -Filter "rev2_coop*.log" -File -ErrorAction SilentlyContinue)) {
         if ($f.Name -match '^rev2_coop(\.[0-9])?\.log$') { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue }
     }

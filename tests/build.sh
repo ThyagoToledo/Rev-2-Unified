@@ -163,6 +163,13 @@ for m in SLOTS OWNED NATALIA P2GUNS COOP RAID DEAD REFILL ARM DRAIN; do
     "$ZIG" cc $CF -DPN_MODEL_BEFORE_$m -o build/test_panel_pre.exe test_panel.c
     if ./build/test_panel_pre.exe > build/test_panel_pre.txt; then echo "FAIL: test_panel passes on the model before $m"; exit 1; fi
 done
+# the F6 / F11 / F12 panels: initial target, buying skills, switching, the last events, the privacy filter, the keys
+"$ZIG" cc $CF -o build/test_panels2.exe test_panels2.c
+if ./build/test_panels2.exe > build/test_panels2.txt; then tail -1 build/test_panels2.txt; else grep "^FAIL" build/test_panels2.txt; echo "FAIL: test_panels2"; exit 1; fi
+for m in PN_MODEL_BEFORE_TARGET PN_MODEL_BEFORE_SWITCH PN_MODEL_BEFORE_KEYS SK_MODEL_BEFORE_REQ SK_MODEL_BEFORE_PRICE SK_MODEL_BEFORE_MAX SK_MODEL_BEFORE_FREE RP_MODEL_BEFORE_RING RP_MODEL_BEFORE_PRIVACY; do
+    "$ZIG" cc $CF -D$m -o build/test_panels2_pre.exe test_panels2.c
+    if ./build/test_panels2_pre.exe > build/test_panels2_pre.txt; then echo "FAIL: test_panels2 passes on $m"; exit 1; fi
+done
 "$ZIG" cc $CF -o build/test_radio.exe test_radio.c
 "$ZIG" cc $CF -o build/test_warp.exe test_warp.c
 # the warp back to a part start (run w1 2026-11-07 13:10: no player, black screen): built as the first version the checks have to fail
