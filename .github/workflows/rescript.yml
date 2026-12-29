@@ -1,0 +1,77 @@
+name: Pacote rescript
+
+# Release publicada (inclusive pre-release): gera o .rescript e anexa na propria release.
+# Pull request que mexe no empacotamento: so gera e guarda como artefato, para testar sem publicar.
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - '.github/workflows/rescript.yml'
+      - 'tools/package-rescript.ps1'
+      - 'tools/build-dll.ps1'
+
+permissions:
+  contents: write
+
+env:
+  ZIG_VERSION: '0.16.0'
+  ZIG_SHA256: '68659eb5f1e4eb1437a722f1dd889c5a322c9954607f5edcf337bc3684a75a7e'
+  ENET_COMMIT: '2662c0de09e36f2a2030ccc2c528a3e4c9e8138a' # tag v1.3.18
+  REMM_VERSION: '0.2.0-alpha.1'
+  REMM_SHA256: '078c080b29e6bd0d2f70c59358994d028cd696728b4fa92fe0abe8a714259a15'
+
+jobs:
+  rescript:
+    runs-on: windows-latest
+    steps:
+      - name: Codigo do mod
+        uses: actions/checkout@v4
+
+      - name: ENet
+        uses: actions/checkout@v4
+        with:
+          repository: lsalzman/enet
+          ref: ${{ env.ENET_COMMIT }}
+          path: _deps/enet
+
+      - name: Zig e rescript
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
+          function Get-Pinned($url, $sha256, $dest) {
+            $zip = "$dest.zip"
+            Invoke-WebRequest $url -OutFile $zip
+            $got = (Get-FileHash $zip -Algorithm SHA256).Hash
+            if ($got -ne $sha256) { throw "SHA-256 diferente em ${url}: $got" }
+            Expand-Archive $zip $dest
+          }
+          $zigName = "zig-x86_64-windows-$env:ZIG_VERSION"
+          Get-Pinned "https://ziglang.org/download/$env:ZIG_VERSION/$zigName.zip" $env:ZIG_SHA256 "$env:RUNNER_TEMP\zig"
+          Get-Pinned "https://github.com/FeronZerbana/REModManager/releases/download/v$env:REMM_VERSION/REModManager-$env:REMM_VERSION-win-x64.zip" $env:REMM_SHA256 "$env:RUNNER_TEMP\remm"
+          "ZIG=$env:RUNNER_TEMP\zig\$zigName\zig.exe" >> $env:GITHUB_ENV
+          "ENET=$env:GITHUB_WORKSPACE\_deps\enet" >> $env:GITHUB_ENV
+          "RESCRIPT=$env:RUNNER_TEMP\remm\rescript.exe" >> $env:GITHUB_ENV
+
+      - name: Compilar e empacotar
+        shell: powershell
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          .\tools\package-rescript.ps1 -Tag $env:TAG -Rescript $env:RESCRIPT
+
+      - name: Anexar na release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload $env:TAG (Get-Item dist\*.rescript).FullName --clobber
+
+      - name: Guardar o artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: rescript
+          path: dist/*.rescript
+          if-no-files-found: error
