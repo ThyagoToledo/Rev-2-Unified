@@ -41,6 +41,7 @@ void testmode_pad_pretend(int user, int active, const void *xinput_gamepad); /* 
 void testmode_pad_pretend_for(int user, const void *xinput_gamepad, unsigned ms); /* test: the same for ms (console rpadhold) */
 int testmode_pad_user(unsigned user, unsigned short *buttons);
 int testmode_pad_snapshot(unsigned short *buttons, short *lx, short *ly);   /* stage 8: what the game's pad scan would see on users 0..3 (lobby overlay input) */
+void testmode_swallow_input(int on);   /* 1: the game reads no key, mouse or pad (the mod still does) */
 DWORD testmode_pad_activity(void);                                           /* tick of the last non-neutral state of the human's real pad */
 void testmode_dinput_stats(char *out, int size);
 

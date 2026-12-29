@@ -156,6 +156,13 @@ if ./build/test_unstuck_presolo.exe > build/test_unstuck_presolo.txt; then echo 
 if ./build/test_save_backup.exe > build/test_save_backup.txt; then tail -1 build/test_save_backup.txt; else grep "^FAIL" build/test_save_backup.txt; echo "FAIL: test_save_backup"; exit 1; fi
 "$ZIG" cc $CF -DSB_MODEL_BEFORE_BACKUP -o build/test_save_backup_pre.exe test_save_backup.c
 if ./build/test_save_backup_pre.exe > build/test_save_backup_pre.txt; then echo "FAIL: test_save_backup passes on a grant that ignores the save"; exit 1; fi
+# the F10 panel (native/panel_logic.h): built without any one of its rules the checks have to fail
+"$ZIG" cc $CF -o build/test_panel.exe test_panel.c
+if ./build/test_panel.exe > build/test_panel.txt; then tail -1 build/test_panel.txt; else grep "^FAIL" build/test_panel.txt; echo "FAIL: test_panel"; exit 1; fi
+for m in SLOTS OWNED NATALIA P2GUNS COOP RAID DEAD REFILL ARM DRAIN; do
+    "$ZIG" cc $CF -DPN_MODEL_BEFORE_$m -o build/test_panel_pre.exe test_panel.c
+    if ./build/test_panel_pre.exe > build/test_panel_pre.txt; then echo "FAIL: test_panel passes on the model before $m"; exit 1; fi
+done
 "$ZIG" cc $CF -o build/test_radio.exe test_radio.c
 "$ZIG" cc $CF -o build/test_warp.exe test_warp.c
 # the warp back to a part start (run w1 2026-11-07 13:10: no player, black screen): built as the first version the checks have to fail

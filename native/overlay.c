@@ -61,8 +61,10 @@ static void gdi_free(void);
 static void banner_free(void);
 static void tag_free(void);
 static void rt_free(void);
+static void panel_free(void);
 void overlay_release(void)
 {
+    panel_free();
     rt_free();
     gdi_free();
     banner_free();
@@ -1710,3 +1712,5 @@ void overlay_stats(char *out, int size)
              g_ok ? "ok" : (g_tried ? "missing" : "not loaded yet"), g_frames, g_fail_font, g_fail_sprite, g_fail_tex, RT.ok ? "ok" : "no", RT.deco ? "ok" : "no", RT.sprites_ok ? "ok" : "no", RT.frame_ok ? "ok" : "no",
              RT.stat_real, RT.stat_gdi, g_scale);
 }
+
+#include "panel_draw.inc"   /* the F10 panel (needs gdi_font) */

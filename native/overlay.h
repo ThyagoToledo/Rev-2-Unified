@@ -7,6 +7,7 @@
 #define OVERLAY_H
 
 #include "lobby.h"
+#include "panel_logic.h"
 
 typedef struct {
     lobby_view v;
@@ -17,6 +18,7 @@ typedef struct {
 
 void overlay_draw(void *d3d9_device, const ov_scene *sc);   /* inside the Present hook; touches only the sprite/font state it restores itself */
 void overlay_release(void);                                  /* before IDirect3DDevice9::Reset (and at shutdown) */
+void overlay_panel(void *d3d9_device, const pn_view *v);     /* the F10 panel, centred (panel_draw.inc; GDI backend only) */
 void overlay_banner(void *d3d9_device, const char *utf8_text, int lang);   /* stage 6i: an opaque one-line strip across the top of the back buffer (GDI backend only) */
 /* mouse: maps a point of the game window's client area (client_w x client_h pixels) to the virtual 1920x1080 layout and returns the row of the last
  * drawn scene under it or -1; *vx / *vy get the virtual position (for the pointer the overlay draws) */

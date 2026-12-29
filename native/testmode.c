@@ -87,6 +87,7 @@ static SetFocus_t real_SetFocus;
 static SetForegroundWindow_t real_SetForegroundWindow;
 static SwitchToThisWindow_t real_SwitchToThisWindow;
 static GetAsyncKeyState_t real_GetAsyncKeyState;
+static volatile LONG swallow_input;   /* the F10 panel: the game reads no input */
 static GetKeyboardState_t real_GetKeyboardState;
 static ClipCursor_t real_ClipCursor;
 static SetCursorPos_t real_SetCursorPos;
@@ -528,6 +529,15 @@ static DWORD WINAPI hook_XInputGetState(DWORD i, XINPUT_STATE *st)
     return r;
 }
 
+/* the game's view of the pad; the mod's own reads go to hook_XInputGetState */
+static DWORD WINAPI hook_XInputGetState_game(DWORD i, XINPUT_STATE *st)
+{
+    DWORD r = hook_XInputGetState(i, st);
+    if (swallow_input && st)
+        memset(&st->Gamepad, 0, sizeof st->Gamepad);
+    return r;
+}
+
 /* What the game's own pad scan would see on users 0..3 right now (console `pad`, pretended and real pads, the co-op keep-alive users), combined: the lobby
  * overlay (menu.c) reads its pad input here. Returns 1 when any pad answers. */
 int testmode_pad_user(unsigned user, unsigned short *buttons)   /* one game user's pad */
@@ -677,6 +687,13 @@ static void *kb_dev, *mouse_dev;
 static volatile LONG di_state_calls[2], di_data_calls[2];   /* [0] keyboard, [1] mouse */
 static DWORD di_state_size[2], di_data_objsize[2];
 
+static GetAsyncKeyState_t real_game_keys;
+
+void testmode_swallow_input(int on) { InterlockedExchange(&swallow_input, on != 0); }
+
+/* the game reads the mouse buttons (and, with no DirectInput keyboard, the keys) this way */
+static SHORT WINAPI hook_game_keys(int key) { return swallow_input ? 0 : real_game_keys(key); }
+
 static HRESULT WINAPI bg_GetDeviceState(void *dev, DWORD size, void *data)
 {
     HRESULT hr = real_GetDeviceState(dev, size, data);
@@ -691,6 +708,8 @@ static HRESULT WINAPI bg_GetDeviceState(void *dev, DWORD size, void *data)
             inject_apply_mouse(data, size);
         else if (size == 256)
             inject_apply_keyboard((unsigned char *)data);
+        if (swallow_input)
+            memset(data, 0, size);
     }
     return hr;
 }
@@ -707,6 +726,8 @@ static HRESULT WINAPI bg_GetDeviceData(void *dev, DWORD objsize, void *data, DWO
         if (InterlockedIncrement(&di_data_calls[k]) == 1)
             r2_log("dinput: the game reads the %s with GetDeviceData (object size %lu, buffer %lu)", k ? "mouse" : "keyboard", objsize, room);
         inject_apply_data(k ? 2 : 1, data, objsize, (unsigned *)count, room);
+        if (swallow_input)
+            *count = 0;
     }
     return hr;
 }
@@ -856,7 +877,8 @@ void testmode_install(void)
     }
     if (!r2_pass())   /* (stage 5: always, also in a player's game - the co-op glue keeps pads connected and passes the human's real pad through) */
     {
-        real_XInputGetState = (XInputGetState_t)r2_patch_iat("XINPUT1_3.dll", "#2", (void *)hook_XInputGetState);
+        real_XInputGetState = (XInputGetState_t)r2_patch_iat("XINPUT1_3.dll", "#2", (void *)hook_XInputGetState_game);
+        real_game_keys = (GetAsyncKeyState_t)r2_patch_iat("USER32.dll", "GetAsyncKeyState", (void *)hook_game_keys);
         real_XInputSetState = (XInputSetState_t)r2_patch_iat("XINPUT1_3.dll", "#3", (void *)hook_XInputSetState);
         real_XInputGetCapabilities = (XInputGetCapabilities_t)r2_patch_iat("XINPUT1_3.dll", "#4", (void *)hook_XInputGetCapabilities);
         real_XInputEnable = (XInputEnable_t)r2_patch_iat("XINPUT1_3.dll", "#5", (void *)hook_XInputEnable);

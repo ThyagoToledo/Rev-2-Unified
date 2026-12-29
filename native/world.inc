@@ -1803,7 +1803,7 @@ static void w_on_event(const cp_event *e)
             unsigned p = player_obj(g_my_slot);
             if (p && b[0] == g_my_slot && o_psub && amount > 0) {
                 g_w_replay++;
-                if (!(g_dl_on && downed_hit(p, &amount))) o_psub((void *)p, amount);
+                if (!pn_god_blocks(p) && !(g_dl_on && downed_hit(p, &amount))) o_psub((void *)p, amount);
                 g_w_replay--;
                 g_w_pdmg_applied++;
                 r2_log(W_LOG "PDMG applied: damage %d to my character (slot %d), hp now %d", amount, g_my_slot, (int)rd32(p + 0x1A08));
