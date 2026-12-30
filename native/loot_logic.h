@@ -8,15 +8,18 @@
 #define LT_INI_MARK "rev2cp_defaults"
 #define LT_KEPT_MAX 96
 #define LT_GIVEN_MAX 64
+#define LT_DROP_MAX 64
 
 enum { LT_CONSUME = 0, LT_KEEP, LT_GIVE, LT_IGNORE };
 
 typedef struct { int a; unsigned b, c; } lt_layout;
 typedef struct { unsigned flag, item, count; } lt_drop;
+typedef struct { lt_layout from; unsigned id; int open; } lt_made;   /* a drop this PC made: the box / enemy it came from and the item object's number here */
 typedef struct {
     lt_layout kept[LT_KEPT_MAX];
     lt_drop given[LT_GIVEN_MAX];
-    unsigned kept_n, given_n, twins;
+    lt_made made[LT_DROP_MAX];
+    unsigned kept_n, given_n, twins, made_n;
 } lt_state_t;
 
 static inline void lt_reset(lt_state_t *s) { memset(s, 0, sizeof *s); }
@@ -50,6 +53,46 @@ static inline int lt_partner_pickup(int equal, int shareable, int a)
 #else
     (void)a;
     return equal && shareable ? LT_IGNORE : LT_CONSUME;
+#endif
+}
+
+/* Each player has the own drop of a box: both PCs drop it, and a pick-up names the box (or the enemy) its item came from. A PC that made a drop of the same source gives no copy. */
+static inline void lt_made_note(lt_state_t *s, int a, unsigned b, unsigned c, unsigned id)
+{
+    if (id) s->made[s->made_n++ % LT_DROP_MAX] = (lt_made){{a, b, c}, id, 1};
+}
+
+/* the source of the item object with this number, 0 = not a drop of this PC */
+static inline const lt_layout *lt_made_from(const lt_state_t *s, unsigned id)
+{
+    for (unsigned i = 0; id && i < s->made_n && i < LT_DROP_MAX; i++)
+        if (s->made[i].id == id) return &s->made[i].from;
+    return NULL;
+}
+
+/* 1 = this PC made its own drop of that source (each one counts once: an enemy placed again can drop again) */
+static inline int lt_made_own(lt_state_t *s, int a, unsigned b, unsigned c)
+{
+#ifndef LT_MODEL_BEFORE_OWN_DROP
+    for (unsigned i = 0; i < s->made_n && i < LT_DROP_MAX; i++)
+        if (s->made[i].open && s->made[i].from.a == a && s->made[i].from.b == b && s->made[i].from.c == c) {
+            s->made[i].open = 0;
+            return 1;
+        }
+#else
+    (void)s, (void)a, (void)b, (void)c;
+#endif
+    return 0;
+}
+
+/* The replay of the partner's break: does the box drop here too? Not in shared loot, and not a fixed item (kind >= 4) that exists once (weapon, key, file). */
+static inline int lt_box_drops_here(int equal, int hooked, unsigned kind, int shareable)
+{
+#ifndef LT_MODEL_BEFORE_OWN_DROP
+    return equal && hooked && (kind < 4 || shareable);
+#else
+    (void)equal, (void)hooked, (void)kind, (void)shareable;
+    return 0;
 #endif
 }
 

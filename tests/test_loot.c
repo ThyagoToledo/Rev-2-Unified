@@ -49,13 +49,23 @@ int main(void)
     CHECK(lt_give(&s, 300, 0x201, 3, put, &bag) == LT_TWIN && bag.calls == 3);
     CHECK(lt_give(&s, 301, 0x201, 3, put, &bag) == LT_GAVE);
 
+    /* playtest 2026-12-29 23:51:02: the box of the partner breaks here too, each player takes the own drop, nobody gets a copy on top */
+    CHECK(lt_box_drops_here(1, 1, 2, 0) && lt_box_drops_here(1, 1, 5, share(0x202)));
+    CHECK(!lt_box_drops_here(1, 1, 5, share(0x405)) && !lt_box_drops_here(0, 1, 2, 1) && !lt_box_drops_here(1, 0, 2, 1));
+    lt_made_note(&s, 100, 0, 1, 252);
+    CHECK(lt_made_from(&s, 252) && lt_made_from(&s, 252)->a == 100 && lt_made_from(&s, 252)->c == 1 && !lt_made_from(&s, 253) && !lt_made_from(&s, 0));
+    CHECK(!lt_made_own(&s, 100, 0, 2));   /* nothing dropped here: the copy is given as before */
+    CHECK(lt_made_own(&s, 100, 0, 1) && !lt_made_own(&s, 100, 0, 1));
+    lt_made_note(&s, 100, 0, 3, 0);
+    CHECK(!lt_made_own(&s, 100, 0, 3));   /* the box was empty here */
+
     /* weapons, keys, files and unknown: as before; a drop without layout never touches another object */
     unsigned shared[] = {0x105, 0x014d, 0x405, 0x501, 0x801};
     for (int i = 0; i < 5; i++) CHECK(!share(shared[i]) && lt_partner_pickup(1, share(shared[i]), 100) == LT_CONSUME && lt_partner_pickup(1, share(shared[i]), -1) == LT_IGNORE);
     CHECK(share(0x145) && share(0x201) && share(0x301));
     CHECK(lt_partner_pickup(0, 1, -1) == LT_CONSUME && lt_partner_pickup(0, 1, 100) == LT_CONSUME);
     lt_reset(&s);
-    CHECK(!lt_kept_has(&s, 100, 0, 8));
+    CHECK(!lt_kept_has(&s, 100, 0, 8) && !lt_made_from(&s, 252));
 
     CHECK(lt_equal(1, 0, 0) && !lt_equal(1, LT_SESS_SHARED, 1) && lt_equal(1, 1u | 8u, 0));
     CHECK(!lt_equal(0, 0, 0) && lt_equal(0, LT_SESS_SHARED, 1));

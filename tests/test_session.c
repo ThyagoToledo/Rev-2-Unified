@@ -833,6 +833,41 @@ static void test_slow_load_barrier(void)
     unreg_all();
 }
 
+/* playtest 2026-12-29 23:52:14: the guest loads (epoch 2), the host answers before its own game has noticed the change, the barrier opens and the host's own load makes epoch 3 */
+static void test_two_loads_of_one_change(int guest_first)
+{
+    printf("-- one area change, two loads (%s first)\n", guest_first ? "guest" : "host");
+    Node h, c;
+    unreg_all();
+    node_init(&h, "Host", CP_CHAR_MOIRA, 0);
+    node_init(&c, "Guest", CP_CHAR_NONE, 0);
+    reg(&h), reg(&c);
+    faults(0, 0, 0, 18, 0, 1);
+    CHECK(connect_pair(&h, &c, 36));
+    start_game(&h, &c);
+    Node *a = guest_first ? &c : &h, *b = guest_first ? &h : &c;
+    cs_load_begin(a->s, 101);
+    step(60);
+    cs_load_begin(b->s, 0), cs_load_done(b->s);   /* the glue's answer in the running state */
+    cs_load_done(a->s);
+    step(60);
+    CHECK(cs_phase(h.s) == CP_PHASE_PLAYING && cs_phase(c.s) == CP_PHASE_PLAYING);
+    cs_load_begin(b->s, 101);   /* its own load, noticed late */
+    step(60);
+    CHECK(cs_phase(a->s) == CP_PHASE_LOADING && cs_epoch(a->s) == 3);
+    CHECK(cs_load_follow(a->s));   /* waiting in the level: the glue asks every frame */
+    CHECK(!cs_load_follow(a->s) && cs_epoch(a->s) == 3);   /* once, and no epoch 4 */
+    step(60);
+    CHECK(cs_phase(h.s) == CP_PHASE_LOADING);   /* the other one still loads */
+    CHECK(!cs_load_follow(b->s));
+    cs_load_done(b->s);
+    step(100);
+    CHECK(cs_phase(h.s) == CP_PHASE_PLAYING && cs_phase(c.s) == CP_PHASE_PLAYING && cs_epoch(h.s) == cs_epoch(c.s));
+    CHECK(!cs_load_follow(h.s) && !cs_load_follow(c.s));
+    cs_free(h.s), cs_free(c.s);
+    unreg_all();
+}
+
 static void test_leave_reconnect_hostloss(void)
 {
     printf("-- client leaves and comes back mid-game, host leaves\n");
@@ -1814,6 +1849,8 @@ int main(void)
     test_leave_during_load();
     test_quit_during_barrier();
     test_slow_load_barrier();
+    test_two_loads_of_one_change(1);
+    test_two_loads_of_one_change(0);
     test_leave_reconnect_hostloss();
     test_transport_selection();
     test_silent_partner();

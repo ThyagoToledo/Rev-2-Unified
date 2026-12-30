@@ -19,6 +19,7 @@
 
 #include "r2.h"
 #include "devreset.h"
+#include "hitch_logic.h"
 
 typedef IDirect3D9 *(WINAPI *Direct3DCreate9_t)(UINT);
 typedef HRESULT (WINAPI *CreateDevice_t)(IDirect3D9 *, UINT, D3DDEVTYPE, HWND, DWORD, D3DPRESENT_PARAMETERS *, IDirect3DDevice9 **);
@@ -180,9 +181,26 @@ static volatile LONG ov_skips, present_skips, in_reset, present_active;
 static volatile DWORD present_tid;
 static __thread int t_in_present;
 
+static uint32_t ht_overlay, ht_present;   /* of the frame before: measured inside hook_Present, logged at the next one */
+static void hitch_note(void)
+{
+    static ht_state st;
+    static unsigned logs;
+    uint32_t us, fps;
+    int r = ht_frame(&st, r2_us(), &us, &fps);
+    ht_cost c = {(uint32_t)InterlockedExchange(&r2_cost_pass, 0), (uint32_t)InterlockedExchange(&r2_cost_log, 0), ht_overlay, ht_present, (uint32_t)InterlockedExchange(&r2_cost_lines, 0)};
+    if (!r || logs >= 400) return;
+    logs++;
+    if (r & HT_LONG)
+        r2_log("hitch: one frame took %u ms (the mod's pass %u ms, %u log lines %u ms, the mod's drawing %u ms, Present %u ms)", us / 1000u, c.pass / 1000u, c.lines, c.log / 1000u, c.overlay / 1000u, c.present / 1000u);
+    if (r & HT_SLOW) r2_log("hitch: %u frames per second in the last second", fps);
+    if (r & HT_FAST) r2_log("hitch: back to %u frames per second", fps);
+}
+
 static HRESULT WINAPI hook_Present(IDirect3DDevice9 *dev, const RECT *s, const RECT *d, HWND w, const RGNDATA *r)
 {
     unsigned n = ++frames;
+    hitch_note();
     present_tid = GetCurrentThreadId();
     LONG tn = InterlockedExchange(&devreset_test_pending, 0);
     if (tn > 0) {   /* `devreset <n>` (test): a Reset on this (render) thread with n injected lost answers */
@@ -204,6 +222,7 @@ static HRESULT WINAPI hook_Present(IDirect3DDevice9 *dev, const RECT *s, const R
         return S_OK;
     }
     t_in_present++;
+    unsigned long long began = r2_us();
     /* before menu_present, so the picture holds the game without any of the mod's panels or strips; the key counts only with the game window in front */
     static int key_was;
     int vk = menu_shot_key();
@@ -240,7 +259,9 @@ static HRESULT WINAPI hook_Present(IDirect3DDevice9 *dev, const RECT *s, const R
         shot_next++;
         save_frame(dev, NULL);
     }
+    unsigned long long drawn = r2_us();
     HRESULT hr = real_Present(dev, s, d, w, r);
+    ht_overlay = (uint32_t)(drawn - began), ht_present = (uint32_t)(r2_us() - drawn);
     t_in_present--;
     InterlockedDecrement(&present_active);
     return hr;

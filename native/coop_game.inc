@@ -1104,6 +1104,7 @@ static void coop_game_frame(void)
             glue_set_state(G_LOAD);
             return;
         }
+        if (cs_load_follow(g_cs)) r2_log(NETLOG_PREFIX "epoch %u was announced while this PC already waits in the level: answered as loaded", cs_epoch(g_cs));
         if (cs_phase(g_cs) == CP_PHASE_PLAYING) {
             g_have_last_local = 0;
             glue_set_state(G_RUN);

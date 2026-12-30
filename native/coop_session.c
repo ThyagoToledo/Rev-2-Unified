@@ -1292,6 +1292,23 @@ void cs_load_done(cs_t *s)
     LeaveCriticalSection(&s->lock);
 }
 
+/* The two PCs can count one area change differently: the host answered the guest's epoch 2, the barrier opened, and in the same frame its own load made epoch 3. The guest was
+ * loaded and had no load of its own left, so nobody answered 3 (playtest 2026-12-29 23:52:14.977: both games waited until the guest quit). */
+int cs_load_follow(cs_t *s)
+{
+#ifdef CS_MODEL_BEFORE_FOLLOW
+    (void)s;
+    return 0;
+#else
+    EnterCriticalSection(&s->lock);
+    int due = s->role != CN_ROLE_NONE && !s->joining && s->phase == CP_PHASE_LOADING && s->pid >= 0 && s->epoch != s->me_load_epoch;
+    if (due) s->me_load_epoch = s->epoch;
+    LeaveCriticalSection(&s->lock);
+    if (due) cs_load_done(s);
+    return due;
+#endif
+}
+
 int cs_submit_state(cs_t *s, const cp_state *in)
 {
     int sent = 0;

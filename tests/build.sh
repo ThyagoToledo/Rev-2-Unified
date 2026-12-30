@@ -30,6 +30,8 @@ if ./build/test_session_pregap.exe > build/test_session_pregap.txt; then echo "F
 if ./build/test_session_preglide.exe > build/test_session_preglide.txt; then echo "FAIL: test_session passes on the model before the position smoothing"; exit 1; fi
 "$ZIG" cc $CF -DCP_MODEL_BEFORE_AIMPT -I"$ENET/include" -o build/test_session_preaimpt.exe test_session.c ../native/coop_proto.c ../native/coop_net.c ../native/coop_steam.c ../native/coop_steam_real.c ../native/coop_session.c "$@" -lws2_32 -lwinmm
 if ./build/test_session_preaimpt.exe > build/test_session_preaimpt.txt; then echo "FAIL: test_session passes on the model before the lantern aim point"; exit 1; fi
+"$ZIG" cc $CF -DCS_MODEL_BEFORE_FOLLOW -I"$ENET/include" -o build/test_session_prefollow.exe test_session.c ../native/coop_proto.c ../native/coop_net.c ../native/coop_steam.c ../native/coop_steam_real.c ../native/coop_session.c "$@" -lws2_32 -lwinmm
+if ./build/test_session_prefollow.exe > build/test_session_prefollow.txt; then echo "FAIL: test_session passes when nobody answers an epoch announced during the wait"; exit 1; fi
 "$ZIG" cc $CF -o build/test_glide.exe test_glide.c
 if ./build/test_glide.exe > build/test_glide.txt; then tail -1 build/test_glide.txt; else grep "^FAIL" build/test_glide.txt; echo "FAIL: test_glide"; exit 1; fi
 "$ZIG" cc $CF -DGL_MODEL_BEFORE -o build/test_glide_pre.exe test_glide.c
@@ -128,6 +130,10 @@ if ./build/test_loot.exe > build/test_loot.txt; then tail -1 build/test_loot.txt
 if ./build/test_loot_pre.exe > build/test_loot_pre.txt; then echo "FAIL: test_loot passes on the 0.3.9 model (no kept list, no direct give)"; exit 1; fi
 "$ZIG" cc $CF -DLT_MODEL_BEFORE_OFFLINE_COPY -o build/test_loot_pre.exe test_loot.c
 if ./build/test_loot_pre.exe > build/test_loot_pre.txt; then echo "FAIL: test_loot passes with no offline copy of the pickups"; exit 1; fi
+"$ZIG" cc $CF -DLT_MODEL_BEFORE_OWN_DROP -o build/test_loot_pre.exe test_loot.c
+if ./build/test_loot_pre.exe > build/test_loot_pre.txt; then echo "FAIL: test_loot passes when only the breaking player gets a drop"; exit 1; fi
+"$ZIG" cc $CF -o build/test_hitch.exe test_hitch.c
+if ./build/test_hitch.exe > build/test_hitch.txt; then tail -1 build/test_hitch.txt; else grep "^FAIL" build/test_hitch.txt; echo "FAIL: test_hitch"; exit 1; fi
 "$ZIG" cc $CF -o build/test_pickup.exe test_pickup.c
 if ./build/test_pickup.exe > build/test_pickup.txt; then tail -1 build/test_pickup.txt; else grep "^FAIL" build/test_pickup.txt; echo "FAIL: test_pickup"; exit 1; fi
 "$ZIG" cc $CF -DPK_MODEL_BEFORE_G032 -o build/test_pickup_pre.exe test_pickup.c

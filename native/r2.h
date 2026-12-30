@@ -13,6 +13,8 @@ void r2_event(const char *fmt, ...);   /* one of the last actions, kept for the 
 void r2_events_copy(void *rp_ring_out);
 void r2_events_clear(void);
 const char *r2_log_path(void);
+unsigned long long r2_us(void);                                        /* microseconds, QueryPerformanceCounter */
+extern volatile LONG r2_cost_log, r2_cost_lines, r2_cost_pass;         /* microseconds / lines since the last Present (hitch_logic.h) */
 int r2_env(const char *name, char *out, int size);
 void *r2_patch_iat(const char *dll, const char *func, void *hook);   /* returns the previous pointer; remembered for r2_iat_check */
 void *r2_patch_vtable(void *obj, int index, void *hook);

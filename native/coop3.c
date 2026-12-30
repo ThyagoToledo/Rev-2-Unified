@@ -288,12 +288,14 @@ static void view_guard(void)
 
 static void frame_callbacks(void)
 {
+    unsigned long long began = r2_us();
     view_guard();
     console_shake_tick();
     puppet_frame();
     coop_game_frame();
     bot_frame();
     menu_frame();
+    InterlockedExchangeAdd(&r2_cost_pass, (LONG)(r2_us() - began));
 }
 
 static void players_summary(char *out, int size)

@@ -196,6 +196,22 @@ static void w_ev_send(unsigned kind, const void *body, unsigned len)
     if (g_cs && cs_active(g_cs)) cs_send_event(g_cs, kind, body, len);
 }
 
+/* 0x6417D0: every drop of a box, a container or an enemy (this, owner, flags, kind, offset, item) -> the new item object's number (+0x19C4), 0 = nothing */
+typedef unsigned(__attribute__((thiscall)) *itemdrop_t)(void *self, unsigned owner, unsigned flags, unsigned kind, const float *off, unsigned item);
+static itemdrop_t o_itemdrop;
+static int mh_lock(void);
+static void mh_unlock(void);
+static unsigned __attribute__((thiscall)) h_itemdrop(void *self, unsigned owner, unsigned flags, unsigned kind, const float *off, unsigned item)
+{
+    static unsigned logs;
+    unsigned id = o_itemdrop(self, owner, flags, kind, off, item);
+    layout_t l = {-1, 0, 0};
+    if (!id || !layout_of(owner, &l) || l.a < 0) return id;
+    if (mh_lock()) lt_made_note(&g_lt, l.a, l.b, l.c, id), mh_unlock();
+    if (logs++ < 200) r2_log(W_LOG "LOOT: (%d,%u,%u) dropped here: object number %u (kind %u, item %x)", l.a, l.b, l.c, id, kind, item);
+    return id;
+}
+
 static int __stdcall h_additem(unsigned player, unsigned item, int count, unsigned itemobj, int flag)
 {
     const void *ret = __builtin_return_address(0);
@@ -215,11 +231,17 @@ static int __stdcall h_additem(unsigned player, unsigned item, int count, unsign
     if (g_w_on && !g_w_replay && itemobj && slot >= 0 && slot == g_my_slot && g_cs && cs_active(g_cs)) {
         layout_t l;
         layout_of(itemobj, &l);
-        unsigned char b[24];
+        unsigned char b[32];
+        unsigned len = 21;
         memcpy(b, &item, 4), memcpy(b + 4, &count, 4), memcpy(b + 8, &l.a, 4), memcpy(b + 12, &l.b, 2), memcpy(b + 14, &l.c, 2);
         b[16] = (unsigned char)slot;
         memcpy(b + 17, &flag, 4);
-        w_ev_send(EV_W_PICKUP, b, 21);
+        if (l.a < 0 && mh_lock()) {   /* a drop: the box or enemy it came from */
+            const lt_layout *from = lt_made_from(&g_lt, (unsigned)flag);
+            if (from) memcpy(b + 21, &from->a, 4), memcpy(b + 25, &from->b, 2), memcpy(b + 27, &from->c, 2), len = 29;
+            mh_unlock();
+        }
+        w_ev_send(EV_W_PICKUP, b, len);
         g_w_put_tx++;
     }
     return r;
@@ -731,6 +753,11 @@ static int w_install(void)
     void *t;
     int ok = 0;
     if ((t = w_tramp(0x6EA6A0, b_add, 5))) o_additem = (additem_t)t, ok += w_jmp(0x6EA6A0, 5, (void *)h_additem);
+    static const unsigned char b_drop[] = {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF0};
+    if ((t = w_tramp(0x6417D0, b_drop, 6))) {   /* not counted: without it the pick-up gives a copy as before */
+        o_itemdrop = (itemdrop_t)t;
+        if (!w_jmp(0x6417D0, 6, (void *)h_itemdrop)) o_itemdrop = NULL;
+    }
     if ((t = w_tramp(0x5FD7C0, b_create, 5))) o_create = (create_t)t, ok += w_jmp(0x5FD7C0, 5, (void *)h_create);
     static const unsigned char b_psub[] = {0x56, 0x8B, 0xF1, 0x8B, 0x8E, 0x74, 0x6F, 0x00, 0x00};
     if ((t = w_tramp(0x715020, b_psub, 9))) o_psub = (psub_t)t, ok += w_jmp(0x715020, 9, (void *)h_psub);
@@ -1755,6 +1782,16 @@ static void w_on_event(const cp_event *e)
             if (slot > 1 || slot == g_my_slot) break;
             unsigned seq = 0;
             if (e->len >= 21) memcpy(&seq, b + 17, 4);
+            if (la < 0 && e->len >= 29 && w_loot_equal()) {
+                int fa, own = 0;
+                memcpy(&fa, b + 21, 4);
+                unsigned fb = b[25] | (b[26] << 8), fc = b[27] | (b[28] << 8);
+                if (mh_lock()) own = lt_made_own(&g_lt, fa, fb, fc), mh_unlock();
+                if (own) {
+                    r2_log(W_LOG "LOOT (Equal Loot): slot %d took its item %04x x%u of (%d,%u,%u): my own drop of it is here", slot, item, count, fa, fb, fc);
+                    break;
+                }
+            }
             if (w_loot_pickup(item, count, la, lbb, lcc, seq, slot)) break;
             unsigned obj = w_find_active(SITEM_CELL, la, lbb, lcc);
             g_w_put_rx++;

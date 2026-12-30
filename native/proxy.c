@@ -80,10 +80,21 @@ const char *r2_log_path(void) { return log_path; }
 
 /* O2 (Rev2CoopPlus): keep the log handle open across lines to avoid per-line CreateFile/CloseHandle syscalls.
  * Flush on every line so crash diagnostics remain durable in OS page cache. */
+volatile LONG r2_cost_log, r2_cost_lines, r2_cost_pass;
+unsigned long long r2_us(void)
+{
+    static LARGE_INTEGER f;
+    LARGE_INTEGER c;
+    if (!f.QuadPart) QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return (unsigned long long)(c.QuadPart / f.QuadPart) * 1000000u + (unsigned long long)(c.QuadPart % f.QuadPart) * 1000000u / (unsigned long long)f.QuadPart;
+}
+
 void r2_log(const char *fmt, ...)
 {
     if (!log_path[0])
         return;
+    unsigned long long began = r2_us();
     EnterCriticalSection(&log_lock);
     if (!log_fp)
         log_fp = fopen(log_path, "a");
@@ -99,6 +110,8 @@ void r2_log(const char *fmt, ...)
         fflush(log_fp);
     }
     LeaveCriticalSection(&log_lock);
+    InterlockedExchangeAdd(&r2_cost_log, (LONG)(r2_us() - began));
+    InterlockedIncrement(&r2_cost_lines);
     char seen[RP_TEXT - 16];
     va_list again;
     va_start(again, fmt);

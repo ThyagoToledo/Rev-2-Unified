@@ -428,7 +428,7 @@ static void w_sm_event(const cp_event *e)
                 return;
             }
             if (!listed && (os_open_stale(dti, (int)rd32(o + 0x1A54)) || os_box_stale(dti, (int)rd32(o + 0x1A54), rd32(o + 0x37B8)) || os_drawer_stale(dti, (int)rd32(o + 0x1A54)))) {
-                if (dti == OS_DTI_BOX_BREAK && lt_box_twin(act, prev, (int)rd32(o + 0x1A54), (rd32(o + 0x4530) & OS_BOX_NO_DROP) != 0)) g_lt.twins++;
+                if (dti == OS_DTI_BOX_BREAK && !o_itemdrop && lt_box_twin(act, prev, (int)rd32(o + 0x1A54), (rd32(o + 0x4530) & OS_BOX_NO_DROP) != 0)) g_lt.twins++;
                 g_w_sm_same++;
                 return;
             }
@@ -465,8 +465,8 @@ static void w_sm_event(const cp_event *e)
     unsigned args[6] = {o, (unsigned)act, 1, 0, 0xFFFFFFFFu, 0};
     char cn[100];
     int before = (int)rd32(o + 0x1A54);
-    if (class_dti == OS_DTI_BOX_BREAK) {   /* only the breaking PC drops the item (objsync_logic.h) */
-        unsigned flags = rd32(o + 0x4530) | OS_BOX_NO_DROP;
+    if (class_dti == OS_DTI_BOX_BREAK && !lt_box_drops_here(w_loot_equal(), o_itemdrop != NULL, rd32(o + 0x4528), !p2g_pickup_consumes_remote(1, p2g_classify_item(rd32(o + 0x452C))))) {
+        unsigned flags = rd32(o + 0x4530) | OS_BOX_NO_DROP;   /* only the breaking PC drops the item (objsync_logic.h) */
         wr(o + 0x4530, &flags, 4);
     }
     int opening = !coop && os_act_is_open_hand(act) && w_sm_act_dti(o, act) == OS_DTI_OPEN_HAND;

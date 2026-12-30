@@ -114,6 +114,7 @@ int cs_start(cs_t *s, int force, char *err, size_t esz);   /* host only: needs e
 /* load barrier: call load_begin when this machine starts a level load (or at once after START), load_done when it is playable again */
 void cs_load_begin(cs_t *s, uint32_t area_id);
 void cs_load_done(cs_t *s);
+int cs_load_follow(cs_t *s);   /* this PC is in the level and idle: an epoch somebody else announced meanwhile is answered with "loaded" (once per epoch); 1 = answered */
 
 /* player state: the caller submits its character's state as often as it likes; at most one packet per 45 ms goes out (a TELEPORT flag
  * sends at once). Returns 1 when a packet was sent. Nothing is sent outside PLAYING. */
