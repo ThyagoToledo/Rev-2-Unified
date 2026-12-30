@@ -21,6 +21,7 @@
 
 #include "coop_net.h"
 #include "coop_session.h"
+#include "netstat_logic.h"
 
 /* ---- our private lobby tag: the game's Raid code searches/creates lobbies with OwnerId, Name, IsBehindNAT, SlotPublic*, SlotPrivate*,
  *      SearchKeyNum, SearchKey0..6, BinarySize, BinaryData; none of these keys is ever used here, and "r2c" is never used by Raid ---- */
@@ -129,6 +130,7 @@ void cst_real_note_context(void *ctx);
 void cst_real_note_callback_layout(int slot0_kind);
 void cst_real_tick(void);                         /* game thread: register the callbacks when wanted */
 void cst_real_want_callbacks(void);
+void cst_real_link(ns_link *out);                 /* the last quick status of the pipe to the partner (netstat_logic.h) */
 void cst_real_mark_down(void);   /* the game is shutting Steam down (0.3.0): every later call of the real platform returns at once, nothing touches a freed interface */
 void cst_real_set_pipe(const char *name, char *out, size_t size);   /* "msg" | "p2p" | "" (shows) */
 

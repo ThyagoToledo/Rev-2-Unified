@@ -508,6 +508,7 @@ void s3_run(const char *cmd, char *out, int size)
 #include "puppet.inc"
 #include "coop_game.inc"
 #include "warp.inc"   /* lab stage warp (needs story_block / game_area / do_call) */
+#include "netstat.inc"   /* the measured line about the connection (needs coop_game.inc) */
 #include "world.inc"
 #include "pmot.inc"   /* 0.3.2 anim032: the motion mirror (needs world.inc / door.inc) */
 #include "downed.inc"

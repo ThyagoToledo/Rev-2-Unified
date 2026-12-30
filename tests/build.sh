@@ -354,12 +354,14 @@ if ./build/test_lang.exe "${ARC%/nativePCNext/*}" > build/test_lang.txt; then ta
 # 0.3.4 pause-menu co-op settings page: the rows per mode, the downed cycle, the input cycle, all 12 languages
 "$ZIG" cc $CF -I"$ENET/include" -o build/test_pausepanel.exe test_pausepanel.c ../native/lobby_text.c
 if ./build/test_pausepanel.exe > build/test_pausepanel.txt; then tail -1 build/test_pausepanel.txt; else grep "^FAIL" build/test_pausepanel.txt; echo "FAIL: test_pausepanel"; exit 1; fi
-# 0.3.6: the crash log names the game's own failed check (the assert function ends the game by writing to address 0) and logs the other fatal exception codes
+"$ZIG" cc $CF -o build/test_netstat.exe test_netstat.c
+if ./build/test_netstat.exe > build/test_netstat.txt; then tail -1 build/test_netstat.txt; else grep "^FAIL" build/test_netstat.txt; echo "FAIL: test_netstat"; exit 1; fi
 # playtest 2026-12-30: a busy hard disk held the game's thread for up to 955 ms on a log line; written by the calling thread the checks have to fail
 "$ZIG" cc $CF -o build/test_logring.exe test_logring.c
 if ./build/test_logring.exe > build/test_logring.txt; then tail -1 build/test_logring.txt; else grep "^FAIL" build/test_logring.txt | head -20; echo "FAIL: test_logring"; exit 1; fi
 "$ZIG" cc $CF -DLS_MODEL_BEFORE_WRITER -o build/test_logring_pre.exe test_logring.c
 if ./build/test_logring_pre.exe > build/test_logring_pre.txt; then echo "FAIL: test_logring passes when the game's thread writes the file"; exit 1; fi
+# 0.3.6: the crash log names the game's own failed check (the assert function ends the game by writing to address 0) and logs the other fatal exception codes
 "$ZIG" cc $CF -o build/test_crashlog.exe test_crashlog.c
 if ./build/test_crashlog.exe > build/test_crashlog.txt; then tail -1 build/test_crashlog.txt; else grep "^FAIL" build/test_crashlog.txt; echo "FAIL: test_crashlog"; exit 1; fi
 # 0.3.4 split-screen layout (native/layout_logic.h): the viewport rects of the stock and the side-by-side layout

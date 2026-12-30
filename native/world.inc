@@ -2675,6 +2675,7 @@ static void w_recv_world(void)
         }
         if (wd.kind != WK_ENEMIES || cs_is_host(g_cs)) continue;
         g_w_rx_batches++;
+        ns_enemy_batch();
         for (unsigned off = 0; off + WREC <= wd.len; off += WREC) {
             g_w_rx_records++;
             w_apply_enemy_record(wd.body + off);

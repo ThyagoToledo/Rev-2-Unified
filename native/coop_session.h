@@ -72,6 +72,7 @@ typedef struct {
 typedef struct {
     uint32_t tx_state, rx_state, rx_dup, rx_old, rx_stale_epoch, rx_gap;   /* summed over remote players; rx_gap = states lost on the way */
     uint32_t tx_event, rx_event, rx_bad, hb_rx;
+    uint32_t ev_skipped;   /* numbers missing in the players' event counters (netstat_logic.h) */
     /* (steamgap) rx_expired: states that arrived while this game's loop was away and were dropped from the inbox (only the newest are kept): never part of rx_gap.
      * away_n / away_max_ms: how often this game's loop did not poll the session for >= 3 s (a level load, a lost display device, a pause) and the longest time */
     uint32_t rx_expired, away_n, away_max_ms;

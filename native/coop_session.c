@@ -13,6 +13,7 @@
 
 #include "coop_session.h"
 #include "glide_logic.h"
+#include "netstat_logic.h"
 #include "coop_steam.h"
 
 #define RING 32
@@ -67,6 +68,7 @@ typedef struct {
     rstate rs;
     uint32_t heard;        /* session clock of the last message of any kind from this player (the host watches its clients, a client its host) */
     uint32_t silent_next;  /* when the next CS_N_SILENT is due */
+    ns_seq ev;             /* the last event number of this player */
     int silent_on;         /* a silence note was given and the player has not been heard since */
 } pl_t;
 
@@ -750,6 +752,7 @@ static void common_message(cs_t *s, int from_pid, const cp_msg *m, const uint8_t
     case CP_EVENT: {
         if (s->role == CN_ROLE_HOST && m->u.event.pid != from_pid) break;
         s->st.rx_event++;
+        if (m->u.event.pid < CP_MAX_PLAYERS) s->st.ev_skipped += ns_skipped(&s->pl[m->u.event.pid].ev, m->u.event.eseq);
         if (s->role == CN_ROLE_HOST) broadcast(s, CP_CH_CONTROL, 1, m, from_pid);
         note(s, CS_N_EVENT, m->u.event.pid, 0, 0, NULL, &m->u.event);
         break;

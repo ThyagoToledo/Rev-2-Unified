@@ -11,6 +11,7 @@
  * Environment (tests): REV2_NET=host[:port][:char] | join:<ip[:port]>[:char] , REV2_NET_AUTO=1 , REV2_NAME , REV2_NET_INTERP=<ms>.
  */
 #include "coop_session.h"
+#include "coop_steam.h"        /* cst_real_link */
 #include "menu.h"
 #include "glue_logic.h"
 #include "grapple_logic.h"   /* combat2: the puppet's default animation mask (GP_PUPPET_ANIM_W0/W1) */
@@ -905,6 +906,7 @@ static int game_tuple_changed(void)
 static void us_on_event(const cp_event *e);   /* unstuck.inc */
 static void us_frame(void);
 static void us_solo_frame(void);
+static void ns_frame(void);
 static void retry_on_event(const cp_event *e);   /* warp.inc: the retry coupling (the pause menu's Retry, the lab warp) */
 static void sh_ok_on_event(const cp_event *e);   /* warp.inc: 0.3.1 R1, the partner is in Barry's half */
 static void handle_notes(void)
@@ -1052,6 +1054,7 @@ static void coop_game_frame(void)
     cs_poll(g_cs);
     handle_notes();
     us_frame();
+    ns_frame();
     scene_frame();   /* scene032: CAPS / clock pings, the movie's end, the skip strips (nothing while `net scene 0`) */
     pgate_frame();   /* 0.3.4: the partner gate's strip and call (nothing while `net pgate 0`) */
     if (!cs_active(g_cs)) {

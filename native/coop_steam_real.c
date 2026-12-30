@@ -622,6 +622,22 @@ static void rp_pipe_close(void *c, uint64_t who)
         ((unsigned char (TC *)(void *, uint64_t, int))VT(R.net)[5])(R.net, who, CST_P2P_CHANNEL);   /* CloseP2PChannelWithUser */
 }
 
+static SRWLOCK g_link_lock = SRWLOCK_INIT;
+static ns_link g_link;
+static void link_note(ns_link *l)
+{
+    l->t = GetTickCount();
+    AcquireSRWLockExclusive(&g_link_lock);
+    g_link = *l;
+    ReleaseSRWLockExclusive(&g_link_lock);
+}
+void cst_real_link(ns_link *out)
+{
+    AcquireSRWLockShared(&g_link_lock);
+    *out = g_link;
+    ReleaseSRWLockShared(&g_link_lock);
+}
+
 static int rp_pipe_state(void *c, uint64_t who, int *ping)
 {
     (void)c;
@@ -629,16 +645,21 @@ static int rp_pipe_state(void *c, uint64_t who, int *ping)
     if (g_down) return CST_PS_NONE;
     ensure_pipe();
     if (R.pipe_msg) {
-        uint8_t id[160], st[512];
+        uint8_t id[160], st[512], info[1024];
+        ns_link l;
         make_ident(id, who);
-        memset(st, 0, sizeof st);
-        int s = ((int (TC *)(void *, const void *, void *, void *))VT(R.msgs)[5])(R.msgs, id, NULL, st);   /* GetSessionConnectionInfo(identity, NULL, quick status) */
+        memset(st, 0, sizeof st), memset(info, 0, sizeof info);
+        int s = ((int (TC *)(void *, const void *, void *, void *))VT(R.msgs)[5])(R.msgs, id, info, st);   /* GetSessionConnectionInfo(identity, info, quick status) */
+        ns_from_steam(&l, s, st, info);
+        link_note(&l);
         if (((int *)st)[1] >= 0) *ping = ((int *)st)[1];
         return s == 3 ? CST_PS_UP : (s == 1 || s == 2) ? CST_PS_CONNECTING : (s == 4 || s == 5) ? CST_PS_FAILED : CST_PS_NONE;
     }
     uint8_t st[32];
     memset(st, 0, sizeof st);
     if (!((unsigned char (TC *)(void *, uint64_t, void *))VT(R.net)[6])(R.net, who, st)) return CST_PS_NONE;   /* GetP2PSessionState */
+    ns_link l = {.ok = 1, .ping = -1, .near_pct = -1, .far_pct = -1, .wait_r = ns_i32(st + 4), .relay = st[3] != 0};
+    link_note(&l);
     return st[0] ? CST_PS_UP : st[1] ? CST_PS_CONNECTING : st[2] ? CST_PS_FAILED : CST_PS_NONE;
 }
 
@@ -669,6 +690,7 @@ const cst_plat *cst_real_platform(void) { return NULL; }
 void cst_real_note_context(void *ctx) { (void)ctx; }
 void cst_real_note_callback_layout(int kind) { (void)kind; }
 void cst_real_tick(void) {}
+void cst_real_link(ns_link *out) { memset(out, 0, sizeof *out); }
 void cst_real_want_callbacks(void) {}
 void cst_real_mark_down(void) {}
 void cst_real_set_pipe(const char *name, char *out, size_t size)
