@@ -33,7 +33,7 @@ function Read-Version {
         $text = Get-Content -LiteralPath $r2h -Raw
         if ($text -match 'R2_VERSION\s+"(\d+\.\d+\.\d+)"') { return $Matches[1] }
     }
-    return "0.4.3"
+    return "0.4.4"
 }
 
 function Invoke-PackagedInstaller([string] $installerDir) {
