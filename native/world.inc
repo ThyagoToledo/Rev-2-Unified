@@ -82,6 +82,7 @@ enum { EV_W_THROW = 0x134, EV_W_BOOM = 0x135 };   /* combat4: the thrower's PC -
 #include "grapple_logic.h"   /* 0.2.0: the replica's alerted bit follows the host (physical attack on a staggered replica) */
 #include "invmirror_logic.h"   /* combat4: the partner's throw (th_*), the inventory mirror (story.inc) */
 #include "wrec_logic.h"   /* 0.3.0: the turning window of the enemy records, the orphan rule */
+#include "wrec_glide.h"
 #include "wrec_prio.h"    /* O6 (Rev2CoopPlus): distance-priority + delta filter for enemy updates */
 #include "p2guns_logic.h" /* F3/F4 (Rev2CoopPlus): P2 firearms, Equal Loot, bench lock, scaling */
 #include "pickup_logic.h"   /* fix032: the flag (= the object id of THIS PC) the replayed pick-up passes to AddItem */
@@ -1889,7 +1890,7 @@ static void w_on_event(const cp_event *e)
  * ChangeAction (vtable +0xB8) when the host's action differs. The Raid replication objects (cNetEmNNNN) carry the same fields plus class tails; see stage6-design.md 1.3. */
 #define WREC 32
 static unsigned g_w_last_send, g_w_tx_batches, g_w_tx_records, g_w_rx_batches, g_w_rx_records, g_w_rx_nomatch, g_w_act_changes, g_w_enemy_snaps;
-static int g_w_apply_frames = 4;
+static wg_t g_w_glide;
 static int g_w_apply_act = 1;       /* ChangeAction on the replica */
 static int g_w_apply_hp = 1;
 static int g_w_apply_target = 1;    /* the replica's current target follows the host's enemy (which human it chases) */
@@ -1964,7 +1965,7 @@ static unsigned g_w_prio_skip;
 static void w_send_batch(const unsigned *list, const unsigned *win, unsigned nw);
 static void w_send_enemies(void)
 {
-    unsigned now = cn_now_ms();   /* GetTickCount steps by ~16 ms: a batch then left after 62 or 78 ms, and the replicas glide over a fixed 4 frames */
+    unsigned now = cn_now_ms();   /* GetTickCount steps by ~16 ms: a batch then left after 62 or 78 ms, and the replicas glide over 4 frames (wrec_glide.h) */
     if (now - g_w_last_send < 66) return;
     g_w_last_send = now;
     unsigned list[WREC_LIVE_MAX];
@@ -2574,6 +2575,7 @@ static void w_apply_enemy_record(const unsigned char *p)
     unsigned short b, c, act, pact;
     float pos[3];
     memcpy(&a16, p, 2), memcpy(&b, p + 2, 2), memcpy(&c, p + 4, 2), memcpy(pos, p + 6, 12), memcpy(&yaw, p + 18, 2), memcpy(&hp, p + 20, 2), memcpy(&act, p + 22, 2), memcpy(&pact, p + 24, 2);
+    if (!isfinite(pos[0]) || !isfinite(pos[1]) || !isfinite(pos[2])) return;
     unsigned en = w_find_active(SENEMY_CELL, (int)a16, b, c);
     if (en) w_orphan_seen(en), scene_actor_adopt(en, "record");
     if (en && os_shelf_enemy_scripted((int)a16, b, c, g_w_shelf_act)) {
@@ -2611,7 +2613,7 @@ static void w_apply_enemy_record(const unsigned char *p)
         wr(en + 0x40, &pos[0], 4), wr(en + 0x44, &pos[1], 4), wr(en + 0x48, &pos[2], 4);
         g_w_enemy_snaps++;
     } else {
-        unsigned a[2] = {en, (unsigned)g_w_apply_frames};
+        unsigned a[2] = {en, (unsigned)wg_units(&g_w_glide)};
         do_call(2, 0xADCA10, a, 2);
         do_call(2, 0xADC8C0, a, 2);
     }
@@ -2683,6 +2685,7 @@ static void w_recv_world(void)
         if (wd.kind != WK_ENEMIES || cs_is_host(g_cs)) continue;
         g_w_rx_batches++;
         ns_enemy_batch();
+        wg_batch(&g_w_glide, cn_now_ms());
         for (unsigned off = 0; off + WREC <= wd.len; off += WREC) {
             g_w_rx_records++;
             w_apply_enemy_record(wd.body + off);
