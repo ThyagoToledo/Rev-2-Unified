@@ -184,6 +184,6 @@ rev2_coop.log (next to rerev2.exe; if the game crashed, it holds the crash lines
 game's config.ini from %LOCALAPPDATA%\CAPCOM\RESIDENT EVIL REVELATIONS2 (your lobby and display settings), the install record and logs, the mod's version, hashes of
 rerev2.exe and of the mod's DLL, Windows, graphics card and driver, and the names (not the contents) of the files in the mod's folder. It removes your Windows user name,
 computer name, folder paths, player names, Steam names and IDs, e-mail and MAC addresses and public IP addresses, and uploads nothing; open the zip to check it.
-A screenshot of the problem helps. Open an issue at https://github.com/dolbaras/revelations2-coop/issues and attach the zips and the screenshot.
+A screenshot of the problem helps. Open an issue at https://github.com/ThyagoToledo/Rev-2-Unified/issues and attach the zips and the screenshot.
 
 License: MIT (LICENSE.txt). ENet 1.3.18 (MIT, ENET-LICENSE.txt). Resident Evil Revelations 2 is a trademark of Capcom; this project is not affiliated with Capcom. No game files are shipped; the mod changes no game file other than adding dinput8.dll.
