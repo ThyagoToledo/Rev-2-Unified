@@ -21,7 +21,7 @@ static pm_tx_t g_pmt;
 static pm_rx_t g_pmr;
 static int g_pm_init;
 static struct { unsigned list; int found; int a; unsigned b, c, k; unsigned t; } g_pm_src;   /* sender: whose motion list is in my bank 15 */
-static unsigned g_pm_logs, g_pm_tx_logs, g_pm_vf_refused, g_pm_bank_ops, g_pm_bank_busy, g_pm_src_scans;
+static unsigned g_pm_sweeps, g_pm_logs, g_pm_tx_logs, g_pm_vf_refused, g_pm_bank_ops, g_pm_bank_busy, g_pm_src_scans;
 static unsigned char g_pm_rx_seen[257], g_pm_tx_seen[257];
 static unsigned g_pm_ep_sets;   /* SET lines logged in the current mirror episode */
 static unsigned g_pm_sm_tx, g_pm_sm_rx, g_pm_sm_applied, g_pm_sm_refused, g_pm_sm_logs;
@@ -92,8 +92,8 @@ static void pm_tx_fill(unsigned p, cp_state *st)
         return;
     }
     uint32_t act = st->action;
-    if (!pm_cont_id(act)) {   /* the common case: one compare, no reads */
-        pm_tx_want(&g_pmt, g_anim_bits, act, 0, 0, 0);
+    if (!pm_cont_id(act) && !pm_shelf_act(act)) {   /* the common case: one compare, no reads */
+        pm_tx_want(&g_pmt, g_anim_bits, act, 0, 0, 0, 0);
         return;
     }
     unsigned nl = rd32(p + 0x494);
@@ -106,7 +106,8 @@ static void pm_tx_fill(unsigned p, cp_state *st)
     if (b15) pm_src_find(rd32(p + PM_BANKS_OFF + PM_BANK_EVENT * 4));
     int held_enemy = (rd32(p + 0x7900) & 0x2000) != 0;
     int was_on = g_pmt.on;
-    if (!pm_tx_want(&g_pmt, g_anim_bits, act, held_enemy, b15, b15 && g_pm_src.found)) return;
+    int shelf = b15 && g_pm_src.found && pm_src_is_shelf(g_pm_src.a, g_pm_src.b, g_pm_src.c);
+    if (!pm_tx_want(&g_pmt, g_anim_bits, act, held_enemy, b15, b15 && g_pm_src.found, shelf)) return;
     if (!was_on) pm_lab_burst("my character's motions start going with the state");
     unsigned n = 0;
     for (unsigned l = 0; l < nl; l++) {
@@ -217,6 +218,17 @@ static void pm_bank_tick(unsigned p, unsigned now)
     pm_bank_give_back(p, 1);
 }
 
+/* the body's collision / ground sweep of the puppet (pm_sweep_want) */
+static void pm_sweep(unsigned p, int running, uint32_t own_act)
+{
+    if (!p) return;
+    unsigned pa = rd32(p + 0x1A54);
+    int w = pm_sweep_want(&g_pmr, running, own_act, rd32(p + 0x41F4), pa == 0x80000000u || pa == 128u);
+    if (w < 0) return;
+    unsigned char b = (unsigned char)w;
+    wr(p + 0x41F4, &b, 1), g_pm_sweeps++;
+}
+
 static void pm_exit(unsigned p, int quiet, uint32_t own_act)
 {
     unsigned stopped = 0, stopped23 = 0;
@@ -229,11 +241,12 @@ static void pm_exit(unsigned p, int quiet, uint32_t own_act)
                 if (l < 4) stopped23++;
             }
     }
-    if (p) {
+    if (p && (g_pmr.cleared || !g_pmr.overlay)) {   /* a shelf overlay that never cleared the bit leaves it to the event */
         uint32_t cur_c = rd32(p + 0x78E8);
         uint32_t want_c = pm_rx_exit_restore_ctrl(&g_pmr, g_pm_hold, cur_c, own_act);
         if (want_c != cur_c) wr(p + 0x78E8, &want_c, 4), ctrl_restored = 1;
     }
+    pm_sweep(p, 0, own_act);
     pm_bank_tick(p, GetTickCount());   /* bank 15 now if no layer plays it, else once the puppet's own action has replaced those motions (pm_bank_due) */
     pa_guard_reset(&g_pa);   /* the action mirror switches the puppet to its owner's (mask) id this same frame */
     if (g_pm_logs++ < 400)
@@ -253,6 +266,8 @@ static int pm_rx_frame(unsigned p, const cp_state *o)
     in.scripted = rd32(p + 0x1A54) == 0x80000000u || rd32(p + 0x1A54) == 128u;   /* a stock event / grab / scene has the puppet here, or the story carries it (uPlCarryControl copies its layers) */
     in.dead_down = (o->flags & (CP_SF_DEAD | CP_SF_DOWN)) != 0;
     in.held_enemy = (rd32(p + 0x7900) & 0x2000) != 0;   /* the puppet is held by an enemy on THIS PC */
+    in.shelf = in.tail && o->mo_kind == CP_MOK_SETMODEL && pm_src_is_shelf(o->mo_src_a, o->mo_src_b, o->mo_src_c);
+    in.pup_act = rd32(p + 0x1A54);
     unsigned old = g_pmr.pup;
     int d = pm_rx_decide(&g_pmr, g_anim_bits, &in);
     if (d == PM_RX_OFF) {
@@ -260,6 +275,7 @@ static int pm_rx_frame(unsigned p, const cp_state *o)
         return 0;
     }
     if (d == PM_RX_DROP) {   /* the old object: still a player of this game (roles changed) = alive, its bank-15 layers stopped and bank 15 given back; else only our keep reference is dropped */
+        g_pmr.sweep_off = 0;   /* the byte belongs to the old object: its next action start clears it */
         int alive = 0;
         for (int sl = 0; sl < 8 && old; sl++)
             if (player_obj(sl) == old) alive = 1;
@@ -283,8 +299,12 @@ static int pm_rx_frame(unsigned p, const cp_state *o)
     if (d == PM_RX_ENTER && g_pm_logs++ < 400)
         r2_log(NETLOG_PREFIX "motion: mirror ON for the puppet (slot %d): its owner is in action %d (%s), %u layers, kind %u%s; the puppet was in action %d, ctrl %08x", g_rem_slot, (int)o->action, pa_family(o->action), o->mo_n, o->mo_kind,
                o->mo_kind ? " (a set model's motions)" : "", (int)rd32(p + 0x1A54), rd32(p + 0x78E8));
+    if (g_pmr.overlay) {   /* the shelf scene's own event has the puppet here: only bank 15 and the layers (no ChangeAction, no ctrl bit, no sweep byte) */
+        static unsigned ov_logs;
+        if (ov_logs++ < 10) r2_log(NETLOG_PREFIX "motion: shelf scene: the owner's motions go over the puppet's own event (puppet action %d, owner %d, ctrl %08x)", (int)rd32(p + 0x1A54), (int)o->action, rd32(p + 0x78E8));
+    }
     /* the hold: action 0 has no body-layer controller (FUN_00724D30 needs +0x78E8 bit 3) */
-    if (pm_rx_hold(&g_pmr, rd32(p + 0x1A54), now)) {
+    if (!g_pmr.overlay && pm_rx_hold(&g_pmr, rd32(p + 0x1A54), now)) {
         unsigned fn = rd32(rd32(p) + 0xB8);
         if (fn > 0x400000 && fn < 0x1400000) {
             unsigned args[6] = {p, 0, 1, 0, 0xFFFFFFFFu, 0};
@@ -293,10 +313,11 @@ static int pm_rx_frame(unsigned p, const cp_state *o)
         if (g_pm_logs < 400 && (g_pmr.n_hold + g_pmr.n_rehold) <= 40)
             g_pm_logs++, r2_log(NETLOG_PREFIX "motion: the puppet held in action 0 (%s): now in %d, ctrl %08x", g_pmr.n_rehold ? "again: it had left it" : "entry", (int)rd32(p + 0x1A54), rd32(p + 0x78E8));
     }
-    if (g_pm_hold >= 2) {
+    if (g_pm_hold >= 2 && !g_pmr.overlay) {
         unsigned c = rd32(p + 0x78E8);
-        if (c & 8u) c &= ~8u, wr(p + 0x78E8, &c, 4);
+        if (c & 8u) c &= ~8u, wr(p + 0x78E8, &c, 4), g_pmr.cleared = 1;
     }
+    if (!g_pmr.overlay) pm_sweep(p, 1, o->action);
     int fresh = pm_rx_sample(&g_pmr, o);
     /* bank 15: the same set model's list on this PC */
     int bank_ok = 0;
@@ -336,7 +357,7 @@ static int pm_rx_frame(unsigned p, const cp_state *o)
         unsigned prev_set = g_pmr.set_id[l];
         int plan = pm_layer_plan(&g_pmr, l, &li, &why);
         if (plan == PM_L_SET || plan == PM_L_RESYNC) {   /* the owner's blend for a new motion, none for a re-set / resync (the puppet is already in it) */
-            if (pm_set(p, l, m->id, plan == PM_L_SET && prev_set != m->id ? (float)m->blend : 0.0f, li.oframe, m->speed, m->flags)) pm_weight(p, l, m->weight);
+            if (pm_set(p, l, m->id, plan == PM_L_SET && (prev_set != m->id || (g_pmr.hold_reset >> l & 1u)) ? (float)m->blend : 0.0f, li.oframe, m->speed, m->flags)) pm_weight(p, l, m->weight);
             if (plan == PM_L_SET && (g_pm_ep_sets++ < 8 || !g_pm_rx_seen[ix]) && g_pm_logs++ < 400)
                 r2_log(NETLOG_PREFIX "motion: puppet layer %u plays its owner's motion %04x from frame %.1f (owner's action %d %s; the layer had %04x)", l, m->id, (double)li.oframe, (int)o->action, pa_family(o->action), li.pid);
         } else if (plan == PM_L_KEEP)
@@ -349,8 +370,18 @@ static int pm_rx_frame(unsigned p, const cp_state *o)
             r2_log(NETLOG_PREFIX "motion: puppet layer %u: the owner's motion %04x (%u frames) left alone: %s (found %u frames)", l, m ? m->id : 0xFFFFu, m ? m->nframes : 0, whys[why < 6 ? why : 0], li.found_frames);
         }
     }
+    if (!g_pm_rx_seen[ix] && g_pm_logs++ < 400)   /* once per owner action: enough to see from the log alone whether a fall / a ladder was drawn */
+        r2_log(NETLOG_PREFIX "motion: first frame of the owner's action %d (%s) on the puppet: layer 0 %04x (owner %04x), collision sweep %s, puppet y %.1f, owner y %.1f", (int)o->action, pa_family(o->action), pm_rd16(pm_rec(p, 0) + 4),
+               o->mo_n ? o->mo[0].id : 0xFFFFu, g_pmr.sweep_off ? "off" : "on", (double)rdf(p + 0x44), (double)o->pos[1]);
     g_pm_rx_seen[ix] = 1;
     return 1;
+}
+
+/* a sample flagged as a cutscene: only the shelf scene's motions (pm_cut_overlay) */
+static void pm_cut_frame(unsigned p, const cp_state *o)
+{
+    int shelf = o->mo_kind == CP_MOK_SETMODEL && pm_src_is_shelf(o->mo_src_a, o->mo_src_b, o->mo_src_c);
+    if (shelf && pm_cut_overlay(o->flags, o->mo_n, shelf, os_shelf_phase_now(), rd32(p + 0x1A54))) pm_rx_frame(p, o);
 }
 
 /* a load / set-up / the end of the puppet: everything of ours given back while the objects are still there */
@@ -359,11 +390,12 @@ static void pm_level_reset(void)
     if (!g_pm_init) return;
     unsigned p = g_pmr.pup;
     int ok = p && g_rem_slot >= 0 && player_obj(g_rem_slot) == p && rd32(rd32(p) + 0x6C) == PM_PL_SLOT27;
+    if (ok) pm_sweep(p, 0, 0);
     if (g_pmr.on || g_pmr.bank.active) {
         if (g_pmr.on && ok) {
             for (unsigned l = 4; l < PM_LAYERS; l++)
                 if ((g_pmr.touched >> l & 1u) && pm_rd16(pm_rec(p, l) + 4) != PM_NO_ID) pm_stop(p, l);
-            if (g_pm_hold >= 2) {
+            if (g_pm_hold >= 2 && (g_pmr.cleared || !g_pmr.overlay)) {
                 uint32_t cur_c = rd32(p + 0x78E8);
                 uint32_t want_c = cur_c | 8u;
                 if (want_c != cur_c) wr(p + 0x78E8, &want_c, 4);
@@ -469,9 +501,9 @@ static void pm_command(const char *rest, char *out, int size)
     }
     snprintf(out, size,
              "motion mirror %d (set models %d, hold %d, layers %04x) | sender: tails %u, on %u, off %u, enemy-held %u, unknown bank 15 %u, source scans %u | receiver: %s, entries %u, exits %u, drops %u, holds %u + %u, "
-             "set %u, re-set %u, resync %u, keep %u, stopped %u, gave up %u, refused motion %u / frames %u / storage %u / bank %u, slot 27 refused %u | bank 15: attaches %u, restores %u, busy %u, keep released %u, ops %u, waits %u, forced %u, %s | "
+             "set %u, re-set %u, resync %u, keep %u, stopped %u, gave up %u, refused motion %u / frames %u / storage %u / bank %u, slot 27 refused %u, sweep writes %u | bank 15: attaches %u, restores %u, busy %u, keep released %u, ops %u, waits %u, forced %u, %s | "
              "handles: sent %u, received %u, played %u, refused %u | lab bursts %u (%d x %d ms)",
              g_pm_on, g_pm_sm, g_pm_hold, g_pm_layers, g_pmt.n_tails, g_pmt.n_on, g_pmt.n_off, g_pmt.n_enemy, g_pmt.n_nosrc, g_pm_src_scans, g_pmr.on ? "ON" : "off", g_pmr.n_enter, g_pmr.n_exit, g_pmr.n_drop,
              g_pmr.n_hold, g_pmr.n_rehold, g_pmr.n_set, g_pmr.n_reset, g_pmr.n_resync, g_pmr.n_keep, g_pmr.n_stop, g_pmr.n_gaveup, g_pmr.n_ref_motion, g_pmr.n_ref_frames, g_pmr.n_ref_storage, g_pmr.n_ref_bank,
-             g_pm_vf_refused, g_pmr.bank.n_attach, g_pmr.bank.n_restore, g_pmr.bank.n_busy, g_pmr.bank.n_keep_rel, g_pm_bank_ops, g_pmr.n_bank_wait, g_pmr.n_bank_forced, g_pmr.bank.active ? "ours in" : "none of ours", g_pm_sm_tx, g_pm_sm_rx, g_pm_sm_applied, g_pm_sm_refused, g_pm_shots_taken, g_pm_shots_n, g_pm_shots_ms);
+             g_pm_vf_refused, g_pm_sweeps, g_pmr.bank.n_attach, g_pmr.bank.n_restore, g_pmr.bank.n_busy, g_pmr.bank.n_keep_rel, g_pm_bank_ops, g_pmr.n_bank_wait, g_pmr.n_bank_forced, g_pmr.bank.active ? "ours in" : "none of ours", g_pm_sm_tx, g_pm_sm_rx, g_pm_sm_applied, g_pm_sm_refused, g_pm_shots_taken, g_pm_shots_n, g_pm_shots_ms);
 }

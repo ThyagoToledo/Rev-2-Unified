@@ -214,6 +214,7 @@ static void db_select(int row)
     } else if (row == DB_ROW_SAVE) {
         char shot[40], file[80];
         d3d_request_clean_shot(shot, sizeof shot);
+        w_vis_dump("special log");   /* world.inc: into the log first, the report takes its end */
         int ok = db_report(shot, file, sizeof file);
         if (ok) snprintf(g_pn_status, sizeof g_pn_status, "Salvo: rev2_coop\\relatorios\\%s", file);
         else snprintf(g_pn_status, sizeof g_pn_status, "Não foi possível salvar o log especial");

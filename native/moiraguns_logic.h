@@ -176,6 +176,30 @@ static inline int mg_keep_gun(int mine, int gun_in_hand, int obj_is_light, int s
 #endif
 }
 
+/* Z with a gun in her hand brings the lantern back (1 = go to the light); it never draws a gun: with the lantern in the hand Z stays the game's own key */
+static inline int mg_light_key(int mine, int gun_in_hand, int key_edge)
+{
+#ifdef MG_MODEL_BEFORE_ZKEY
+    (void)mine, (void)gun_in_hand, (void)key_edge;
+    return 0;
+#else
+    return mine && gun_in_hand && key_edge;
+#endif
+}
+
+/* Is Z kept away from the game? While her own human holds the gun (not paused, no scene) it must not also do its stock function, and the press that brought the lantern stays
+ * hidden until the key is up */
+static inline int mg_z_block(int was_blocking, int mine, int gun_in_hand, int paused, int scene, int key_down)
+{
+#ifdef MG_MODEL_BEFORE_ZKEY
+    (void)was_blocking, (void)mine, (void)gun_in_hand, (void)paused, (void)scene, (void)key_down;
+    return 0;
+#else
+    if (mine && gun_in_hand && !paused && !scene) return 1;
+    return was_blocking && key_down;
+#endif
+}
+
 /* NULL = the press is taken */
 static inline const char *mg_refusal(int human, int paused, int scene, int aiming)
 {

@@ -22,7 +22,7 @@ static const char *const hp_text[HP_PAGES][PN_VISIBLE] = {
      "{help}: esta ajuda",
      "{shot}: print da tela sem os painéis do mod",
      "{stuck} (segure 1 s): destravar; 3 s: ir até o parceiro",
-     "F9: Moira alterna entre a lanterna e a última arma",
+     "F9: Moira troca lanterna / arma; Z: volta à lanterna",
      "{items}: painel de itens, armas e imortalidade",
      "{skills}: painel de habilidades (BP)",
      "{debug}: depuração e log especial (a Steam usa F12 para print)",

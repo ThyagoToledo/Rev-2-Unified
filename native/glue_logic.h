@@ -14,6 +14,7 @@
 #define GLUE_GATE_CONTROL_MS 2500       /* ... and the local human has to be under control for this long without a break */
 #define GLUE_GATE_MAX_MS 900000         /* never wait longer than 15 minutes: open anyway (a story part where the human never gets control) */
 #define GLUE_COOP_LOST_MS 8000          /* the game's coop flag has to stay off this long (human in control) before the roles are set up again */
+#define GLUE_COOP_REPAIR_MS 1500        /* ... and this long before it is just written back to 1, when the second player is still joined */
 
 typedef struct {
     unsigned act;        /* player+0x1A54 of the local human */
@@ -68,6 +69,21 @@ static inline int glue_coop_lost_counts(int coop_flag, unsigned view_mode, int i
     if (demo_recent || gated) return 0;
     if (!glue_in_control(l)) return 0;
     return 1;
+}
+
+/* The coop flag stayed off for lost_ms (glue_coop_lost_counts): 0 wait / 1 repair in place / 2 set the roles up again.
+ * Playtest 2026-12-29: a cut stock scene (FUN_00778690) left gm+0x8F0 at 0; the set-up then asked `join 1` for 2 min 38 s, which ApplyJoinLeave (0x4287B0) refuses while the second
+ * player is still joined (0x4287E8 wants slot main^1 of type 1, a running session has 0 / 2), and no state is exchanged in G_SETUP: both characters frozen.
+ * The stock scene end repairs it by writing the flag back (0x776380). */
+static inline int glue_coop_repair(unsigned lost_ms, int joined)
+{
+#ifdef GLUE_MODEL_BEFORE_REPAIR
+    (void)joined;
+    return lost_ms > GLUE_COOP_LOST_MS ? 2 : 0;
+#else
+    if (joined) return lost_ms >= GLUE_COOP_REPAIR_MS ? 1 : 0;
+    return lost_ms > GLUE_COOP_LOST_MS ? 2 : 0;
+#endif
 }
 
 /* A scene plays: the engine's cutscene view or an sDemo request. (A human in the scripted action INT_MIN alone is NOT a scene for this purpose: the AI partner of Claire's half, Moira, stands

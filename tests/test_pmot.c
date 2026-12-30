@@ -89,32 +89,32 @@ static void test_sender(void)
 {
     pm_tx_t t;
     pm_tx_reset(&t);
-    static const uint32_t mask_ids[] = {2, 3, 4, 8, 13, 17, 21, 22, 24, 28, 32, 43, 47, 86, 87, 158, 172, 205};
-    for (unsigned i = 0; i < sizeof mask_ids / sizeof *mask_ids; i++) CHECK(!pm_tx_want(&t, g_bits, mask_ids[i], 0, 0, 0));
-    static const uint32_t covered[] = {PM_INT_MIN, 127, 126, 42, 55, 57, 58, 63, 68, 69, 72, 75, 76, 81, 82, 83, 85, 100, 104, 107};
+    static const uint32_t mask_ids[] = {2, 3, 4, 8, 13, 17, 21, 22, 24, 28, 32, 43, 47, 68, 86, 87, 158, 172, 205};
+    for (unsigned i = 0; i < sizeof mask_ids / sizeof *mask_ids; i++) CHECK(!pm_tx_want(&t, g_bits, mask_ids[i], 0, 0, 0, 0));
+    static const uint32_t covered[] = {PM_INT_MIN, 127, 126, 42, 55, 57, 58, 63, 69, 72, 75, 76, 81, 82, 83, 85, 100, 104, 107};
     for (unsigned i = 0; i < sizeof covered / sizeof *covered; i++) {
         pm_tx_reset(&t);
-        CHECK(pm_tx_want(&t, g_bits, covered[i], 0, 0, 0));
+        CHECK(pm_tx_want(&t, g_bits, covered[i], 0, 0, 0, 0));
     }
     pm_tx_reset(&t);
-    CHECK(!pm_tx_want(&t, g_bits, 0, 0, 0, 0) && !pm_tx_want(&t, g_bits, 1, 0, 0, 0));   /* wait alone: no */
-    CHECK(pm_tx_want(&t, g_bits, PM_INT_MIN, 0, 1, 1) && pm_tx_want(&t, g_bits, 0, 0, 0, 0) && pm_tx_want(&t, g_bits, 1, 0, 0, 0));   /* after a door: yes */
-    CHECK(!pm_tx_want(&t, g_bits, 2, 0, 0, 0) && !pm_tx_want(&t, g_bits, 0, 0, 0, 0));   /* idle in between ends it */
+    CHECK(!pm_tx_want(&t, g_bits, 0, 0, 0, 0, 0) && !pm_tx_want(&t, g_bits, 1, 0, 0, 0, 0));   /* wait alone: no */
+    CHECK(pm_tx_want(&t, g_bits, PM_INT_MIN, 0, 1, 1, 0) && pm_tx_want(&t, g_bits, 0, 0, 0, 0, 0) && pm_tx_want(&t, g_bits, 1, 0, 0, 0, 0));   /* after a door: yes */
+    CHECK(!pm_tx_want(&t, g_bits, 2, 0, 0, 0, 0) && !pm_tx_want(&t, g_bits, 0, 0, 0, 0, 0));   /* idle in between ends it */
     static const uint32_t never[] = {34, 35, 36, 37, 38, 108, 113, 118, 119, 121, 122, 123, 124, 125, 128, 129, 130, 149, 150, 151, 217, 225, 238, 241, 242, 300};
     for (unsigned i = 0; i < sizeof never / sizeof *never; i++) {
         pm_tx_reset(&t);
-        CHECK(!pm_tx_want(&t, g_bits, never[i], 0, 0, 0));
+        CHECK(!pm_tx_want(&t, g_bits, never[i], 0, 0, 0, 0));
     }
     pm_tx_reset(&t);
-    CHECK(!pm_tx_want(&t, g_bits, PM_INT_MIN, 1, 0, 0) && t.n_enemy == 1);   /* held by an enemy: its own path */
-    CHECK(!pm_tx_want(&t, g_bits, PM_INT_MIN, 0, 1, 0) && t.n_nosrc == 1);   /* bank 15 of a stranger (an enemy's grab list, a scene) */
-    CHECK(pm_tx_want(&t, g_bits, 126, 0, 1, 0));   /* a put-down with an unknown list: the tail goes, the receiver leaves the bank-15 layers alone */
+    CHECK(!pm_tx_want(&t, g_bits, PM_INT_MIN, 1, 0, 0, 0) && t.n_enemy == 1);   /* held by an enemy: its own path */
+    CHECK(!pm_tx_want(&t, g_bits, PM_INT_MIN, 0, 1, 0, 0) && t.n_nosrc == 1);   /* bank 15 of a stranger (an enemy's grab list, a scene) */
+    CHECK(pm_tx_want(&t, g_bits, 126, 0, 1, 0, 0));   /* a put-down with an unknown list: the tail goes, the receiver leaves the bank-15 layers alone */
     /* the mask decides: an id the console added to the action mirror leaves the motion mirror */
     uint32_t b2[8];
     memcpy(b2, g_bits, sizeof b2);
     b2[127 >> 5] |= 1u << (127 & 31);
     pm_tx_reset(&t);
-    CHECK(!pm_tx_want(&t, b2, 127, 0, 0, 0));
+    CHECK(!pm_tx_want(&t, b2, 127, 0, 0, 0, 0));
 }
 
 /* 3. the receiver's mode */
@@ -417,7 +417,7 @@ static void test_timelines(void)
     uint32_t pup_act = 2, now = 1000;
     int entered = 0, exited = 0, holds = 0, set0 = 0, set1 = 0, switched2 = 0, pa_during = 0;
     for (unsigned i = 0; i < sizeof seq / sizeof *seq; i++, now += 50) {
-        int tail = pm_tx_want(&t, g_bits, seq[i], 0, seq[i] == PM_INT_MIN, 1);
+        int tail = pm_tx_want(&t, g_bits, seq[i], 0, seq[i] == PM_INT_MIN, 1, 0);
         pm_rx_in in;
         memset(&in, 0, sizeof in);
         in.pup = 0x5000, in.own_act = seq[i], in.tail = tail, in.enabled = 1, in.now = now;
@@ -445,7 +445,7 @@ static void test_timelines(void)
     pup_act = 3, entered = exited = 0;
     int back3 = 0;
     for (unsigned i = 0; i < sizeof seq2 / sizeof *seq2; i++, now += 50) {
-        int tail = pm_tx_want(&t, g_bits, seq2[i], 0, 0, 0);
+        int tail = pm_tx_want(&t, g_bits, seq2[i], 0, 0, 0, 0);
         pm_rx_in in;
         memset(&in, 0, sizeof in);
         in.pup = 0x5000, in.own_act = seq2[i], in.tail = tail, in.enabled = 1, in.now = now;
@@ -467,7 +467,7 @@ static void test_timelines(void)
     static const uint32_t seq3[] = {2, 28, 28, 2, 8, 2, 13, 17, 22, 21, 32, 158, 159, 86, 4, 87, 2};
     int tails = 0, modes = 0;
     for (unsigned i = 0; i < sizeof seq3 / sizeof *seq3; i++, now += 50) {
-        int tail = pm_tx_want(&t, g_bits, seq3[i], 0, 0, 0);
+        int tail = pm_tx_want(&t, g_bits, seq3[i], 0, 0, 0, 0);
         tails += tail;
         pm_rx_in in;
         memset(&in, 0, sizeof in);
@@ -481,7 +481,7 @@ static void test_timelines(void)
 static void test_exit_cleanup_and_ctrl(void)
 {
     /* Verify PA_RANGE rewrite kept every single bit identical across all 8 words */
-    CHECK(g_bits[0] == 0xFFFFFFFCu && g_bits[1] == 0x007FFB83u && g_bits[2] == 0xFFC00000u && g_bits[3] == 0x0000000Fu);
+    CHECK(g_bits[0] == 0xFFFFFFFCu && g_bits[1] == 0x007FFB83u && g_bits[2] == 0xFFC00010u && g_bits[3] == 0x0000000Fu);
     CHECK(g_bits[4] == 0xFF1FFFF8u && g_bits[5] == 0xFFFFFFFFu && g_bits[6] == 0x01FFFFFFu && g_bits[7] == 0u);
 
     /* action 68 (L606-616): layers 2, 3, 6, 7 were empty on entry, mirror populated 0..7 -> exit stops 2..7, leaves 0..1 */
@@ -569,9 +569,132 @@ static void test_loco_blend(void)
     CHECK(pa_loco_blend(3, 0, 15.0f, 600, 0) == 0.0f);                    /* stale dt: 0 */
 }
 
+/* the hold's own idle pose, and the collision sweep of the body on a ladder / in a fall */
+static void test_hold_reset(void)
+{
+    pm_rx_t r;
+    uint8_t why;
+    pm_rx_reset(&r);
+    CHECK(rx(&r, 0x1000, 57, 1, 1000) == PM_RX_ENTER);
+    CHECK(pm_rx_hold(&r, 3, 1000) == 1);
+    pm_layer_in in = lin(0x67E, 0x338, 1000);
+    CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_SET && !(r.hold_reset & 1u));
+    in = lin(0x67E, 0x300, 1016);   /* the start of action 0 ran: idle (log 19:17:06.660: answered 66 ms later) */
+    CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_SET && (r.hold_reset & 1u) && r.resets[0] == 0);
+    in = lin(0x67E, 0x67E, 1032);
+    CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_KEEP && !(r.hold_reset & 1u));
+    /* still no endless fight: two free answers, then the old rule */
+    pm_rx_reset(&r);
+    CHECK(rx(&r, 0x1000, 72, 1, 2000) == PM_RX_ENTER && pm_rx_hold(&r, 3, 2000) == 1);
+    unsigned sets = 0;
+    for (unsigned t = 2000; t < 4000; t += 16) {
+        in = lin(0x40A, 0x0AA, t);
+        sets += pm_layer_plan(&r, 0, &in, &why) == PM_L_SET;
+    }
+    CHECK(sets == 1 + PM_HOLD_FREE_N + PM_RESET_MAX && r.n_gaveup == 1);
+    /* the puppet was in action 0 already: no hold, nothing expected */
+    pm_rx_reset(&r);
+    CHECK(rx(&r, 0x1000, 72, 1, 3000) == PM_RX_ENTER && pm_rx_hold(&r, 0, 3000) == 0);
+    in = lin(0x40A, 0x001, 3000);
+    CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_SET);
+    in = lin(0x40A, 0x0AA, 3016);
+    CHECK(pm_layer_plan(&r, 0, &in, &why) == PM_L_NONE);
+}
+static void test_sweep(void)
+{
+    static const uint32_t moves[] = {55, 57, 58, 63, 68, 69, 72, 75, 78, 81, 83, 85, 100, 103, 104, 107};
+    pm_rx_t r;
+    for (unsigned i = 0; i < sizeof moves / sizeof *moves; i++) {
+        pm_rx_reset(&r);
+        uint32_t b = 0;
+        int w = pm_sweep_want(&r, 1, moves[i], b, 0);
+        CHECK(w == 1);
+        b = 0;   /* the start of the hold's action 0 cleared it (0x6FEF50): set again */
+        CHECK(pm_sweep_want(&r, 1, moves[i], b, 0) == 1);
+        CHECK(pm_sweep_want(&r, 1, moves[i], 1, 0) == -1);
+        CHECK(pm_sweep_want(&r, 1, 0, 1, 0) == 0);    /* the owner stands at the top, the mirror goes on: the floor is back */
+        CHECK(pm_sweep_want(&r, 1, 0, 0, 0) == -1);
+    }
+    pm_rx_reset(&r);
+    CHECK(pm_sweep_want(&r, 1, 72, 0, 0) == 1 && pm_sweep_want(&r, 0, 3, 1, 0) == 0 && pm_sweep_want(&r, 0, 3, 1, 0) == -1);   /* the exit, once */
+    pm_rx_reset(&r);
+    CHECK(pm_sweep_want(&r, 1, 72, 0, 0) == 1 && pm_sweep_want(&r, 0, 72, 1, 1) == -1 && !r.sweep_off);   /* an event of this PC took the puppet: its byte */
+    pm_rx_reset(&r);
+    static const uint32_t others[] = {PM_INT_MIN, 0, 1, 42, 84, 99, 108, 126, 127};
+    for (unsigned i = 0; i < sizeof others / sizeof *others; i++) CHECK(pm_sweep_want(&r, 1, others[i], 0, 0) == -1 && pm_sweep_want(&r, 1, others[i], 1, 0) == -1);   /* never ours: never cleared */
+}
+
+/* 12. playtest 2026-12-29: the shelf scene's QTE (the knife) was never mirrored: the owner's human is "held" and plays 226..230 with the shelf's list in bank 15 */
+static void test_shelf_qte(void)
+{
+    CHECK(pm_src_is_shelf(100, 14, 0) && !pm_src_is_shelf(100, 14, 1) && !pm_src_is_shelf(151, 1, 0));
+    /* sender */
+    pm_tx_t t;
+    pm_tx_reset(&t);
+    CHECK(pm_tx_want(&t, g_bits, PM_INT_MIN, 1, 1, 1, 1) && !t.n_enemy);   /* held, but it is the shelf */
+    for (uint32_t a = 226; a <= 230; a++) CHECK(pm_tx_want(&t, g_bits, a, 1, 1, 1, 1));
+    pm_tx_reset(&t);
+    CHECK(pm_tx_want(&t, g_bits, 230, 1, 1, 1, 1));                       /* 226..230 may enter */
+    CHECK(!pm_tx_want(&t, g_bits, 225, 1, 1, 1, 1) && !pm_tx_want(&t, g_bits, 231, 0, 1, 1, 1));
+    CHECK(!pm_tx_want(&t, g_bits, 230, 1, 1, 1, 0));                      /* not the shelf: nothing */
+    CHECK(!pm_tx_want(&t, g_bits, PM_INT_MIN, 1, 1, 1, 0));               /* an enemy's grab: as before */
+    /* receiver: each way the puppet can be in the scene here */
+    for (int k = 0; k < 4; k++) {   /* 0 free, 1 scripted, 2 held, 3 the event put it into 229 */
+        pm_rx_t r;
+        pm_rx_reset(&r);
+        pm_rx_in in;
+        memset(&in, 0, sizeof in);
+        in.pup = 0x3000, in.own_act = 230, in.tail = 1, in.enabled = 1, in.shelf = 1, in.now = 1000;
+        in.scripted = k == 1, in.held_enemy = k == 2, in.pup_act = k == 3 ? 229u : 0u;
+        CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_ENTER && r.overlay == (k != 0));
+        in.own_act = 227, in.now = 1010;
+        CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_RUN);
+        /* a lost tail keeps today's exit */
+        in.tail = 0, in.shelf = 0, in.now = 1100;
+        CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_RUN);
+        in.now = 1011 + PM_TAIL_LOST_MS;
+        CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_EXIT && r.exit_quiet == (k != 0));
+    }
+    /* overlay: a layer the stock event plays and the owner has empty is not stopped; one the mirror set is */
+    pm_rx_t r;
+    pm_rx_reset(&r);
+    r.overlay = 1;
+    uint8_t why;
+    pm_layer_in e = lin(0, 0x0F05, 2000);
+    e.have = 0;
+    CHECK(pm_layer_plan(&r, 4, &e, &why) == PM_L_NONE);
+    r.touched = 1u << 4, r.set_id[4] = 0x0F05;
+    CHECK(pm_layer_plan(&r, 4, &e, &why) == PM_L_STOP);
+    /* an ordinary grab on either side: as before */
+    pm_rx_reset(&r);
+    pm_rx_in in;
+    memset(&in, 0, sizeof in);
+    in.pup = 0x3000, in.own_act = 230, in.tail = 1, in.enabled = 1, in.now = 1000;
+    CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_OFF);                    /* 226..230 without the shelf never enter */
+    in.own_act = PM_INT_MIN, in.held_enemy = 1;
+    CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_OFF);
+    in.held_enemy = 0, in.scripted = 1;
+    CHECK(pm_rx_decide(&r, g_bits, &in) == PM_RX_OFF);
+}
+
+static void test_cut_overlay(void)
+{
+    CHECK(pm_cut_overlay(CP_SF_CUTSCENE, 2, 1, 1, PM_INT_MIN));      /* the knife while the owner's PC calls it a cutscene */
+    CHECK(pm_cut_overlay(CP_SF_CUTSCENE, 2, 1, 1, 230));
+    CHECK(!pm_cut_overlay(0, 2, 1, 1, PM_INT_MIN));                  /* not flagged: apply_remote has it */
+    CHECK(!pm_cut_overlay(CP_SF_CUTSCENE, 0, 1, 1, PM_INT_MIN));
+    CHECK(!pm_cut_overlay(CP_SF_CUTSCENE, 2, 0, 1, PM_INT_MIN));     /* any other scene stays as it was */
+    CHECK(!pm_cut_overlay(CP_SF_CUTSCENE, 2, 1, 2, PM_INT_MIN));
+    CHECK(!pm_cut_overlay(CP_SF_CUTSCENE, 2, 1, 1, 0));              /* the puppet free: no hold during a cutscene */
+    CHECK(!pm_cut_overlay(CP_SF_CUTSCENE | CP_SF_LOADING, 2, 1, 1, PM_INT_MIN));
+    CHECK(!pm_cut_overlay(CP_SF_CUTSCENE | CP_SF_DEAD, 2, 1, 1, PM_INT_MIN));
+}
+
 int main(void)
 {
     pa_anim_defaults(g_bits);
+    test_shelf_qte();
+    test_cut_overlay();
     test_wire();
     test_sender();
     test_receiver();
@@ -582,6 +705,8 @@ int main(void)
     test_timelines();
     test_exit_cleanup_and_ctrl();
     test_loco_blend();
+    test_hold_reset();
+    test_sweep();
     printf("test_pmot: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

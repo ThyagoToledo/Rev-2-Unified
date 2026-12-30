@@ -21,8 +21,22 @@ static mg_inv_t inv(const uint32_t *ids, int n)
     return v;
 }
 
+/* playtest 2026-12-29: Z puts her gun away and is kept from the game meanwhile */
+static void test_zkey(void)
+{
+    CHECK(mg_light_key(1, 1, 1));
+    CHECK(!mg_light_key(1, 0, 1));   /* the lantern in the hand: the game's own Z, no gun drawn */
+    CHECK(!mg_light_key(0, 1, 1) && !mg_light_key(1, 1, 0));
+    CHECK(mg_z_block(0, 1, 1, 0, 0, 0));
+    CHECK(mg_z_block(1, 1, 0, 0, 0, 1));    /* the press that brought the lantern does not leak */
+    CHECK(!mg_z_block(1, 1, 0, 0, 0, 0));   /* key up: released */
+    CHECK(!mg_z_block(0, 1, 0, 0, 0, 1));
+    CHECK(!mg_z_block(0, 1, 1, 1, 0, 0) && !mg_z_block(0, 1, 1, 0, 1, 0) && !mg_z_block(0, 0, 1, 0, 0, 1));
+}
+
 int main(void)
 {
+    test_zkey();
     static const uint32_t none[] = {0x14A}, pistol[] = {0x14A, 0x105}, two[] = {0x10C, 0x105}, infinite[] = {0x102};
     static const uint32_t moira_light[] = {0x155, 0x14D}, moira_pistol[] = {0x155, 0x106}, full[] = {0x105, 0x10C, 0x115, 0x11C};
     static const uint32_t magnum[] = {0x12C};

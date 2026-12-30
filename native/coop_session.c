@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "coop_session.h"
+#include "glide_logic.h"
 #include "coop_steam.h"
 
 #define RING 32
@@ -36,7 +37,6 @@
  * has been silent this long; a live game sends a heartbeat every 500 ms */
 #define GHOST_SILENT_MS 3000
 #define DEFAULT_INTERP_MS 100
-#define EXTRAP_MAX_MS 250
 #define STALE_MS 1000
 #define JUMP_UNITS 500.0f
 
@@ -50,6 +50,9 @@ typedef struct {
     double off_rel;    /* minimum of (difference - off_ref) over time, milliseconds */
     int have_off;
     uint32_t last_rx;
+    gl_delay_t delay;  /* glide_logic.h: how late this player is shown */
+    float err[3];      /* the correction still being worked off, as of err_t (session clock) */
+    uint32_t err_t;
 } rstate;
 
 typedef struct {
@@ -271,6 +274,8 @@ static void clear_remote_states(cs_t *s)
     s->world_r = s->world_w;   /* world records of the old level instance are of no use */
 }
 
+static int rs_eval(const rstate *r, int base_delay, uint32_t now_ms, cp_state *out);
+
 /* returns 1 when the sample was accepted */
 static int rs_push(cs_t *s, pl_t *p, const cp_state *st, uint32_t now)
 {
@@ -292,6 +297,8 @@ static int rs_push(cs_t *s, pl_t *p, const cp_state *st, uint32_t now)
         p->n_exp += ex, s->st.rx_expired += ex;
     }
     r->have_seq = 1, r->last_seq = st->seq;
+    cp_state shown;
+    int was = r->count ? rs_eval(r, s->interp_delay, now, &shown) : CS_SAMPLE_NONE;   /* before anything of the new sample counts */
     if (!r->have_off) r->off_ref = now - st->t_ms, r->off_rel = 0, r->have_off = 1;
     else {
         double d = (double)(int32_t)((now - st->t_ms) - r->off_ref);
@@ -299,6 +306,7 @@ static int rs_push(cs_t *s, pl_t *p, const cp_state *st, uint32_t now)
         if (d < r->off_rel) r->off_rel = d;
     }
     r->last_rx = now;
+    if (r->count) gl_delay_sample(&r->delay, (float)s->interp_delay, (float)((double)(int32_t)(now - r->r[r->head].s.t_ms - r->off_ref) - r->off_rel));
     rsample *n = &r->r[(r->head + (r->count ? 1 : 0)) % RING];
     int jump = 0;
     if (r->count) {
@@ -309,6 +317,12 @@ static int rs_push(cs_t *s, pl_t *p, const cp_state *st, uint32_t now)
     n->s = *st, n->rx = now, n->jump = jump;
     r->head = (int)(n - r->r);
     if (r->count < RING) r->count++;
+    r->err[0] = r->err[1] = r->err[2] = 0;
+    if (was == CS_SAMPLE_INTERP || was == CS_SAMPLE_EXTRAP) {   /* the position on the screen does not change because a sample arrived (glide_logic.h) */
+        cp_state next;
+        rs_eval(r, s->interp_delay, now, &next);
+        gl_err_make(r->err, shown.pos, next.pos, jump), r->err_t = now;
+    }
     p->n_rx++, s->st.rx_state++;
     return 1;
 }
@@ -327,52 +341,59 @@ static const rsample *rs_at(const rstate *r, int back)   /* 0 = newest */
     return &r->r[(r->head - back + RING * 2) % RING];
 }
 
+/* the state of a player as shown at now_ms (r->count > 0) */
+static int rs_eval(const rstate *r, int base_delay, uint32_t now_ms, cp_state *out)
+{
+    int res = CS_SAMPLE_NONE;
+    int32_t rt = (int32_t)(now_ms - r->off_ref - (uint32_t)(int32_t)lround(r->off_rel) - (uint32_t)(int32_t)lroundf(gl_delay_ms(&r->delay, (float)base_delay)));   /* remote clock time being shown */
+    const rsample *newest = rs_at(r, 0), *oldest = rs_at(r, r->count - 1);
+    int32_t tn = (int32_t)newest->s.t_ms;
+    if ((int32_t)(rt - (int32_t)oldest->s.t_ms) <= 0) {
+        *out = oldest->s;
+        out->t_ms = (uint32_t)rt;
+        res = CS_SAMPLE_INTERP;
+    } else if ((int32_t)(rt - tn) < 0) {
+        int k = 0;   /* newest sample with t <= rt is rs_at(k+1) while rs_at(k).t > rt */
+        while (k + 1 < r->count && (int32_t)(rs_at(r, k + 1)->s.t_ms - (uint32_t)rt) > 0) k++;
+        const rsample *b = rs_at(r, k), *a = rs_at(r, k + 1 < r->count ? k + 1 : k);
+        *out = a->s;
+        int32_t span = (int32_t)(b->s.t_ms - a->s.t_ms);
+        if (!b->jump && span > 0 && span <= 1000 && a != b) {
+            float u = (float)(rt - (int32_t)a->s.t_ms) / (float)span;
+            if (u < 0) u = 0;
+            if (u > 1) u = 1;
+            for (int i = 0; i < 3; i++) out->pos[i] = lerp(a->s.pos[i], b->s.pos[i], u), out->aimv[i] = lerp(a->s.aimv[i], b->s.aimv[i], u);
+            out->yaw = lerp_angle(a->s.yaw, b->s.yaw, u, 6.2831853f);
+            out->aim = lerp_angle(a->s.aim, b->s.aim, u, 360.0f);
+        }
+        out->t_ms = (uint32_t)rt;
+        res = CS_SAMPLE_INTERP;
+    } else {
+        int32_t ahead = rt - tn;
+        *out = newest->s;
+        res = ahead > STALE_MS ? CS_SAMPLE_STALE : CS_SAMPLE_EXTRAP;
+        out->t_ms = (uint32_t)rt;
+        if (ahead <= STALE_MS && r->count >= 2 && !newest->jump) {
+            const rsample *prev = rs_at(r, 1);
+            int32_t span = (int32_t)(newest->s.t_ms - prev->s.t_ms);
+            if (span >= 10 && span <= 300 && gl_straight(prev->s.action, newest->s.action)) {
+                float dt = gl_ahead_ms(ahead);
+                for (int i = 0; i < 3; i++)
+                    if (gl_axis_runs_on(i)) out->pos[i] = newest->s.pos[i] + (newest->s.pos[i] - prev->s.pos[i]) / (float)span * dt;
+            }
+        }
+    }
+    if (newest->s.aimpt_have) memcpy(out->aimpt, newest->s.aimpt, sizeof out->aimpt), out->aimpt_have = 1;   /* the lantern's light does not wait for the body: aimpt_logic.h smooths it on the frame it is drawn */
+    float left = gl_err_left((int32_t)(now_ms - r->err_t));
+    for (int i = 0; i < 3; i++) out->pos[i] += r->err[i] * left;
+    return res;
+}
+
 int cs_remote_sample(cs_t *s, int pid, uint32_t now_ms, cp_state *out)
 {
     EnterCriticalSection(&s->lock);
     int res = CS_SAMPLE_NONE;
-    if (pid >= 0 && pid < CP_MAX_PLAYERS && s->pl[pid].used) {
-        const rstate *r = &s->pl[pid].rs;
-        if (r->count > 0) {
-            int32_t rt = (int32_t)(now_ms - r->off_ref - (uint32_t)(int32_t)lround(r->off_rel) - (uint32_t)s->interp_delay);   /* remote clock time being shown */
-            const rsample *newest = rs_at(r, 0), *oldest = rs_at(r, r->count - 1);
-            int32_t tn = (int32_t)newest->s.t_ms;
-            if ((int32_t)(rt - (int32_t)oldest->s.t_ms) <= 0) {
-                *out = oldest->s;
-                out->t_ms = (uint32_t)rt;
-                res = CS_SAMPLE_INTERP;
-            } else if ((int32_t)(rt - tn) < 0) {
-                int k = 0;   /* newest sample with t <= rt is rs_at(k+1) while rs_at(k).t > rt */
-                while (k + 1 < r->count && (int32_t)(rs_at(r, k + 1)->s.t_ms - (uint32_t)rt) > 0) k++;
-                const rsample *b = rs_at(r, k), *a = rs_at(r, k + 1 < r->count ? k + 1 : k);
-                *out = a->s;
-                int32_t span = (int32_t)(b->s.t_ms - a->s.t_ms);
-                if (!b->jump && span > 0 && span <= 1000 && a != b) {
-                    float u = (float)(rt - (int32_t)a->s.t_ms) / (float)span;
-                    if (u < 0) u = 0;
-                    if (u > 1) u = 1;
-                    for (int i = 0; i < 3; i++) out->pos[i] = lerp(a->s.pos[i], b->s.pos[i], u), out->aimv[i] = lerp(a->s.aimv[i], b->s.aimv[i], u);
-                    out->yaw = lerp_angle(a->s.yaw, b->s.yaw, u, 6.2831853f);
-                    out->aim = lerp_angle(a->s.aim, b->s.aim, u, 360.0f);
-                }
-                out->t_ms = (uint32_t)rt;
-                res = CS_SAMPLE_INTERP;
-            } else {
-                int32_t ahead = rt - tn;
-                *out = newest->s;
-                res = ahead > STALE_MS ? CS_SAMPLE_STALE : CS_SAMPLE_EXTRAP;
-                out->t_ms = (uint32_t)rt;
-                if (ahead <= STALE_MS && r->count >= 2 && !newest->jump) {
-                    const rsample *prev = rs_at(r, 1);
-                    int32_t span = (int32_t)(newest->s.t_ms - prev->s.t_ms);
-                    if (span >= 10 && span <= 300) {
-                        float dt = (float)(ahead > EXTRAP_MAX_MS ? EXTRAP_MAX_MS : ahead);
-                        for (int i = 0; i < 3; i++) out->pos[i] = newest->s.pos[i] + (newest->s.pos[i] - prev->s.pos[i]) / (float)span * dt;
-                    }
-                }
-            }
-        }
-    }
+    if (pid >= 0 && pid < CP_MAX_PLAYERS && s->pl[pid].used && s->pl[pid].rs.count > 0) res = rs_eval(&s->pl[pid].rs, s->interp_delay, now_ms, out);
     LeaveCriticalSection(&s->lock);
     return res;
 }

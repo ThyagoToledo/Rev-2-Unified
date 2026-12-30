@@ -14,6 +14,7 @@
 #ifndef OBJSYNC_LOGIC_H
 #define OBJSYNC_LOGIC_H
 
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -165,6 +166,38 @@ static int os_act_is_open_hand(int act) { return act == 4 || act == 13 || act ==
 /* a box this PC already broke (or is about to: its Wait update breaks it on bit 31 of +0x37B8) is not broken again */
 static int os_box_stale(unsigned dti, int local_act, unsigned flags37b8) { return dti == OS_DTI_BOX_BREAK && (local_act == 1 || (flags37b8 & 0x80000000u)); }
 
+/* Drawers and cabinets that hold an item (uSmTreasureBox: uSm1440 / 1795 / 1796, uSmOpenShelf: uSm1710). Their Open (action 1) needs no actor: the starts 0x814FA0 (tests it, and gives
+ * out the item) and 0x815730 (never reads it) and the updates 0x815390 / 0x8157D0 read only the owner. The drawer waits with its motion for byte +0x1A61, which the opening player's
+ * event sets when the hand reaches it: nobody does on a copy without an actor, so the replay sets it. Playtest 2026-12-29 18:29:19: skipped, the player here had to open it again */
+#define OS_DTI_DRAWER_OPEN 0x1577FE8u
+#define OS_DTI_SHELF_OPEN 0x1578050u
+#define OS_DRAWER_HAND_MS 1000u
+static int os_drawer_stale(unsigned dti, int local_act) { return (dti == OS_DTI_DRAWER_OPEN || dti == OS_DTI_SHELF_OPEN) && local_act != 0; }
+/* the start runs a frame after ChangeAction and clears the byte: it is set at the next scans, until the motion runs (state of the action instance != 0) */
+static int os_drawer_hand(unsigned rp_t, int local_act, int state, int hand, unsigned now) { return rp_t != 0 && local_act == 1 && state == 0 && !hand && now - rp_t < OS_DRAWER_HAND_MS; }
+
+/* Which way a door swings is bit 0 of +0x37B8, set when the opening starts from the side its actor stands on. The PC of the player who opens it knows the bit; the other one worked it
+ * out from where it shows that player (playtest 2026-12-29: a door swung against the player's hand). The DOOR event of an opening carries it after the 31-byte tail: 'S', 0 / 1 */
+#define OS_SIDE_MAGIC 0x53u
+#define OS_SIDE_OFF 31u
+#define OS_SIDE_LEN 33u
+static unsigned os_side_enc(unsigned char *body, unsigned len, unsigned cap, int opening, int started, unsigned flags37b8)
+{
+#ifdef OS_MODEL_BEFORE_SIDE
+    (void)body, (void)cap, (void)opening, (void)started, (void)flags37b8;
+    return len;
+#else
+    if (!opening || !started || len > OS_SIDE_OFF || cap < OS_SIDE_LEN) return len;   /* not started: the bit is still the last opening's */
+    body[OS_SIDE_OFF] = OS_SIDE_MAGIC, body[OS_SIDE_OFF + 1] = (unsigned char)(flags37b8 & 1u);
+    return OS_SIDE_LEN;
+#endif
+}
+static int os_side_dec(const unsigned char *body, unsigned len)   /* -1 = not in the event (an older partner, a snapshot) */
+{
+    if (len != OS_SIDE_LEN || body[OS_SIDE_OFF] != OS_SIDE_MAGIC || body[OS_SIDE_OFF + 1] > 1) return -1;
+    return body[OS_SIDE_OFF + 1];
+}
+
 static int os_act_class_allow(unsigned dti, int act)
 {
 #ifdef OS_MODEL_BEFORE_ACTCLASS
@@ -176,7 +209,47 @@ static int os_act_class_allow(unsigned dti, int act)
 #ifndef OS_MODEL_BEFORE_BOXBREAK
     if (dti == OS_DTI_BOX_BREAK) return act == 1;
 #endif
+#ifndef OS_MODEL_BEFORE_DRAWER
+    if (dti == OS_DTI_DRAWER_OPEN || dti == OS_DTI_SHELF_OPEN) return act == 1;
+#endif
     return 0;
+#endif
+}
+
+/* A kicked door (cSmDoorAct_OpenKick, 5 / 15 / 16) was skipped here, because it crashes without its actor (0x77C915), and only its end pose 2 came a second later: the partner saw a
+ * closed door jump open while the character had long finished the kick. The engine itself answers a kick with the opening by hand on doors that cannot be kicked (0x77B7C2:
+ * bit 20 of +0x4350 -> ChangeAction 4), and that one needs no actor: played instead. dti_of_4 = the class of entry 4 of this door's table */
+#define OS_DTI_OPEN_KICK 0x156CFA4u
+static int os_act_is_open_kick(int act) { return act == 5 || act == 15 || act == 16; }
+static int os_kick_act(unsigned dti, unsigned dti_of_4, int act)
+{
+#ifdef OS_MODEL_BEFORE_KICK
+    (void)dti, (void)dti_of_4;
+    return act;
+#else
+    return dti == OS_DTI_OPEN_KICK && os_act_is_open_kick(act) && dti_of_4 == OS_DTI_OPEN_HAND ? 4 : act;
+#endif
+}
+/* The open pose (2) that arrives while this copy is still opening cut the motion: a kick takes the owner half the time of our opening, and a late packet did the same to an opening by
+ * hand. OpenHand ends in the pose by itself (0x77C7A6): nothing to do */
+#define OS_OPEN_ECHO_MS 6000u   /* the longest an opening may take; after it the partner's pose is applied as before */
+static int os_open_running(int act, int local_act, unsigned rp_t, unsigned now)   /* rp_t = when this copy's opening was replayed for the partner (0 = it is not a replay) */
+{
+#ifdef OS_MODEL_BEFORE_KICK
+    (void)act, (void)local_act, (void)rp_t, (void)now;
+    return 0;
+#else
+    return rp_t != 0 && act == 2 && os_act_is_open_hand(local_act) && now - rp_t < OS_OPEN_ECHO_MS;
+#endif
+}
+/* the end of an opening that was the partner's is not news for them (they may have closed the door since) */
+static int os_open_echo(int prev, int act, unsigned rp_t, unsigned now)
+{
+#ifdef OS_MODEL_BEFORE_KICK
+    (void)prev, (void)act, (void)rp_t, (void)now;
+    return 0;
+#else
+    return rp_t != 0 && act == 2 && os_act_is_open_hand(prev) && now - rp_t < OS_OPEN_ECHO_MS;
 #endif
 }
 
@@ -276,8 +349,59 @@ typedef struct { float p[3], q[4]; } os_xf_t;   /* position +0x40..+0x48, rotati
 enum os_prop_flags { OS_PF_MOVE = 1, OS_PF_REST = 2, OS_PF_FINAL = 4 };
 enum os_owner { OS_OWN_NONE = 0, OS_OWN_LOCAL = 1, OS_OWN_REMOTE = 2 };
 
+/* ---- the glide of a received transform: the samples come at most every OS_PROP_MS, written as they come the object jumps. Between them the shown transform moves from where it is to
+ * the sample (position linear, rotation by the shortest arc), and the last step is exactly the sample */
+#define OS_GLIDE_MS (OS_PROP_MS + 25u)   /* a little over the sample period: the object does not stop between two samples */
+#define OS_GLIDE_SNAP 300.0f             /* farther than this is a placement, not a movement */
+typedef struct {
+    os_xf_t from, to, shown;
+    unsigned t0, obj;             /* obj: the object it was started on (the caller's) */
+    unsigned char on, have, rest;
+} os_glide_t;
+
+/* a new sample `to`; cur = the object's transform now. 1 = write `to` at once (the first sample, or a jump); 0 = the glide runs (os_glide_step) */
+static int os_glide_aim(os_glide_t *g, const os_xf_t *cur, const os_xf_t *to, unsigned now, int rest)
+{
+#ifdef OS_MODEL_BEFORE_GLIDE
+    (void)g, (void)cur, (void)to, (void)now, (void)rest;
+    return 1;
+#else
+    os_xf_t from = g->on ? g->shown : *cur;
+    float dx = to->p[0] - from.p[0], dy = to->p[1] - from.p[1], dz = to->p[2] - from.p[2];
+    int snap = !g->have || !(dx * dx + dy * dy + dz * dz <= OS_GLIDE_SNAP * OS_GLIDE_SNAP);
+    g->have = 1, g->rest = (unsigned char)(rest != 0), g->to = *to, g->t0 = now;
+    g->from = g->shown = snap ? *to : from;
+    g->on = (unsigned char)!snap;
+    return snap;
+#endif
+}
+
+/* the transform to show now: 0 = no glide, 1 = on the way, 2 = arrived (*out is exactly the sample, the glide ends) */
+static int os_glide_step(os_glide_t *g, unsigned now, os_xf_t *out)
+{
+    if (!g->on) return 0;
+    unsigned el = now - g->t0;
+    if (el >= OS_GLIDE_MS) {
+        *out = g->shown = g->to, g->on = 0;
+        return 2;
+    }
+    float f = (float)el / (float)OS_GLIDE_MS, dot = 0.0f, len = 0.0f;
+    for (int i = 0; i < 3; i++) out->p[i] = g->from.p[i] + (g->to.p[i] - g->from.p[i]) * f;
+    for (int i = 0; i < 4; i++) dot += g->from.q[i] * g->to.q[i];
+    float s = dot < 0.0f ? -1.0f : 1.0f;   /* q and -q are the same rotation: take the short way */
+    for (int i = 0; i < 4; i++) out->q[i] = g->from.q[i] + (s * g->to.q[i] - g->from.q[i]) * f, len += out->q[i] * out->q[i];
+    if (len > 1e-6f) {
+        len = sqrtf(len);
+        for (int i = 0; i < 4; i++) out->q[i] /= len;
+    } else
+        memcpy(out->q, g->to.q, sizeof out->q);
+    g->shown = *out;
+    return 1;
+}
+
 typedef struct {
     os_xf_t base;                 /* last sent / applied / learned transform */
+    os_glide_t glide;             /* the received sample on its way (os_glide_tick) */
     unsigned last_tx, own_until, rx_until;
     unsigned short seq_tx, seq_rx;
     unsigned char owner, have_rx, final_due;
@@ -377,14 +501,21 @@ static int os_prop_is_shelf1871(int a, unsigned b, unsigned c)
     return a == OS_SHELF_A && b == OS_SHELF_B && c == OS_SHELF_C;
 }
 
-static int os_prop_shelf_locked(int a, unsigned b, unsigned c, int local_act, int sf206)
+/* scene: 1 = the ambush runs (SF[206] on, SF[207] off), 0 = not, 2 = over for OS_SHELF_END_GRACE_MS and more. After it the shelf is an ordinary one again and has to be pushed the rest
+ * of the way: locked by SF[206] alone, which stays on for good, it never moved again on the other PC (playtest 2026-12-29 18:38:39). Over also lifts the lock of an action 7 that waits for
+ * its player's event there. */
+static int os_prop_shelf_locked(int a, unsigned b, unsigned c, int local_act, int scene)
 {
 #if defined(OS_MODEL_RELEASE020) || defined(OS_MODEL_BEFORE_SHELF)
-    (void)a, (void)b, (void)c, (void)local_act, (void)sf206;
+    (void)a, (void)b, (void)c, (void)local_act, (void)scene;
     return 0;
 #else
     if (!os_prop_is_shelf1871(a, b, c)) return 0;
-    return local_act >= OS_SHELF_SCRIPT_ACT || sf206 != 0;
+#ifdef OS_MODEL_BEFORE_SHELF_AFTER
+    if (scene == 2) return 1;
+#endif
+    if (scene == 1) return 1;
+    return scene != 2 && local_act >= OS_SHELF_SCRIPT_ACT;
 #endif
 }
 
@@ -406,6 +537,7 @@ static int os_shelf_enemy_scripted(int enemy_a, unsigned enemy_b, unsigned enemy
  * whatever the network role (in the measured game Moira's PC hosted). SF[237] is set by action 6 only: rising during this scene while this shelf is still in action 5, it came from the other PC. One already on when the scene
  * starts (a retried attempt) does not count: the turn would run before Claire's. *step: 0 nothing seen, 1 SF[237] seen off in this scene, 2 turned. */
 #define OS_SHELF_SF_TURNED 237
+#define OS_SHELF_END_GRACE_MS 5000u
 typedef struct { unsigned area; int coop, sf206, sf207, sf237, act, state, me_moira, claire_puppet, zombie; } os_shelf_turn_in;
 static int os_shelf_turn_step(int *step, const os_shelf_turn_in *in)
 {
@@ -500,6 +632,95 @@ static int os_view_back_step(os_view_back_t *v, const os_view_back_in *in, uint3
 #endif
 }
 
+/* The rule above waits while anything with a right to the view may be going on (busy), gives up a minute after the scene, and knows only the shelf. Playtest 2026-12-29: Moira's PC showed
+ * the shelf, then Claire, for seven minutes, until the next cutscene. A human who walks about under its own control is in no scene, grab or demo on its PC: the view belongs to it,
+ * whatever the rest says. Only the time spent walking counts (OS_VIEW_FREE_MS in all). A camera that is neither player's nor the shelf's (OTHER) counts right after the shelf scene only. */
+#define OS_VIEW_FREE_MS 1500u
+#define OS_VIEW_FREE_OTHER_MS 30000u
+typedef struct { uint32_t walked, last, tries; } os_view_free_t;
+static int os_view_free_step(os_view_free_t *v, int coop, int who, int walking, int after_shelf, uint32_t now)
+{
+#ifdef OS_MODEL_BEFORE_VIEW_FREE
+    (void)v, (void)coop, (void)who, (void)walking, (void)after_shelf, (void)now;
+    return 0;
+#else
+    uint32_t dt = v->last ? now - v->last : 0;
+    v->last = now ? now : 1;
+    if (!coop || !(os_view_stuck(who) || (who == OS_VIEW_OTHER && after_shelf))) return v->walked = v->tries = 0;
+    if (!walking) return 0;
+    v->walked += dt > 100u ? 100u : dt;
+    if (v->walked < OS_VIEW_FREE_MS) return 0;
+    v->walked = 0;
+    return (int)++v->tries;   /* 1 = the gentle way first, 2 and more = by force */
+#endif
+}
+
+/* The zombie of the shelf scene is taken away by Claire's own actions (gone on her PC in the frame of 6 -> 7). Where she is a puppet it stayed: alive under the shelf, and as the host's
+ * record it was asked for again on her PC every second for five minutes. Once the scene is over there: 1 = end it now */
+static int os_shelf_zombie_left(int scene, int me_moira, int claire_puppet, int hp)
+{
+#ifdef OS_MODEL_BEFORE_VIEW_FREE
+    (void)scene, (void)me_moira, (void)claire_puppet, (void)hp;
+    return 0;
+#else
+    return scene == 2 && me_moira && claire_puppet && hp > 0;
+#endif
+}
+
+/* The same zombie while the scene runs. Claire's trial actions order it about: 228 she is seized (cEm1100ActTrial01), 229 the finish (cEm1100ActTrial02, it goes limp), and it is taken away
+ * when the finish motion 0F20 gives way to 0F0E (0x6DCC42). A puppet only plays the motions of those actions, so on Moira's PC it fought on, untouched, for 25 s after its death on Claire's
+ * (playtest 2026-12-29 20:51:27 .. 20:51:53). Each order is repeated once, from the owner's action and body motion; Claire lifting the shelf (peer_end) means it is gone in any case. */
+enum { OS_SZ_NONE, OS_SZ_SEIZE, OS_SZ_FINISH, OS_SZ_REMOVE };
+#define OS_SZ_ACT_SEIZE 228u
+#define OS_SZ_ACT_FINISH 229u
+#define OS_SZ_MOT_FINISH 0x0F20u
+#define OS_SZ_MOT_AFTER 0x0F0Eu
+typedef struct { unsigned given; int falling, gone; } os_shelf_zombie_t;
+typedef struct { int scene, me_moira, claire_puppet, zombie, peer_end; unsigned owner_act, owner_mot; } os_shelf_zombie_in;   /* scene: SF[206] is on in the shelf's area */
+static int os_shelf_zombie_step(os_shelf_zombie_t *z, const os_shelf_zombie_in *in)
+{
+#ifdef OS_MODEL_BEFORE_ZOMBIE_STEP
+    (void)z, (void)in;
+    return OS_SZ_NONE;
+#else
+    if (!in->scene) return memset(z, 0, sizeof *z), OS_SZ_NONE;
+    if (!in->me_moira || !in->claire_puppet || !in->zombie || z->gone) return OS_SZ_NONE;
+    if (z->given == OS_SZ_ACT_FINISH && in->owner_mot == OS_SZ_MOT_FINISH) z->falling = 1;
+    if (in->peer_end || (z->falling && in->owner_mot == OS_SZ_MOT_AFTER)) return z->gone = 1, OS_SZ_REMOVE;
+    if (z->given == OS_SZ_ACT_FINISH || in->owner_act == z->given) return OS_SZ_NONE;
+    z->given = in->owner_act == OS_SZ_ACT_SEIZE || in->owner_act == OS_SZ_ACT_FINISH ? in->owner_act : 0;
+    return z->given == OS_SZ_ACT_FINISH ? OS_SZ_FINISH : z->given ? OS_SZ_SEIZE : OS_SZ_NONE;
+#endif
+}
+
+/* The view is on the other character while this PC's human has its own back. The rules above wait for a walk or for the end of the "follow the partner" lock and of any set model that looks
+ * like a demo; in the playtest of 2026-12-29 20:51 Moira stood free and aimed, and neither came for a minute. Being in control is enough: only a scene that really runs keeps the view
+ * (sc_playing / sDemo), and after the shelf not even that for long. Any area, any role. */
+#define OS_VIEW_OWN_MS 400u
+#define OS_VIEW_OWN_SCENE_MS 1500u
+#define OS_VIEW_OWN_TRIES 5
+#define OS_VIEW_OWN_SLOW_MS 5000u
+typedef struct { uint32_t since; int tries; } os_view_own_t;
+typedef struct { int coop, who, control, scene, after_shelf; } os_view_own_in;
+static int os_view_own_step(os_view_own_t *v, const os_view_own_in *in, uint32_t now)
+{
+#ifdef OS_MODEL_BEFORE_VIEW_OWN
+    (void)v, (void)in, (void)now;
+    return 0;
+#else
+    if (!in->coop || !os_view_stuck(in->who)) return memset(v, 0, sizeof *v), 0;
+    if (!in->control || (in->scene && !in->after_shelf)) return v->since = 0;
+    if (!v->since) v->since = now ? now : 1;
+    uint32_t need = v->tries >= OS_VIEW_OWN_TRIES ? OS_VIEW_OWN_SLOW_MS : in->scene ? OS_VIEW_OWN_SCENE_MS : OS_VIEW_OWN_MS;
+    if (now - v->since < need) return 0;
+    v->since = now ? now : 1;
+    return ++v->tries;   /* 2 and more: by force */
+#endif
+}
+
+/* May this action be the human's own? (INT_MIN and "held" are the caller's: glue_is_held.) 128 = carried, 226..230 = the shelf's trial actions, whose camera is the scene's */
+static int os_view_act_free(unsigned act) { return act != 0x80000000u && act != 128u && !(act >= 226u && act <= 230u); }
+
 /* what h_intel_update does with a client's replica */
 enum { OS_AI_MHIT = 1, OS_AI_RUN = 2, OS_AI_SKIP = 4 };
 static int os_replica_ai_plan(int shelf_scripted)
@@ -511,8 +732,9 @@ static int os_replica_ai_plan(int shelf_scripted)
 }
 
 /* the shelf scene still counts for a moment past SF[207]: the stock releases Moira right after it, the escape must not get there first */
-#define OS_SHELF_END_GRACE_MS 5000u
 typedef struct { uint32_t t_end; int ended; } os_shelf_scene_t;   /* ended: 0 no, 1 in the grace time, 2 over */
+/* for os_prop_shelf_locked / os_shelf_zombie_left */
+static int os_shelf_phase(const os_shelf_scene_t *s, int in_scene) { return s->ended == 2 ? 2 : in_scene && !s->ended; }
 static int os_shelf_scene_step(os_shelf_scene_t *s, unsigned area, int sf206, int sf207, uint32_t now)
 {
     if (area != OS_SHELF_A || !sf206) return s->ended = 0;

@@ -53,6 +53,7 @@ void testmode_dinput_stats(char *out, int size);
 int inject_key_lookup(const char *name, int *dik, int *vk);
 void inject_key(int dik, int ms);
 void inject_key_up(int dik);
+void inject_key_block(int dik, int on);   /* hide a real key from the game for KEY_BLOCK_MS; call again to keep it hidden */
 void inject_mouse_move(int dx, int dy, int wheel);
 void inject_mouse_button(int n, int ms);
 void inject_mouse_button_up(int n);

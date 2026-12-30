@@ -15,6 +15,7 @@
 #include <string.h>
 #include "coop_proto.h"
 #include "pupanim_logic.h"
+#include "glide_logic.h"
 #include "objsync_logic.h"
 
 #define PM_LAYERS 16
@@ -28,6 +29,8 @@
 #define PM_TAIL_LOST_MS 500u     /* motion mode ends when no tail came this long */
 #define PM_RESET_MAX 4u          /* re-sets of one layer and id after the puppet changed it, then the layer is left to the puppet (no fight) */
 #define PM_RESET_GAP_MS 50u      /* and not sooner than this after the previous set */
+#define PM_HOLD_FREE_MS 200u     /* after the hold: the start of the puppet's own action 0 runs later in the frame and puts its idle pose over our motions: that one is expected */
+#define PM_HOLD_FREE_N 2u        /* and answered at once, this many times per layer, without using up PM_RESET_MAX */
 #define PM_HOLD_RETRY_MS 1000u   /* the hold (ChangeAction 0) again at most once a second */
 #define PM_RATE_DEF 0.03f        /* frames per ms at speed 1 until a rate was measured from the owner's samples */
 #define PM_RATE_MAX 0.2f
@@ -51,15 +54,46 @@ static inline int pm_enter_id(uint32_t a)
 static inline int pm_cont_id(uint32_t a) { return pm_enter_id(a) || a == 0 || a == 1; }
 #endif
 
+/* ---- the scripted shelf scene (playtest 2026-12-29): in the ambush of the Ep1 shelf the owner's human is "held" (+0x7900 bit 13) and plays actions 226..230 (the shelf QTE, 230 the knife)
+ * with the shelf's motion list in bank 15; neither side mirrored it, so the partner never saw the knife. That set model (100,14,0), nothing else, exempts from the two held rules and
+ * lets 226..230 run. On the receiver, while this PC's own stock event has the puppet (scripted / held / in 226..230: "overlay"), only bank 15 and the layers are written */
+#define PM_SHELF_ACT_FIRST 226u
+#define PM_SHELF_ACT_LAST 230u
+static inline int pm_shelf_act(uint32_t a)
+{
+#ifdef PM_MODEL_BEFORE
+    (void)a;
+    return 0;
+#else
+    return a >= PM_SHELF_ACT_FIRST && a <= PM_SHELF_ACT_LAST;
+#endif
+}
+static inline int pm_src_is_shelf(int a, unsigned b, unsigned c) { return os_prop_is_shelf1871(a, b, c); }
+/* a sample flagged as a cutscene is not applied to the puppet; this one still gives its motions (and nothing else): the shelf's list, the scene running here (os_shelf_phase 1) and
+ * the puppet in this PC's own event, so that the mirror runs as an overlay */
+static inline int pm_cut_overlay(unsigned flags, unsigned mo_n, int shelf, int phase, uint32_t pup_act)
+{
+#ifdef PM_MODEL_BEFORE_SHELFQTE
+    (void)flags, (void)mo_n, (void)shelf, (void)phase, (void)pup_act;
+    return 0;
+#else
+    return (flags & CP_SF_CUTSCENE) && !(flags & (CP_SF_LOADING | CP_SF_DEAD)) && mo_n > 0 && shelf && phase == 1 && (pup_act == PM_INT_MIN || pm_shelf_act(pup_act));
+#endif
+}
+
 /* ---- sender ---- */
 typedef struct { int on; uint32_t n_on, n_off, n_enemy, n_nosrc, n_tails; } pm_tx_t;
 static inline void pm_tx_reset(pm_tx_t *t) { memset(t, 0, sizeof *t); }
 /* 1 = this sample carries the tail. held_enemy: the owner's human is held by an enemy (flags7900 bit 13): its own path, no tail; an INT_MIN whose bank 15 holds a list that is
  * no set model's (an enemy's grab, a scene) has no tail either */
-static inline int pm_tx_want(pm_tx_t *t, const uint32_t bits[8], uint32_t act, int held_enemy, int bank15_used, int src_found)
+/* shelf: bank 15 is in use and its list is the shelf's (pm_src_is_shelf) */
+static inline int pm_tx_want(pm_tx_t *t, const uint32_t bits[8], uint32_t act, int held_enemy, int bank15_used, int src_found, int shelf)
 {
-    int ok = !pa_anim_allowed(bits, act) && (pm_enter_id(act) || (t->on && pm_cont_id(act)));
-    if (ok && held_enemy) t->n_enemy++, ok = 0;
+#ifdef PM_MODEL_BEFORE_SHELFQTE
+    shelf = 0;
+#endif
+    int ok = !pa_anim_allowed(bits, act) && (pm_enter_id(act) || (shelf && pm_shelf_act(act)) || (t->on && pm_cont_id(act)));
+    if (ok && held_enemy && !shelf) t->n_enemy++, ok = 0;
     if (ok && act == PM_INT_MIN && bank15_used && !src_found) t->n_nosrc++, ok = 0;
     if (ok != t->on) {
         if (ok) t->n_on++;
@@ -129,6 +163,9 @@ typedef struct {
     uint16_t set_id[PM_LAYERS];   /* what this mirror set last on the layer (PM_NO_ID: stopped / nothing) */
     uint32_t set_t[PM_LAYERS];
     uint8_t resets[PM_LAYERS];
+    uint8_t hold_free[PM_LAYERS]; /* expected resets left after the last hold (PM_HOLD_FREE_*) */
+    uint32_t hold_reset;          /* bit l: the last SET of this layer answered the hold's own idle pose: it is blended in like a first set */
+    int sweep_off;                /* player +0x41F4 is 1 because of us */
     uint16_t refused_id[PM_LAYERS];   /* the target this layer refused or gave up: not tried again until the owner's id changes */
     uint8_t stop_gaveup[PM_LAYERS];   /* the puppet keeps filling a layer the owner has empty: left to it until the owner plays that layer */
     uint32_t touched;             /* layers set or stopped in this episode */
@@ -138,6 +175,7 @@ typedef struct {
     float r_frame[PM_LAYERS], rate[PM_LAYERS];
     uint32_t r_t[PM_LAYERS];
     uint32_t bank_defer_t;        /* when the give-back of bank 15 started to wait for the layers (0 = not waiting) */
+    int shelf, overlay, cleared;  /* the last tail was the shelf's; this PC's stock event has the puppet (pm_rx_decide); the caller cleared +0x78E8 bit 3 in this episode */
     uint32_t n_enter, n_exit, n_drop, n_hold, n_rehold, n_bank_wait, n_bank_forced;
     uint32_t n_set, n_resync, n_reset, n_gaveup, n_stop, n_keep, n_ref_motion, n_ref_frames, n_ref_storage, n_ref_bank;
     pm_bank_t bank;
@@ -146,8 +184,9 @@ typedef struct {
 static inline void pm_rx_episode(pm_rx_t *r)
 {
     for (unsigned l = 0; l < PM_LAYERS; l++)
-        r->set_id[l] = r->refused_id[l] = r->r_id[l] = PM_NO_ID, r->set_t[l] = 0, r->resets[l] = 0, r->stop_gaveup[l] = 0, r->rate[l] = 0, r->r_t[l] = 0, r->r_frame[l] = 0;
-    r->touched = 0, r->enter_empty = 0, r->ctrl_had_bit3 = 0, r->exit_dead_down = 0, r->have_seq = 0;
+        r->set_id[l] = r->refused_id[l] = r->r_id[l] = PM_NO_ID, r->set_t[l] = 0, r->resets[l] = 0, r->hold_free[l] = 0, r->stop_gaveup[l] = 0, r->rate[l] = 0, r->r_t[l] = 0, r->r_frame[l] = 0;
+    r->touched = 0, r->hold_reset = 0, r->enter_empty = 0, r->ctrl_had_bit3 = 0, r->exit_dead_down = 0, r->have_seq = 0;
+    r->shelf = r->overlay = r->cleared = 0;
 }
 static inline void pm_rx_reset(pm_rx_t *r)
 {
@@ -163,6 +202,8 @@ typedef struct {
     int scripted;        /* the puppet stands in INT_MIN on THIS PC (a replayed co-op door, an enemy's grab): the stock event owns it */
     int dead_down;       /* CP_SF_DEAD / CP_SF_DOWN */
     int held_enemy;      /* the owner is HELD and its tail is no set model's */
+    int shelf;           /* the tail is a set model's motions and it is the shelf's (pm_src_is_shelf) */
+    uint32_t pup_act;    /* the puppet's action on this PC */
     uint32_t now;
 } pm_rx_in;
 
@@ -177,20 +218,28 @@ static inline int pm_rx_decide(pm_rx_t *r, const uint32_t bits[8], const pm_rx_i
     if (!r->on) r->pup = in->pup;
     if (in->tail) r->last_tail_ms = in->now;
     int in_mask = pa_anim_allowed(bits, in->own_act);
-    int block = !in->enabled || !in->pup || in->scripted || in->dead_down || in->held_enemy;
+    int shelf = in->tail ? in->shelf : r->on && r->shelf;   /* a sample without a tail: what the last one was, up to PM_TAIL_LOST_MS */
+#ifdef PM_MODEL_BEFORE_SHELFQTE
+    shelf = 0;
+#endif
+    int scene = shelf && pm_shelf_act(in->own_act);
+    int overlay = shelf && (in->scripted || in->held_enemy || pm_shelf_act(in->pup_act));
+    int block = !in->enabled || !in->pup || (in->scripted && !shelf) || in->dead_down || (in->held_enemy && !shelf);
     if (!r->on) {
-        if (block || in_mask || !in->tail || !pm_enter_id(in->own_act)) return PM_RX_OFF;
+        if (block || in_mask || !in->tail || !(pm_enter_id(in->own_act) || scene)) return PM_RX_OFF;
         pm_rx_episode(r);
+        r->shelf = shelf, r->overlay = overlay;
         r->on = 1, r->exit_quiet = 0, r->exit_dead_down = 0, r->hold_t = 0, r->bank_defer_t = 0, r->n_enter++;
         return PM_RX_ENTER;
     }
     int lost = !in->tail && in->now - r->last_tail_ms > PM_TAIL_LOST_MS;
-    if (block || in_mask || lost || !pm_cont_id(in->own_act)) {
+    if (block || in_mask || lost || !(pm_cont_id(in->own_act) || scene)) {
         r->on = 0, r->n_exit++;
         r->exit_dead_down = in->dead_down != 0;
-        r->exit_quiet = in->scripted || in->dead_down || !in->pup;
+        r->exit_quiet = in->scripted || in->dead_down || !in->pup || (r->overlay && (in->held_enemy || pm_shelf_act(in->pup_act)));   /* nothing of the stock event is broken */
         return PM_RX_EXIT;
     }
+    r->shelf = shelf, r->overlay = overlay;
     return PM_RX_RUN;
 }
 
@@ -238,6 +287,26 @@ static inline uint32_t pm_rx_exit_restore_ctrl(const pm_rx_t *r, int hold_mode, 
 #endif
 }
 
+/* The engine's fence / jump over / climb / drop / ladder actions set player +0x41F4 = 1 for their whole run (0x6C6F45, 0x6C8514, 0x6C64BE, 0x6C5F74, 0x6CC401): the collision and
+ * ground sweep of the body (0xAEBFD7) is off while the motion carries it. The puppet is held in action 0, whose start clears that byte (0x6FEF50), so the sweep kept pushing it out
+ * of the ladder / down to the floor between two positions of its owner: it jumped up and down. The mirror sets the byte itself while the owner is in such a move.
+ * Returns what to write (0 / 1), -1 = leave it. cur = the byte now, stock = the puppet is in an action of this PC's own that owns the byte (an event, a grab) */
+static inline int pm_sweep_want(pm_rx_t *r, int running, uint32_t own_act, uint32_t cur, int stock)
+{
+#ifdef PM_MODEL_BEFORE_SWEEP
+    (void)r, (void)running, (void)own_act, (void)cur, (void)stock;
+    return -1;
+#else
+    if (running && !stock && gl_rides_motion(own_act)) {
+        r->sweep_off = 1;
+        return (cur & 0xFFu) ? -1 : 1;
+    }
+    if (!r->sweep_off) return -1;
+    r->sweep_off = 0;
+    return stock ? -1 : 0;
+#endif
+}
+
 /* the hold: 1 = ChangeAction(0) on the puppet now (at the entry, again at most once a second when the puppet left 0 by itself) */
 static inline int pm_rx_hold(pm_rx_t *r, uint32_t pup_act, uint32_t now)
 {
@@ -246,6 +315,9 @@ static inline int pm_rx_hold(pm_rx_t *r, uint32_t pup_act, uint32_t now)
     if (r->hold_t) r->n_rehold++;
     else r->n_hold++;
     r->hold_t = now ? now : 1;
+#ifndef PM_MODEL_BEFORE_HOLDFREE
+    for (unsigned l = 0; l < PM_LAYERS; l++) r->hold_free[l] = PM_HOLD_FREE_N;
+#endif
     return 1;
 }
 
@@ -320,6 +392,7 @@ static inline int pm_layer_plan(pm_rx_t *r, unsigned l, const pm_layer_in *in, u
     if (target != PM_NO_ID) r->stop_gaveup[l] = 0;
     if (target == PM_NO_ID) {
         if (r->stop_gaveup[l]) return PM_L_NONE;
+        if (r->overlay && !(r->touched >> l & 1u)) return PM_L_NONE;   /* the stock event's own layer */
         if (in->pid == PM_NO_ID) {
             if (!(r->touched >> l & 1u)) return PM_L_NONE;
             r->set_id[l] = PM_NO_ID;
@@ -350,8 +423,11 @@ static inline int pm_layer_plan(pm_rx_t *r, unsigned l, const pm_layer_in *in, u
         else r->n_ref_bank++;
         return PM_L_REFUSE;
     }
+    r->hold_reset &= ~(1u << l);
     if (in->pid != target) {
-        if (r->set_id[l] == target) {   /* we set it, the puppet changed it */
+        if (r->set_id[l] == target && r->hold_free[l] && in->now - r->hold_t < PM_HOLD_FREE_MS) {   /* the idle pose of the hold itself: waiting PM_RESET_GAP_MS showed it for 4 frames, in a drop of 200 ms most of the fall */
+            r->hold_free[l]--, r->hold_reset |= 1u << l, r->n_reset++;
+        } else if (r->set_id[l] == target) {   /* we set it, the puppet changed it */
             if (in->now - r->set_t[l] < PM_RESET_GAP_MS) return PM_L_NONE;
             if (++r->resets[l] > PM_RESET_MAX) {
                 r->refused_id[l] = target, r->n_gaveup++, *why = PM_WHY_LOST;

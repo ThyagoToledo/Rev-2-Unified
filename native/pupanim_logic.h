@@ -47,8 +47,14 @@
 #define PA_ANIM_W0 (PA_RANGE(2, 31))
 /* word 1 (32-63): 32-33 reload, 39 lighter, 40-41 recovery, 43-54 grapple (34-37 weapon_change: the equipment sync owns the hand; 38 Raid; 42 inventory UI; 55-63 move actions) */
 #define PA_ANIM_W1 (PA_RANGE(32, 33) | PA_B(39) | PA_RANGE(40, 41) | PA_RANGE(43, 54))
-/* word 2 (64-95): 86-89 squat, 90-95 gets_up (64-85: move / ladder actions need the owner's environment target) */
+/* word 2 (64-95): 86-89 squat, 90-95 gets_up (64-85: move / ladder actions need the owner's environment target), 68 free_fall: the step down from a low edge. It needs no target
+ * (0x6C7280 / 0x6CF500 read only the character), picks its own fall and landing motions by the height, and is over in a few samples: the motion mirror showed the idle pose instead */
+#define PA_FREE_FALL 68u
+#ifndef PA_MODEL_BEFORE_FALL
+#define PA_ANIM_W2 (PA_B(PA_FREE_FALL) | PA_RANGE(86, 95))
+#else
 #define PA_ANIM_W2 (PA_RANGE(86, 95))
+#endif
 /* word 3 (96-127): 96-99 gets_up (100-107 crab walk: wall / gap context; 108-121 die / dying: the game-over coupling; 122-125 rescue chain: downed1; 126-127 world objects) */
 #define PA_ANIM_W3 (PA_RANGE(96, 99))
 /* word 4 (128-159): 131-148 and 152-157 reactions, 158-159 damage (128-130 carried / take_down / call_fellow: story; 149-151 the dying reactions: downed1) */
@@ -154,6 +160,7 @@ static inline int pa_decide(pa_guard_t *g, const uint32_t bits[8], uint32_t own,
             g->held = own, g->n_refused++, g->last_refused = own, g->last_refused_ms = ran;
             return 2;
         }
+        if (own == PA_FREE_FALL) return 0;   /* it has landed: not a second fall while the owner still gets up */
         g->applied_t = now ? now : 1, g->n_reapply++;   /* it played and ended, the owner goes on with it (a combo): again */
         return 1;
     }
@@ -176,6 +183,36 @@ static inline float pa_loco_blend(uint32_t action, uint8_t net_move, float step_
     if (b < 0.25f) b = 0.25f;
     if (b > 1.0f) b = 1.0f;
     return b;
+}
+
+/* The puppet stands in a scripted action (INT_MIN) of this PC: 1 = leave it there, 0 = its owner's action may be put over it. held = the owner is scripted too, in_ms = how long the
+ * puppet has been in it, free_ms = how long the owner has been out of it (PA_NONE: it never was in it), enemy = the puppet is held by an enemy here.
+ * A co-op door runs its own chain on each PC, and the partner's press starts it here one trip later than there: the owner is through while this copy still opens the door. The
+ * owner's walk was put over it in that same frame (the 1.5 s count from the start of the press, which waits for the other player), so the character left the animation early. The copy
+ * may finish for PA_SCRIPT_TAIL_MS. A grab is not extended: qte_puppet_step ends it with its owner. */
+#define PA_SCRIPT_MIN_MS 1500u
+#define PA_SCRIPT_TAIL_MS 600u
+static inline int pa_script_keep(int held, uint32_t in_ms, uint32_t free_ms, int enemy)
+{
+    if (held || in_ms < PA_SCRIPT_MIN_MS) return 1;
+#ifndef PA_MODEL_BEFORE_TAIL
+    if (!enemy && free_ms != PA_NONE && free_ms < PA_SCRIPT_TAIL_MS) return 1;
+#else
+    (void)free_ms, (void)enemy;
+#endif
+    return 0;
+}
+
+/* The scripted action is not kept any more (pa_script_keep 0) but its owner only stands there: waiting (0 / 1) is in no mask, so nothing ended it (playtest 2026-12-29: 30 s in the pose
+ * of the shelf scene). 1 = put the puppet into waiting. An enemy's grab ends its own way (qte_puppet_step) */
+static inline int pa_script_drop(uint32_t own, uint32_t pup, int kept, int enemy)
+{
+#ifdef PA_MODEL_BEFORE_FALL
+    (void)own, (void)pup, (void)kept, (void)enemy;
+    return 0;
+#else
+    return pup == 0x80000000u && own <= 1u && !kept && !enemy;
+#endif
 }
 
 /* +0x3990: bit 0 a move is pending (FUN_00ADCA10), bit 19 makes the player update (FUN_00708D30) apply it; never left without a pending move */

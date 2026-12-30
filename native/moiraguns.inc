@@ -8,6 +8,8 @@
 #define MG_LOG "moiraguns: "
 #define MG_VK_TOGGLE 0x78                  /* F9: not bound by the mod */
 #define MG_PAD_TOGGLE 0x0081u              /* XInput right thumb + d-pad up */
+#define MG_VK_LIGHT 'Z'                    /* a gun in her hand: back to the lantern */
+#define MG_DIK_LIGHT 0x2C                  /* DIK_Z: hidden from the game while it means that */
 #define MG_SLOT1_FN 0x6FB220u              /* FUN_006fb220: the object in weapon slot 1 (+0x73A0) */
 #define MG_SUPPORT_FN 0x7015C0u            /* 1 for the support character (role +0x790C == 1) */
 #define MG_WHEEL_SITE 0xA18B1Eu            /* the weapon-key input FUN_00A18840 leaves early on that answer */
@@ -16,6 +18,7 @@
 static int g_mg_hooked, g_mg_tried, g_mg_key_prev, g_mg_logs, g_mg_press_logs;
 static int g_mg_did;   /* the mod itself equipped since the last state line */
 static unsigned g_mg_light, g_mg_light_hand;   /* what slot 1 and the hand held before a gun came out */
+static int g_mg_z_prev, g_mg_z_blocking;
 static unsigned g_mg_owner, g_mg_blocked, g_mg_t;
 static mg_pending_t g_mg_pend;
 static unsigned g_mg_last, g_mg_had, g_mg_back;   /* last gun used; gun in hand while a human held her; gun to give back */
@@ -228,6 +231,14 @@ static int mg_toggle_down(unsigned p, int two_humans)
     return down;
 }
 
+/* the Z key itself, injected presses included; in_front: only while the game's window is the foreground one */
+static int mg_z_down(int in_front)
+{
+    HWND w = in_front ? testmode_find_window() : NULL;
+    int down = (!in_front || (w && GetForegroundWindow() == w)) && (GetAsyncKeyState(MG_VK_LIGHT) & 0x8000);
+    return down || inject_vk_down(MG_VK_LIGHT);
+}
+
 /* loaded rounds and reserve sit in each role's own inventory (entry +0xC): both printed, to see them move apart */
 static void mg_ammo_log(void)
 {
@@ -257,14 +268,15 @@ static void mg_state_log(unsigned p)
     g_mg_did = 0;
 }
 
-static void mg_press(unsigned p, int inv, int human, int scene)
+/* light_only: the Z key, which puts a drawn gun away and never draws one */
+static void mg_press(unsigned p, int inv, int human, int scene, int light_only)
 {
     char did[120];
     const char *no = mg_refusal(human, game_paused(), scene, (rd32(p + 0x78E8) & 4u) != 0);
     uint32_t ids[0x22];
     for (unsigned i = 0; i < 0x22; i++) ids[i] = item_id_at(inv, i);
     unsigned held = equipped_item(p, 1), drawn = mg_category(held) && mg_hand(p) == 1 ? held : 0;
-    unsigned next = mg_toggle(ids, 0x22, drawn, g_mg_last);
+    unsigned next = light_only ? 0 : mg_toggle(ids, 0x22, drawn, g_mg_last);
     if (no)
         snprintf(did, sizeof did, "refused: %s", no);
     else if (next) {
@@ -368,9 +380,20 @@ static void mg_tick(int scene)
     if (p != g_mg_owner) g_mg_owner = p, g_mg_blocked = 0, g_mg_light = 0, g_mg_pend.item = 0, g_mg_last = g_mg_had = g_mg_back = 0, g_mg_was_human = human;   /* a new level / retry */
     mg_state_log(p);
     mg_follow(p, inv, online, human, scene);
-    int down = mg_toggle_down(p, !online && human && mg_human(rd32(q + 0x7920)));
-    if (down && !g_mg_key_prev) mg_press(p, inv, human, scene);
+    int two = !online && human && mg_human(rd32(q + 0x7920));
+    int down = mg_toggle_down(p, two);
+    if (down && !g_mg_key_prev) mg_press(p, inv, human, scene, 0);
     g_mg_key_prev = down;
+    /* Z (moiraguns_logic.h mg_light_key / mg_z_block); the block expires by itself when this tick stops running (inject.c) */
+    int mine = human && mg_keyboard_ok(two, rd32(p + 0x7924)), z = mine && mg_z_down(1);
+    int gun = mg_category(equipped_item(p, 1)) && mg_hand(p) == 1;
+    if (mg_light_key(mine, gun, z && !g_mg_z_prev)) {
+        mg_press(p, inv, human, scene, 1);
+        gun = mg_category(equipped_item(p, 1)) && mg_hand(p) == 1;
+    }
+    g_mg_z_prev = z;
+    g_mg_z_blocking = mg_z_block(g_mg_z_blocking, mine, gun, game_paused(), scene, mg_z_down(0));
+    inject_key_block(MG_DIK_LIGHT, g_mg_z_blocking);
     if (!scene && mg_force_light(human, mg_category(equipped_item(p, 1)) != 0)) mg_light_back(p, inv);
     if (now - g_mg_t < 500) return;
     g_mg_t = now;

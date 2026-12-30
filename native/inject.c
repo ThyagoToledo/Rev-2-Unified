@@ -39,6 +39,16 @@ static volatile DWORD mbtn_until[8];
 static unsigned char mbtn_prev[8];
 static volatile LONG cursor_on, cursor_x, cursor_y;
 static volatile LONG used;               /* anything injected yet: 0 = hooks stay out of the way */
+#define KEY_BLOCK_MS 250u
+static volatile DWORD block_until[256];  /* by DIK code: hidden from the game until that tick (0 = not): it lapses by itself when its owner stops asking */
+
+void inject_key_block(int dik, int on) { block_until[dik & 0xFF] = on ? (GetTickCount() + KEY_BLOCK_MS) | 1 : 0; }
+
+static int key_blocked(int dik)
+{
+    DWORD u = block_until[dik & 0xFF];
+    return u && (LONG)(GetTickCount() - u) < 0;
+}
 
 int inject_key_lookup(const char *s, int *dik, int *vk)
 {
@@ -136,11 +146,13 @@ int inject_active(void) { return used; }
 /* 256-byte DirectInput keyboard state */
 void inject_apply_keyboard(unsigned char *state)
 {
-    if (!used)
-        return;
+    if (used)
+        for (int i = 0; i < 256; i++)
+            if (key_down(i))
+                state[i] |= 0x80;
     for (int i = 0; i < 256; i++)
-        if (key_down(i))
-            state[i] |= 0x80;
+        if (key_blocked(i))
+            state[i] &= 0x7F;
 }
 
 /* DIMOUSESTATE (16 bytes) / DIMOUSESTATE2 (20 bytes): LONG lX, lY, lZ, then buttons */
@@ -160,14 +172,27 @@ void inject_apply_mouse(void *data, unsigned size)
  * DIDEVICEOBJECTDATA: dwOfs, dwData, dwTimeStamp, dwSequence (+ uAppData in the DX8 layout, objsize 20). Returns events appended. */
 int inject_apply_data(int dev_kind, void *buf, unsigned objsize, unsigned *count, unsigned room)
 {
-    if (!used || !buf || !count || objsize < 16)
+    if (!buf || !count || objsize < 16)
+        return 0;
+    if (dev_kind == 1) {   /* a blocked key's presses are taken out; its releases pass */
+        unsigned char *q = (unsigned char *)buf;
+        unsigned kept = 0;
+        for (unsigned i = 0; i < *count; i++) {
+            DWORD *e = (DWORD *)(q + (size_t)i * objsize);
+            if (e[0] < 256 && (e[1] & 0x80) && key_blocked((int)e[0])) continue;
+            if (kept != i) memcpy(q + (size_t)kept * objsize, e, objsize);
+            kept++;
+        }
+        *count = kept;
+    }
+    if (!used)
         return 0;
     unsigned n = *count, added = 0;
     unsigned char *p = (unsigned char *)buf;
     DWORD now = GetTickCount();
     if (dev_kind == 1) {
         for (int i = 0; i < 256 && n + added < room; i++) {
-            unsigned char d = (unsigned char)key_down(i);
+            unsigned char d = (unsigned char)(key_down(i) && !key_blocked(i));
             if (d != key_prev[i]) {
                 DWORD *e = (DWORD *)(p + (size_t)(n + added) * objsize);
                 memset(e, 0, objsize);

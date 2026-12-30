@@ -1170,11 +1170,14 @@ static int scene_door_veto(unsigned o, int local, int asked, int a, unsigned b, 
     p = p ? p + 2 : big;
     int pd = os_has_class(p, "uSmPlayerDemo"), is = pd || os_has_class(p, "uSmOtherDemo");
     int trig = !pd || (rd32(o + 0x43EC) & 0xFF) || (rd32(o + 0x37B8) & 4);   /* (a uSmOtherDemo has no stock trigger: as before) */
-    if (sc_demo_sm_apply(is, local, asked, trig)) return 0;
+    int seq = pd ? (int)rd32(o + 0x43E8) : -1;
+    if (sc_demo_sm_apply(is, local, asked, trig, seq)) return 0;
     if (g_sc_door_veto++ < 40)
-        r2_log(W_LOG "scene: DOOR (%d,%u,%u) scene set model action %d -> %d not applied: %s", a, b, c, local, asked,
-               asked > local ? "this PC's own set model is not triggered yet (its own sequence makes the Wait -> Move step with the trigger's player)"
-                             : "it only moves forward (a step back restarted a playing scene)");
+        r2_log(W_LOG "scene: DOOR (%d,%u,%u) scene set model action %d -> %d not applied: %s (sequence state %d)", a, b, c, local, asked,
+               asked < local ? "it only moves forward (a step back restarted a playing scene)"
+               : asked == 2 && sc_seq_running(seq) ? "this PC's own scene runs and ends by itself (cut, it left the coop flag off and both frozen)"
+                                                   : "this PC's own set model is not triggered yet (its own sequence makes the Wait -> Move step with the trigger's player)",
+               seq);
     return 1;
 }
 
@@ -1274,6 +1277,25 @@ static void scene_on_event(const cp_event *e)
     }
 }
 
+/* the window of the first scene after a load ends when somebody has walked (scene_logic.h sc_walk_step); only while the gate is armed and not waiting */
+static void sc_walk_frame(int in_play)
+{
+    static sc_walk_t walk;
+    static uint32_t arm_t;
+    if (!g_sc_gate.armed || g_sc_gate.waiting) return;
+    if (arm_t != g_sc_gate_arm_t) memset(&walk, 0, sizeof walk), arm_t = g_sc_gate_arm_t;
+    unsigned me = in_play && g_my_slot >= 0 ? player_obj(g_my_slot) : 0, pup = in_play && g_rem_slot >= 0 ? player_obj(g_rem_slot) : 0;
+    if (pup && rd32(pup + 0x7920) != 2) pup = 0;   /* the AI partner's steps say nothing about the partner */
+    float a[2], b[2];
+    if (me) a[0] = rdf(me + 0x40), a[1] = rdf(me + 0x48);
+    if (pup) b[0] = rdf(pup + 0x40), b[1] = rdf(pup + 0x48);
+    glue_local_t l;
+    glue_local(&l);
+    if (!sc_walk_step(&walk, me && glue_in_control(&l), me ? a : NULL, pup ? b : NULL)) return;
+    r2_log(W_LOG "scene: the window of the first scene after the load ends %u ms after it: a character has walked %.0f units", sc_now() - g_sc_gate_arm_t, SC_WALK_UNITS);
+    sc_gate_disarm(&g_sc_gate);
+}
+
 static void scene_frame(void)
 {
     if (!g_sc_on || !g_cs || !cs_active(g_cs)) return;
@@ -1291,6 +1313,7 @@ static void scene_frame(void)
     int in_play = g_state >= G_SETUP && game_in_episode() && ag && (rd32(ag + 4) & 0xFF) == 3;   /* (not G_RUN only: see the READY answer) */
     if (!in_play) g_sc_inplay_since = 0;
     else if (!g_sc_inplay_since) g_sc_inplay_since = now ? now : 1;
+    sc_walk_frame(in_play);
     /* the movie: its end (stamp with the frame), the vote's end */
     unsigned cs = rd32(0x1579134), st = cs ? rd32(cs + 0xDC) : 0, mv = cs ? rd32(cs + 0x48) : 0;
     if (st >= 3 && st <= 6 && mv) g_sc_movie_frame = rdf(mv + 0x34);

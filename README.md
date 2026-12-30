@@ -78,7 +78,7 @@
 
 ## Novidades da 0.4.1 (em teste)
 
-- A Moira usa a roda de armas do jogo (`1` a `4`, rolagem ou direcional); `F9` alterna entre a lanterna e a ultima arma.
+- A Moira usa a roda de armas do jogo (`1` a `4`, rolagem ou direcional); `F9` alterna entre a lanterna e a ultima arma; `Z`, com a arma na mao, volta para a lanterna.
 - Campanha offline com `loot_mode=1`: municao, ervas e arremessaveis coletados vao tambem para o outro personagem.
 - `F6` ajuda, `F7` print sem os paineis, `F10` itens e armas, `F11` habilidades, `F12` depuracao e log especial. A Steam tambem usa `F12` para print.
 - Habilidades compradas em co-op alteram o save sem copia de seguranca feita pelo mod.
