@@ -20,7 +20,7 @@ function Read-Shared($path) {
 
 # The log prints player names in many lines: they are learned from the lines whose shape is fixed (coop_session.c, coop_game.inc, scene.inc, menu.c), then masked everywhere.
 $names = New-Object System.Collections.Generic.HashSet[string]
-$nameShapes = @("name '([^'\r\n]+)' character ", '(?:player|strip) \d+ (?:left )?\(([^)\r\n]+)\)', 'aiting for ([^\r\n]+?) (?:\(player \d+\) )?to finish loading',
+$nameShapes = @("name '([^'\r\n]+)' character ", '(?:player|strip) \d+ (?:left )?\(([^)\r\n]+)\)', '(?i:waiting) for ([^\r\n]+?) (?:\(player \d+\) )?to finish loading',
     '\(partner ([^\r\n]+?), scene sync ')
 function Find-Names([string] $text) {
     foreach ($shape in $nameShapes) { foreach ($m in [regex]::Matches($text, $shape)) { if ($m.Groups[1].Value.Trim().Length -ge 2) { [void]$names.Add($m.Groups[1].Value) } } }
