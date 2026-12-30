@@ -1964,7 +1964,7 @@ static unsigned g_w_prio_skip;
 static void w_send_batch(const unsigned *list, const unsigned *win, unsigned nw);
 static void w_send_enemies(void)
 {
-    unsigned now = GetTickCount();
+    unsigned now = cn_now_ms();   /* GetTickCount steps by ~16 ms: a batch then left after 62 or 78 ms, and the replicas glide over a fixed 4 frames */
     if (now - g_w_last_send < 66) return;
     g_w_last_send = now;
     unsigned list[WREC_LIVE_MAX];
