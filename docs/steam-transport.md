@@ -77,7 +77,9 @@ Host rich presence: `connect = +connect_lobby <lobby id>` (the friends list show
 | `P` / `Q` | ping / pong with the sender's millisecond clock | every second: RTT and keep-alive |
 | `B` | bye | graceful leave; the peer is parked (not re-greeted) until it says `H` again |
 
-Down: `B`, the member gone from the lobby for 3 s (host) / the lobby owner changed or gone for 3 s (client), the pipe session state `failed` for 5 s, nothing heard for 30 s. The session layer's join
+Down: `B`; the member gone from the lobby (host) / the lobby owner changed or gone (client) for 3 s and nothing heard for 10 s; the pipe session state `failed` for 10 s; nothing heard for 30 s.
+Reliable messages are numbered and confirmed (`R` / `A`, `native/steam_rel.h`): Steam renews a broken session by itself but forgets what was under way in the old one, so the unconfirmed ones are sent
+again. The last byte of `H` / `W` says that a side understands this (1); to an older version (0) they go as plain `D`. Positions are sent "unreliable, no delay": Steam drops them when they cannot leave soon. The session layer's join
 deadline is 30 s for `steam` (10 s for ENet). Peers on the host are numbered 1..n in lobby order; a returning member keeps its slot while the old record exists.
 
 ### Threading

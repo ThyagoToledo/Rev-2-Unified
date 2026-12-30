@@ -13,6 +13,7 @@ typedef struct {
     int near_pct, far_pct;      /* delivered packets as Steam sees them from here / from the partner, -1 unknown */
     int wait_u, wait_r, unacked;   /* bytes: waiting to be sent (unreliable, reliable), sent and not confirmed */
     int queue_ms, relay;        /* relay: 1 through Steam's relays, 0 direct, -1 unknown */
+    uint32_t not_sent;          /* positions Steam dropped because they could not leave soon, in all */
     uint32_t t;                 /* when it was read */
 } ns_link;
 
@@ -70,6 +71,7 @@ static inline int ns_line(char *out, size_t size, const char *way, int rtt, cons
     o = snprintf(out, size, "net: %u.%u s: %s, ping %d ms%s; partner states %u, lost %u (%u%%), late %u; events %u, skipped %u, unreadable %u", span_ms / 1000, span_ms % 1000 / 100, way,
                  fresh && l->ping >= 0 ? l->ping : rtt, q, states, lost, states + lost ? lost * 100u / (states + lost) : 0, now->expired - was->expired, now->events - was->events, now->skipped - was->skipped,
                  now->bad - was->bad);
+    if (o > 0 && (size_t)o < size && fresh && l->not_sent) o += snprintf(out + o, size - (size_t)o, "; not sent in time %u in all", l->not_sent);
     if (o > 0 && (size_t)o < size && g->n) o += snprintf(out + o, size - (size_t)o, "; enemy batches %u, longest silence %u ms", g->n, g->worst > silent ? g->worst : silent);
     return o;
 }

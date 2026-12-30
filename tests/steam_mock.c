@@ -526,4 +526,15 @@ void mock_leave_all(mock_user *u)
 }
 void mock_break_link(mock_user *a, mock_user *b) { a->broken[b->idx] = 1, b->broken[a->idx] = 1; }
 void mock_blackhole(mock_user *a, mock_user *b) { a->hole[b->idx] = 1, b->hole[a->idx] = 1; }
+void mock_mend_link(mock_user *a, mock_user *b) { a->hole[b->idx] = a->broken[b->idx] = b->hole[a->idx] = b->broken[a->idx] = 0; }
+static void forget(mock_user *at, uint64_t from)
+{
+    for (pkt **pp = &at->inbox; *pp;) {
+        pkt *k = *pp;
+        if (k->from != from) { pp = &k->next; continue; }
+        *pp = k->next;
+        free(k->data), free(k);
+    }
+}
+void mock_renew_link(mock_user *a, mock_user *b) { forget(a, b->id), forget(b, a->id); }
 void mock_set_in_game(mock_user *u, int in_game) { u->in_game = in_game; }

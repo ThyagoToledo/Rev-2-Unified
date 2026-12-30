@@ -527,6 +527,7 @@ static void make_ident(uint8_t *b, uint64_t id)   /* SteamNetworkingIdentity of 
     memcpy(b + 8, &id, 8);
 }
 
+static uint32_t g_not_sent;
 static int rp_pipe_send(void *c, uint64_t to, const void *data, size_t len, int reliable)
 {
     (void)c;
@@ -535,8 +536,14 @@ static int rp_pipe_send(void *c, uint64_t to, const void *data, size_t len, int 
     if (R.pipe_msg) {
         uint8_t id[160];
         make_ident(id, to);
-        /* SendMessageToUser(identity&, data, len, flags, channel): reliable 8, no Nagle 1, auto restart of a broken session 32 */
-        int r = ((int (TC *)(void *, const void *, const void *, unsigned, int, int))VT(R.msgs)[0])(R.msgs, id, data, (unsigned)len, (reliable ? 8 : 0) | 1 | 32, CST_MSG_CHANNEL);
+        /* SendMessageToUser(identity&, data, len, flags, channel): reliable 8, no Nagle 1, auto restart of a broken session 32; no delay 4 = Steam drops it when it cannot leave
+         * soon (answer 41, Ignored): a position that waited in a queue is old and holds up the newer ones. Not for our pings and confirmations. */
+        int soon = !reliable && len && *(const uint8_t *)data == 'D';
+        int r = ((int (TC *)(void *, const void *, const void *, unsigned, int, int))VT(R.msgs)[0])(R.msgs, id, data, (unsigned)len, (reliable ? 8 : 0) | (soon ? 4 : 0) | 1 | 32, CST_MSG_CHANNEL);
+        if (soon && r == 41) {
+            g_not_sent++;
+            return 1;
+        }
         return r == 1;
     }
     /* SendP2PPacket(steamid, data, len, type, channel): 2 reliable, 1 unreliable without delay */
@@ -651,6 +658,7 @@ static int rp_pipe_state(void *c, uint64_t who, int *ping)
         memset(st, 0, sizeof st), memset(info, 0, sizeof info);
         int s = ((int (TC *)(void *, const void *, void *, void *))VT(R.msgs)[5])(R.msgs, id, info, st);   /* GetSessionConnectionInfo(identity, info, quick status) */
         ns_from_steam(&l, s, st, info);
+        l.not_sent = g_not_sent;
         link_note(&l);
         if (((int *)st)[1] >= 0) *ping = ((int *)st)[1];
         return s == 3 ? CST_PS_UP : (s == 1 || s == 2) ? CST_PS_CONNECTING : (s == 4 || s == 5) ? CST_PS_FAILED : CST_PS_NONE;

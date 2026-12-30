@@ -30,10 +30,16 @@ typedef struct {
 static Node *nodes[8];
 static int n_nodes;
 
+static unsigned got_n, got_bad;
 static uint32_t clk(void *u) { (void)u; return vclock; }
 static void on_note(void *u, const cs_note *n)
 {
     Node *nd = (Node *)u;
+    if (n->what == CS_N_EVENT && n->ev && n->ev->kind == CP_EV_USER + 0x20) {
+        unsigned v;
+        memcpy(&v, n->ev->body, 4);
+        got_bad += v != got_n, got_n++;
+    }
     if (n->what >= 0 && n->what < 16) {
         nd->count[n->what]++;
         nd->last_a[n->what] = n->a;
@@ -395,19 +401,22 @@ static void test_disconnects(void)
     mock_leave_all(c3->u);
     step(1500);
     CHECK(h3->count[CS_N_PEER_LEAVE] == 0);   /* a short absence is tolerated */
-    step(3000);
+    step(6000);
+    CHECK(h3->count[CS_N_PEER_LEAVE] == 0 && c3->count[CS_N_LOST] == 0);   /* the link itself works: Steam's servers lost him, not we */
+    mock_blackhole(h3->u, c3->u);
+    step(12000);
     CHECK(h3->count[CS_N_PEER_LEAVE] == 1);
     CHECK(c3->count[CS_N_LOST] == 1);          /* and the client sees the lobby empty / its owner gone */
 
-    /* the link breaks (relay down): the pipe state says failed for 5 s */
+    /* the link breaks (relay down): the pipe state says failed for 10 s */
     world();
     Node *h4 = mk("Host"), *c4 = mk("Client");
     mock_befriend(h4->u, c4->u);
     CHECK(connected_pair(h4, c4, CST_LOBBY_FRIENDS));
     mock_break_link(h4->u, c4->u);
-    step(4000);
+    step(8000);
     CHECK(h4->count[CS_N_PEER_LEAVE] == 0);
-    step(4000);
+    step(5000);
     CHECK(h4->count[CS_N_PEER_LEAVE] == 1 && c4->count[CS_N_LOST] == 1);
 
     /* silence: the pipe says up but nothing arrives for 30 s */
@@ -421,6 +430,37 @@ static void test_disconnects(void)
     step(8000);
     CHECK(h5->count[CS_N_PEER_LEAVE] == 1 && h5->last_a[CS_N_PEER_LEAVE] == 1 && c5->count[CS_N_LOST] == 1);
     (void)err;
+}
+
+/* Steam renews a session that broke, and forgets what was under way: every event still has to come, once and in order */
+static void test_events_over_a_renewed_session(void)
+{
+    printf("-- events over a renewed session\n");
+    world();
+    Node *h = mk("Host"), *c = mk("Client");
+    mock_befriend(h->u, c->u);
+    CHECK(connected_pair(h, c, CST_LOBBY_FRIENDS));
+    start_game(h, c);
+    mock_set_faults(10, 5, 5, 40, 20, 5);
+    got_n = got_bad = 0;
+    unsigned sent = 0;
+    for (int i = 0; i < 300; i++) {
+        CHECK(cs_send_event(c->s, CP_EV_USER + 0x20, &sent, sizeof sent));
+        sent++;
+        step(20);
+        if (i % 60 == 30) mock_renew_link(h->u, c->u);
+        if (i == 200) mock_break_link(h->u, c->u);         /* and once 6 s without any connection */
+        if (i == 201) step(6000);
+        if (i == 202) mock_renew_link(h->u, c->u), mock_mend_link(h->u, c->u);
+    }
+    step(6000);
+    printf("   %u sent, %u arrived, %u out of order\n", sent, got_n, got_bad);
+    CHECK(got_n == sent && got_bad == 0);
+    CHECK(h->count[CS_N_PEER_LEAVE] == 0 && c->count[CS_N_LOST] == 0);
+    cs_stats st;
+    cs_get_stats(h->s, &st);
+    CHECK(st.ev_skipped == 0);
+    mock_set_faults(0, 0, 0, 0, 0, 1);
 }
 
 static void test_stream_under_faults(const char *label, int loss, int dup, int reorder, int delay, int jitter, double max_err, double max_mean)
@@ -664,6 +704,7 @@ int main(void)
     test_foreign_and_full();
     test_session_requests();
     test_disconnects();
+    test_events_over_a_renewed_session();
     test_stream_under_faults("clean", 0, 0, 0, 20, 0, 1.0, 0.5);
     test_stream_under_faults("loss 15%", 15, 0, 0, 40, 10, 6.0, 1.5);
     test_stream_under_faults("bad wifi", 25, 5, 15, 80, 40, 20.0, 4.0);

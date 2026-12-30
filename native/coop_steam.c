@@ -10,8 +10,8 @@
  *   client JoinLobby (from a lobby id, or from a friend's SteamID: the friend's game info lobby, else a lobby search for r2c_host = id),
  *          check the tag, then the same handshake with the lobby owner = peer 0.
  *   wire   every pipe message starts with a type byte: H hello / W welcome (7 bytes: version, lobby id) open the link, D data (channel byte +
- *          the session's message), P ping / Q pong (RTT and keep-alive), B bye. Reliable and unreliable map to the pipe's send types.
- *   down   B from the peer, the member gone from the lobby for 3 s, the pipe session failed for 5 s, nothing heard for 30 s.
+ *          the session's message), R / A = the numbered reliable data and its confirmation (steam_rel.h), P ping / Q pong (RTT and keep-alive), B bye.
+ *   down   B from the peer, the member gone from the lobby or the pipe session failed, and nothing heard for 10 s; nothing heard for 30 s.
  */
 #include <windows.h>
 #include <stdarg.h>
@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "steam_rel.h"
 #include "coop_proto.h"
 #include "coop_steam.h"
 
@@ -30,11 +31,21 @@
 #define MEMBER_GONE_MS 3000
 #define PING_EVERY_MS 1000
 #define SILENT_MS 30000
-#define PIPE_FAIL_MS 5000
+#ifndef CST_MODEL_BEFORE_RESUME
+#define LINK_LOST_MS 10000      /* a link that failed, or a partner gone from the lobby, with nothing received for this long is over: Steam needs up to 10 s to renew a session */
+#else
+#define LINK_LOST_MS 0
+#endif
 #define CLOSE_LINGER_MS 150
 #define CLIENT_TOTAL_MS 25000
 #define SEARCH_MS 9000
 #define PROTO 1
+/* last byte of a hello: understands the numbered messages of steam_rel.h; an older version sends 0 there and gets plain ones */
+#ifndef CST_MODEL_BEFORE_RESUME
+#define CAP_CONFIRM 1
+#else
+#define CAP_CONFIRM 0
+#endif
 
 /* ---------------------------------------------------------------------------------------- global lock */
 static CRITICAL_SECTION g_lock;
@@ -283,6 +294,9 @@ typedef struct {
     int quiet;                 /* CLOSING: no DISCONNECT event (cn already reported it) */
     uint32_t t_h, t_rx, t_ping, t_seen, t_close, first_greet, t_bad;
     int rtt;
+    uint8_t caps;
+    int rel_full;
+    sr_t rel;
 } cst_peer;
 
 typedef struct cst_st {
@@ -347,7 +361,7 @@ static void send_hello(cst_st *s, uint64_t to, char kind)
     uint8_t m[12];
     m[0] = (uint8_t)kind, m[1] = PROTO;
     memcpy(m + 2, &s->lobby, 8);
-    m[10] = (uint8_t)(s->host ? 1 : 0), m[11] = 0;
+    m[10] = (uint8_t)(s->host ? 1 : 0), m[11] = CAP_CONFIRM;
     pipe_put(s, to, 1, m, sizeof m, NULL, 0);
 }
 
@@ -357,9 +371,32 @@ static void send_bye(cst_st *s, uint64_t to)
     pipe_put(s, to, 1, &m, 1, NULL, 0);
 }
 
+static uint32_t new_stream(void)
+{
+    static uint32_t n;
+    LARGE_INTEGER q;
+    QueryPerformanceCounter(&q);
+    return ((uint32_t)q.QuadPart + ++n * 0x9E3779B9u) | 1u;
+}
+
+static void peer_wipe(cst_peer *pe)
+{
+    sr_clear(&pe->rel);
+    memset(pe, 0, sizeof *pe);
+}
+
+static void send_waiting(cst_st *s, cst_peer *pe, const char *why)
+{
+    uint32_t k = 0;
+    for (const sr_msg *m = pe->rel.head; m && k < SR_BURST; m = m->next, k++) pipe_put(s, pe->id, 1, m->wire, m->len, NULL, 0);
+    if (pe->rel.again++ < 20) cn_log("steam: %u of %u unconfirmed messages sent again (%s)", k, pe->rel.n, why);
+}
+
 static void link_peer(cst_st *s, int idx, uint32_t now)
 {
     cst_peer *pe = &s->peer[idx];
+    sr_start(&pe->rel, new_stream());
+    pe->rel_full = 0;
     pe->state = PS_LINKED, pe->t_rx = now, pe->t_ping = now - PING_EVERY_MS, pe->rtt = -1, pe->t_bad = 0;
     cn_log("steam: linked with %llu \"%s\" (peer %d, pipe %s)", ULL(pe->id), pname(s, pe->id), idx, s->p->pipe_name(s->c));
     qpush(s, CN_EV_CONNECT, idx, 0, NULL, 0);
@@ -377,8 +414,9 @@ static void drop_peer(cst_st *s, int idx, const char *why, int to_bye)
     if (to_bye) {
         pe->state = PS_BYE;   /* still a lobby member: park it, only its own hello revives it */
         pe->t_seen = s->p->now(s->c);
+        sr_clear(&pe->rel);
     } else
-        memset(pe, 0, sizeof *pe);
+        peer_wipe(pe);
 }
 
 static int policy_allows(cst_st *s, uint64_t id)
@@ -510,8 +548,15 @@ static void st_send(void *sp, int peer, int channel, int reliable, const void *d
     if (peer < 0 || peer >= CN_MAX_PEERS) return;
     LOCK();
     if (s->peer[peer].state == PS_LINKED) {
+        cst_peer *pe = &s->peer[peer];
         uint8_t hdr[2] = {'D', (uint8_t)channel};
-        pipe_put(s, s->peer[peer].id, reliable, hdr, 2, data, len);
+        const sr_msg *m = NULL;
+        if (reliable && (pe->caps & CAP_CONFIRM)) {
+            m = sr_put(&pe->rel, (uint8_t)channel, data, len, s->p->now(s->c));
+            if (!m) pe->rel_full = 1;
+            else pipe_put(s, pe->id, 1, m->wire, m->len, NULL, 0);
+        } else
+            pipe_put(s, pe->id, reliable, hdr, 2, data, len);
     }
     UNLOCK();
 }
@@ -523,7 +568,7 @@ static void client_fail(cst_st *s, const char *why)
     snprintf(s->why, sizeof s->why, "Steam: %s", why);
     if (s->peer[0].state == PS_LINKED) qpush(s, CN_EV_DISCONNECT, 0, 0, NULL, 0);
     if (s->peer[0].state != PS_FREE) s->p->pipe_close(s->c, s->peer[0].id);
-    memset(&s->peer[0], 0, sizeof s->peer[0]);
+    peer_wipe(&s->peer[0]);
     s->peer[0].rtt = -1;
     if (s->lobby && s->in_lobby) s->p->lobby_leave(s->c, s->lobby);
     s->in_lobby = 0;
@@ -673,7 +718,7 @@ static void host_members(cst_st *s, uint32_t now)
     for (int k = 1; k < CN_MAX_PEERS; k++) {
         cst_peer *pe = &s->peer[k];
         if (pe->state == PS_FREE || pe->state == PS_CLOSING) continue;
-        if ((int32_t)(now - pe->t_seen) > MEMBER_GONE_MS) {
+        if ((int32_t)(now - pe->t_seen) > MEMBER_GONE_MS && (pe->state != PS_LINKED || (int32_t)(now - pe->t_rx) > LINK_LOST_MS || !LINK_LOST_MS)) {   /* Steam's servers may lose somebody whose link works */
             drop_peer(s, k, "left the lobby", 0);
             host_presence(s);
         }
@@ -703,6 +748,7 @@ static void deal_message(cst_st *s, uint64_t from, const uint8_t *m, size_t n, u
         if (lobby != s->lobby) return;   /* a hello of another / an older lobby */
         if (pe->state == PS_BYE && m[0] != 'H') return;   /* a parked peer is revived by its own hello only */
         pe->t_rx = now;
+        pe->caps = n >= 12 ? m[11] : 0;
         if (m[0] == 'H') send_hello(s, from, 'W');
         if (pe->state == PS_GREET || pe->state == PS_BYE) link_peer(s, idx, now);
         break;
@@ -717,6 +763,25 @@ static void deal_message(cst_st *s, uint64_t from, const uint8_t *m, size_t n, u
                 qpush(s, CN_EV_RECEIVE, idx, m[1], d, n - 2);
             }
         }
+        break;
+    case 'R':
+        if (pe->state != PS_LINKED || n < SR_HEAD + 1) return;
+        pe->t_rx = now;
+        if (s->nq < 60) {   /* no room: not confirmed, so it comes again */
+            uint8_t *d = (uint8_t *)malloc(n - SR_HEAD);
+            if (!d) return;
+            if (!sr_in(&pe->rel, m, n)) {
+                free(d);
+                return;
+            }
+            memcpy(d, m + SR_HEAD, n - SR_HEAD);
+            qpush(s, CN_EV_RECEIVE, idx, m[1], d, n - SR_HEAD);
+        }
+        break;
+    case 'A':
+        if (pe->state != PS_LINKED) return;
+        pe->t_rx = now;
+        if (sr_ack_in(&pe->rel, m, n, now, new_stream())) send_waiting(s, pe, "some were lost with the old session");
         break;
     case 'P':
         if (pe->state != PS_LINKED || n < 5) return;
@@ -776,9 +841,19 @@ static void timers(cst_st *s, uint32_t now)
                 if (pe->rtt < 0 && ping >= 0) pe->rtt = ping;
                 if (st == CST_PS_FAILED) {
                     if (!pe->t_bad) pe->t_bad = now | 1u;
-                    else if ((int32_t)(now - (pe->t_bad & ~1u)) > PIPE_FAIL_MS) drop_peer(s, i, "the Steam session failed", 0);
+                    else if ((int32_t)(now - (pe->t_bad & ~1u)) > (LINK_LOST_MS ? LINK_LOST_MS : 5000)) drop_peer(s, i, "the Steam session failed", 0);
                 } else
                     pe->t_bad = 0;
+            }
+            if (pe->state == PS_LINKED && pe->rel.ack_due) {
+                uint8_t a[SR_ACK];
+                sr_ack_write(&pe->rel, a);
+                pipe_put(s, pe->id, 0, a, sizeof a, NULL, 0);
+            }
+            if (pe->state == PS_LINKED && sr_late(&pe->rel, now)) send_waiting(s, pe, "no confirmation");
+            if (pe->state == PS_LINKED && pe->rel_full) {
+                drop_peer(s, i, "too much was never confirmed", 0);
+                if (!s->host) s->stage = S_DEAD;
             }
             if (pe->state == PS_LINKED && (int32_t)(now - pe->t_rx) > SILENT_MS) {
                 drop_peer(s, i, "silent for 30 s", 0);
@@ -789,7 +864,7 @@ static void timers(cst_st *s, uint32_t now)
             if ((int32_t)(now - pe->t_close) >= 0) {
                 if (!pe->quiet) qpush(s, CN_EV_DISCONNECT, i, 0, NULL, 0);
                 s->p->pipe_close(s->c, pe->id);
-                memset(pe, 0, sizeof *pe);
+                peer_wipe(pe);
                 pe->rtt = -1;
             }
             break;
@@ -858,7 +933,7 @@ static int st_service(void *sp, cn_event *out, int max)
                     int n = s->p->lobby_count(s->c, s->lobby);
                     if (o == s->owner && n > 0) s->t_owner_bad = 0;
                     else if (!s->t_owner_bad) s->t_owner_bad = now | 1u;
-                    else if ((int32_t)(now - (s->t_owner_bad & ~1u)) > MEMBER_GONE_MS) {
+                    else if ((int32_t)(now - (s->t_owner_bad & ~1u)) > MEMBER_GONE_MS && (s->stage != S_C_LINKED || (int32_t)(now - s->peer[0].t_rx) > LINK_LOST_MS || !LINK_LOST_MS)) {
                         if (s->stage == S_C_LINKED) {
                             drop_peer(s, 0, "the host left the lobby", 0);
                             s->stage = S_DEAD;
@@ -934,6 +1009,7 @@ static void st_close(void *sp)
     if (s->lobby && (s->host || s->in_lobby)) s->p->lobby_leave(s->c, s->lobby);
     if (s->host) s->p->presence_clear(s->c);
     if (s->h->my_lobby == s->lobby) s->h->my_lobby = 0;
+    for (int i = 0; i < CN_MAX_PEERS; i++) sr_clear(&s->peer[i].rel);
     for (int i = 0; i < s->nq; i++) free(s->q[i].data);
     cn_log("steam: transport closed (lobby %llu)", ULL(s->lobby));
     free(s->rx);

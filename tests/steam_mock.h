@@ -43,6 +43,8 @@ void mock_kill(mock_user *u);                            /* the process died: no
 void mock_leave_all(mock_user *u);                       /* the user leaves every lobby (Steam went away) */
 void mock_blackhole(mock_user *a, mock_user *b);         /* packets between them vanish, the pipe state still says up (a silent link) */
 void mock_break_link(mock_user *a, mock_user *b);        /* packets between them vanish and the pipe state says failed */
+void mock_mend_link(mock_user *a, mock_user *b);         /* undoes the two above */
+void mock_renew_link(mock_user *a, mock_user *b);        /* Steam closed the session and opened a new one: what was under way is gone, reliable or not */
 void mock_set_in_game(mock_user *u, int in_game);
 
 #endif

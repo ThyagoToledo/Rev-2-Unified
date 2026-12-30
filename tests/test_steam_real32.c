@@ -123,7 +123,7 @@ static void host_flow(int via)
     int found_state = 0, found_ctl = 0;
     for (int i = 0; i < F->sent_count(); i++) {
         const fake_sent *k = F->sent_at(i);
-        if (k->to == fr && k->len == 5 && k->data[0] == 'D' && !memcmp(k->data + 2, "xyz", 3)) found_state = k->data[1] == CP_CH_STATE && k->flags == (via == 0 ? (1 | 32) : 1);
+        if (k->to == fr && k->len == 5 && k->data[0] == 'D' && !memcmp(k->data + 2, "xyz", 3)) found_state = k->data[1] == CP_CH_STATE && k->flags == (via == 0 ? (4 | 1 | 32) : 1);
         if (k->to == fr && k->len == 5 && k->data[0] == 'D' && !memcmp(k->data + 2, "ctl", 3)) found_ctl = k->data[1] == CP_CH_CONTROL && k->flags == (via == 0 ? (8 | 1 | 32) : 2);
     }
     CHECK(found_state && found_ctl);

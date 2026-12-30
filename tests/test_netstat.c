@@ -72,6 +72,9 @@ int main(void)
     CHECK(!strcmp(out, "net: 5.0 s: steam, ping 62 ms, route relay, quality 98% here / ? there, waiting 10 + 2000 B (12 ms), unconfirmed 300 B; partner states 90, lost 10 (10%), late 2; events 4, skipped 1, "
                        "unreadable 0; enemy batches 4, longest silence 8550 ms"));
     memset(&g, 0, sizeof g);
+    l.not_sent = 7;
+    ns_line(out, sizeof out, "steam", 70, &l, &is, &was, &g, 10000, 5000);
+    CHECK(strstr(out, "unreadable 0; not sent in time 7 in all"));
     ns_line(out, sizeof out, "enet", 70, &l, &is, &is, &g, 60000, 5000);   /* an old reading is not shown as new */
     CHECK(!strcmp(out, "net: 5.0 s: enet, ping 70 ms; partner states 0, lost 0 (0%), late 0; events 0, skipped 0, unreadable 0"));
     CHECK(ns_line(out, 40, "steam", 70, &l, &is, &was, &g, 10000, 5000) > 0 && strlen(out) == 39);
