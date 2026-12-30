@@ -140,6 +140,8 @@ static int file_read(const wchar_t *path, void *buf, unsigned cb)
     return (int)r;
 }
 
+#include "coopsave_copies.inc"
+
 /* the checkpoint record of the campaign slot (the one the game just saved) next to the co-op save */
 static void write_record(void)
 {
@@ -179,6 +181,7 @@ static int THISCALL w_FileWrite(void *self, const char *name, const void *data, 
         }
         return ((int (THISCALL *)(void *, const char *, const void *, int))g_orig[0])(self, name, data, cb);
     }
+    if (cb > 0 && data) cpk_backup(g_dir, g_hash, g_dat, g_rec);
     int ok = cb > 0 && data && file_write(g_dat, data, (unsigned)cb);
     InterlockedIncrement(&n_routed_w);
     snprintf(g_last, sizeof g_last, "FileWrite %d bytes -> co-op file: %s", cb, ok ? "ok" : "FAILED");
@@ -202,6 +205,7 @@ static int THISCALL w_FileDelete(void *self, const char *name)
 {
     if (!cps_route(g_on && !g_disabled, name)) return ((int (THISCALL *)(void *, const char *))g_orig[6])(self, name);
     int had = file_size(g_dat) >= 0;
+    cpk_backup(g_dir, g_hash, g_dat, g_rec);
     DeleteFileW(g_dat), DeleteFileW(g_rec);
     InterlockedIncrement(&n_routed_x);
     g_pflags = 0;

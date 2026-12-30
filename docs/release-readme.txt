@@ -165,6 +165,15 @@ Limits
   save; both players need a co-op save of that episode and half (they played it together before), and the guest follows the host's checkpoint. The co-op save
   holds one checkpoint: the last one of whatever episode was played. To start the co-op story
   over, choose Continue "No" (a new game of the half), or delete the two files. After a game over, Retry takes both players back to the same checkpoint.
+- Earlier copies of the co-op save: before the mod overwrites or deletes it, it keeps a copy in the folder rev2_coop_copies next to it: the 5 newest, plus the
+  newest one of every episode and half. A new game of the same episode and half pushes out its older copies after a few saves. To go back to a copy:
+    1. Close the game.
+    2. Copy rev2_coop_save_<number>.dat and .rec somewhere else (your current state, in case you want it back).
+    3. In rev2_coop_copies pick a copy. The name is <number>_<order>_ep<episode>-half<half> (ep5 = The Struggle, ep9 = Little Miss, ep0 = unknown;
+       half1 = the first half); a higher order is newer, and "Date modified" is when that save was made.
+    4. Copy its .dat over rev2_coop_save_<number>.dat and its .rec (same name) over rev2_coop_save_<number>.rec. Copy, do not move.
+       A copy without a .rec: delete rev2_coop_save_<number>.rec; the room then offers no "Continue" until the next co-op checkpoint.
+    5. For "Continue" the other player needs a co-op save of the same episode and half: do the same on that PC if needed.
 - Achievements: Steam achievements are NOT blocked in your game. What you earn in a co-op game is really unlocked on your Steam account (and cannot be taken back by this mod);
   each PC credits only what its own player did, through the game's own record path.
 - Japanese text in the co-op screens uses a Windows font, not the game's own.

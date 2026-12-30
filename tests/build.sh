@@ -133,6 +133,11 @@ if ./build/test_objsync_preactclass.exe > build/test_objsync_preactclass.txt; th
 if ./build/test_coopsave.exe > build/test_coopsave.txt; then tail -1 build/test_coopsave.txt; else grep "^FAIL" build/test_coopsave.txt; echo "FAIL: test_coopsave"; exit 1; fi
 "$ZIG" cc $CF -DCPS_MODEL_BEFORE -o build/test_coopsave_pre.exe test_coopsave.c
 if ./build/test_coopsave_pre.exe > build/test_coopsave_pre.txt; then echo "FAIL: test_coopsave passes on the 0.2.0 model (the co-op game writes the solo save there)"; exit 1; fi
+# earlier copies of the co-op save (native/coopsave_copies.inc), in a folder under %TEMP%; built without the copies the checks have to fail
+"$ZIG" cc $CF -o build/test_coopsave_copies.exe test_coopsave_copies.c
+if ./build/test_coopsave_copies.exe > build/test_coopsave_copies.txt; then tail -1 build/test_coopsave_copies.txt; else grep "^FAIL" build/test_coopsave_copies.txt; echo "FAIL: test_coopsave_copies"; exit 1; fi
+"$ZIG" cc $CF -DCOOPSAVE_MODEL_BEFORE_COPIES -o build/test_coopsave_copies_pre.exe test_coopsave_copies.c
+if ./build/test_coopsave_copies_pre.exe > build/test_coopsave_copies_pre.txt; then echo "FAIL: test_coopsave_copies passes without the earlier copies"; exit 1; fi
 # 0.3.1 C1: Continue for every episode and half of the room (Episode 1 exactly as before); built with the 0.3.0 rule (Episode 1 only) the checks have to fail
 "$ZIG" cc $CF -DCPS_MODEL_BEFORE_031 -o build/test_coopsave_pre031.exe test_coopsave.c
 if ./build/test_coopsave_pre031.exe > build/test_coopsave_pre031.txt; then echo "FAIL: test_coopsave passes on the 0.3.0 rule (Continue for Episode 1 only)"; exit 1; fi
