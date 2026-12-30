@@ -2,9 +2,12 @@ name: Pacote rescript
 
 # Release publicada (inclusive pre-release): gera o .rescript e anexa na propria release.
 # Pull request que mexe no empacotamento: so gera e guarda como artefato, para testar sem publicar.
+# Push na develop: idem, para testar o pacote de cada iteracao.
 on:
   release:
     types: [published]
+  push:
+    branches: [develop]
   pull_request:
     paths:
       - '.github/workflows/rescript.yml'
