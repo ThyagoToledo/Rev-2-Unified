@@ -969,6 +969,27 @@ static void t_drawer(void)
     CHECK(!os_drawer_hand(0, 1, 0, 0, 100) && !os_drawer_hand(5000, 1, 0, 0, 5000 + OS_DRAWER_HAND_MS));
 }
 
+/* playtest 2026-12-30: the valve, the flamethrower and the bladed cage of stage 101 were done by each player alone */
+static void t_prison(void)
+{
+    static const struct { unsigned dti; int act; } k[3] = {{0x1578420u, 2}, {0x156A464u, 4}, {0x1570364u, 1}};
+    for (int i = 0; i < 3; i++)
+        for (int a = -1; a <= 8; a++) CHECK(os_act_class_allow(k[i].dti, a) == (a == k[i].act));
+    CHECK(!os_act_class_allow(0x1578460u, 1) && !os_act_class_allow(0x156A424u, 1) && !os_act_class_allow(0x156A404u, 2) && !os_act_class_allow(0x156A4C4u, 5) && !os_act_class_allow(0x1570344u, 0));
+    CHECK(!os_prison_stale(0x1578420u, 0) && os_prison_stale(0x1578420u, 1) && os_prison_stale(0x1578420u, 2));
+    CHECK(!os_prison_stale(0x1570364u, 0) && os_prison_stale(0x1570364u, 1));
+    CHECK(!os_prison_stale(0x156A464u, 0) && !os_prison_stale(0x156A464u, 2) && os_prison_stale(0x156A464u, 4) && os_prison_stale(0x156A464u, 5) && !os_prison_stale(0x156CEC0u, 4));
+    unsigned char b[48];
+    for (unsigned lit = 0; lit < 2; lit++) {
+        memset(b, 0, sizeof b);
+        CHECK(os_flame_enc(b, 16, sizeof b, 0xFFFFFFFDu | (lit << 1)) == OS_SIDE_LEN && os_flame_dec(b, OS_SIDE_LEN) == (int)lit);
+        CHECK(os_side_dec(b, OS_SIDE_LEN) == -1);   /* not a door's side */
+        CHECK(!os_flame_done((int)lit, lit << 1) && os_flame_done((int)lit, (lit ^ 1u) << 1));
+    }
+    CHECK(os_flame_enc(b, 48, sizeof b, 2) == 48 && os_flame_enc(b, 16, 32, 2) == 16 && os_flame_dec(b, 16) == -1);
+    CHECK(!os_flame_done(-1, 0) && !os_flame_done(-1, 2));
+}
+
 /* the side of a door comes from the PC of the player who opens it */
 static void t_side(void)
 {
@@ -1131,6 +1152,7 @@ int main(void)
     t_view_own();
     t_view_second();
     t_drawer();
+    t_prison();
     t_side();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);

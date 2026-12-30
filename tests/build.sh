@@ -179,7 +179,7 @@ for m in CUT WALK VOTE_OPEN; do
     if ./build/test_scene_pre_$m.exe > build/test_scene_pre_$m.txt; then echo "FAIL: test_scene passes on the model SC_MODEL_BEFORE_$m"; exit 1; fi
 done
 # shelf scene: the partner's blows still go out, and the no-holder escape waits it out and a moment more; built without each rule the checks have to fail
-for m in SHELF_MHIT SHELF_HOLD SHELF_GRACE SHELF_TURN BOARD_BREAK BOXBREAK SHELF_FRESH WINDOW SHELF_END SHELF_HP VIEW_BACK KICK SHELF_AFTER VIEW_FREE DRAWER SIDE GLIDE ZOMBIE_STEP VIEW_OWN; do
+for m in SHELF_MHIT SHELF_HOLD SHELF_GRACE SHELF_TURN BOARD_BREAK BOXBREAK SHELF_FRESH WINDOW SHELF_END SHELF_HP VIEW_BACK KICK SHELF_AFTER VIEW_FREE DRAWER PRISON FLAME_STATE SIDE GLIDE ZOMBIE_STEP VIEW_OWN; do
     "$ZIG" cc $CF -DOS_MODEL_BEFORE_$m -o build/test_objsync_pre_$m.exe test_objsync.c
     if ./build/test_objsync_pre_$m.exe > build/test_objsync_pre_$m.txt; then echo "FAIL: test_objsync passes on the model OS_MODEL_BEFORE_$m"; exit 1; fi
 done

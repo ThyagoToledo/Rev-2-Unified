@@ -172,6 +172,7 @@ static int os_box_stale(unsigned dti, int local_act, unsigned flags37b8) { retur
 #define OS_DTI_DRAWER_OPEN 0x1577FE8u
 #define OS_DTI_SHELF_OPEN 0x1578050u
 #define OS_DRAWER_HAND_MS 1000u
+#define OS_DRAWER_HAND 0x1A61u
 static int os_drawer_stale(unsigned dti, int local_act) { return (dti == OS_DTI_DRAWER_OPEN || dti == OS_DTI_SHELF_OPEN) && local_act != 0; }
 /* the start runs a frame after ChangeAction and clears the byte: it is set at the next scans, until the motion runs (state of the action instance != 0) */
 static int os_drawer_hand(unsigned rp_t, int local_act, int state, int hand, unsigned now) { return rp_t != 0 && local_act == 1 && state == 0 && !hand && now - rp_t < OS_DRAWER_HAND_MS; }
@@ -198,6 +199,41 @@ static int os_side_dec(const unsigned char *body, unsigned len)   /* -1 = not in
     return body[OS_SIDE_OFF + 1];
 }
 
+/* The prison's way out (stage 101), playtest 2026-12-30: each PC had to do it alone. Safe without an actor, read in the exe:
+ * uSmValve Broken 2 (start 0x81CC30, update 0x81CD70: owner only; the turn 1 waits for the player's motion and is not replayed), uSmBladeStatue Break 4 (0x745580 / 0x745A60: owner only),
+ * uSmFlameStatue Move 1 (0x79CB80 tests the actor; like the drawer it waits for the hand, byte +0x4360; its end 0x79C920 flips bit 1 of +0x37B8 = the fire). */
+#define OS_DTI_VALVE_BROKEN 0x1578420u
+#define OS_DTI_BLADE_BREAK 0x156A464u
+#define OS_DTI_FLAME_MOVE 0x1570364u
+#define OS_FLAME_HAND 0x4360u
+static int os_prison_stale(unsigned dti, int local_act)
+{
+    if (dti == OS_DTI_VALVE_BROKEN || dti == OS_DTI_FLAME_MOVE) return local_act != 0;   /* being used or done by the player here */
+    return dti == OS_DTI_BLADE_BREAK && local_act >= 4;   /* broken, or 5: it holds a player in its death scene */
+}
+/* the move flips the fire, so the event says whether it burned before: a pull both players did, or one that is already in, must not flip it back */
+#define OS_FLAME_MAGIC 0x46u
+static unsigned os_flame_enc(unsigned char *body, unsigned len, unsigned cap, unsigned flags37b8)
+{
+    if (len > OS_SIDE_OFF || cap < OS_SIDE_LEN) return len;
+    body[OS_SIDE_OFF] = OS_FLAME_MAGIC, body[OS_SIDE_OFF + 1] = (unsigned char)((flags37b8 >> 1) & 1u);
+    return OS_SIDE_LEN;
+}
+static int os_flame_dec(const unsigned char *body, unsigned len)   /* -1 = not in the event */
+{
+    if (len != OS_SIDE_LEN || body[OS_SIDE_OFF] != OS_FLAME_MAGIC || body[OS_SIDE_OFF + 1] > 1) return -1;
+    return body[OS_SIDE_OFF + 1];
+}
+static int os_flame_done(int before, unsigned flags37b8)
+{
+#ifdef OS_MODEL_BEFORE_FLAME_STATE
+    (void)before, (void)flags37b8;
+    return 0;
+#else
+    return before >= 0 && (unsigned)before != ((flags37b8 >> 1) & 1u);
+#endif
+}
+
 static int os_act_class_allow(unsigned dti, int act)
 {
 #ifdef OS_MODEL_BEFORE_ACTCLASS
@@ -211,6 +247,11 @@ static int os_act_class_allow(unsigned dti, int act)
 #endif
 #ifndef OS_MODEL_BEFORE_DRAWER
     if (dti == OS_DTI_DRAWER_OPEN || dti == OS_DTI_SHELF_OPEN) return act == 1;
+#endif
+#ifndef OS_MODEL_BEFORE_PRISON
+    if (dti == OS_DTI_VALVE_BROKEN) return act == 2;
+    if (dti == OS_DTI_BLADE_BREAK) return act == 4;
+    if (dti == OS_DTI_FLAME_MOVE) return act == 1;
 #endif
     return 0;
 #endif

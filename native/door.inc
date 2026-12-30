@@ -202,6 +202,7 @@ static void w_sm_scan(int send)
             if (e->ok) {   /* the bit is this opening's once its start ran (+0x4354 = 4) */
                 int opens = (os_act_is_open_hand(act) && w_sm_act_dti(o, act) == OS_DTI_OPEN_HAND) || (os_act_is_open_kick(act) && w_sm_act_dti(o, act) == OS_DTI_OPEN_KICK);
                 blen = os_side_enc(b, blen, sizeof b, opens, (rd32(o + 0x4354) & 0xFFu) == 4, rd32(o + 0x37B8));
+                if (act == 1 && w_sm_act_dti(o, act) == OS_DTI_FLAME_MOVE) blen = os_flame_enc(b, blen, sizeof b, rd32(o + 0x37B8));
             }
             w_ev_send(EV_W_DOOR, b, blen);
             g_w_sm_tx++;
@@ -264,12 +265,12 @@ static void w_sm_door_side_set(unsigned o, int side)
 }
 
 /* a drawer opened for the partner: its motion waits for the hand (os_drawer_hand) */
-static struct { unsigned obj, t; } g_w_drawer[4];
-static void w_drawer_note(unsigned o)
+static struct { unsigned obj, t, hand; } g_w_drawer[4];   /* hand = the byte the opening player's event sets */
+static void w_drawer_note(unsigned o, unsigned hand)
 {
     static unsigned next;
     unsigned now = GetTickCount();
-    g_w_drawer[next].obj = o, g_w_drawer[next].t = now ? now : 1, next = (next + 1) % 4;
+    g_w_drawer[next].obj = o, g_w_drawer[next].t = now ? now : 1, g_w_drawer[next].hand = hand, next = (next + 1) % 4;
 }
 static void w_drawer_tick(void)
 {
@@ -283,9 +284,9 @@ static void w_drawer_tick(void)
         }
         unsigned inst = rd32(o + 0x1A38 + 0x30);
         int state = inst >= 0x10000 && inst < 0x7FFF0000u ? (int)rd32(inst + 0x14) : -1;
-        if (!os_drawer_hand(g_w_drawer[i].t, (int)rd32(o + 0x1A54), state, (int)(rd32(o + 0x1A61) & 0xFFu), now)) continue;
+        if (!os_drawer_hand(g_w_drawer[i].t, (int)rd32(o + 0x1A54), state, (int)(rd32(o + g_w_drawer[i].hand) & 0xFFu), now)) continue;
         unsigned char one = 1;
-        wr(o + 0x1A61, &one, 1);
+        wr(o + g_w_drawer[i].hand, &one, 1);
     }
 }
 
@@ -427,7 +428,8 @@ static void w_sm_event(const cp_event *e)
                 if (unsafe_logs++ < 80) r2_log(W_LOG "DOOR skipped unsafe replay: %s (%d,%u,%u) action %d -> %d (fail-closed allowlist, action class DTI %08x)", w_class(o, ucn, sizeof ucn), a, b, c, (int)rd32(o + 0x1A54), act, dti);
                 return;
             }
-            if (!listed && (os_open_stale(dti, (int)rd32(o + 0x1A54)) || os_box_stale(dti, (int)rd32(o + 0x1A54), rd32(o + 0x37B8)) || os_drawer_stale(dti, (int)rd32(o + 0x1A54)))) {
+            if (!listed && (os_open_stale(dti, (int)rd32(o + 0x1A54)) || os_box_stale(dti, (int)rd32(o + 0x1A54), rd32(o + 0x37B8)) || os_drawer_stale(dti, (int)rd32(o + 0x1A54)) ||
+                            os_prison_stale(dti, (int)rd32(o + 0x1A54)) || (dti == OS_DTI_FLAME_MOVE && os_flame_done(os_flame_dec(e->body, e->len), rd32(o + 0x37B8))))) {
                 if (dti == OS_DTI_BOX_BREAK && !o_itemdrop && lt_box_twin(act, prev, (int)rd32(o + 0x1A54), (rd32(o + 0x4530) & OS_BOX_NO_DROP) != 0)) g_lt.twins++;
                 g_w_sm_same++;
                 return;
@@ -488,7 +490,8 @@ static void w_sm_event(const cp_event *e)
     do_call(2, fn, args, 6);
     g_w_replay--;
     if (opening) w_sm_door_side_set(o, side);
-    if (class_dti == OS_DTI_DRAWER_OPEN) w_drawer_note(o);
+    if (class_dti == OS_DTI_DRAWER_OPEN) w_drawer_note(o, OS_DRAWER_HAND);
+    if (class_dti == OS_DTI_FLAME_MOVE) w_drawer_note(o, OS_FLAME_HAND);
     int after = (int)rd32(o + 0x1A54);
     for (int j = 0; j < (int)g_w_sm_cap; j++)   /* the scan must not send what this replay changed */
         if (g_wsm[j].used && g_wsm[j].a == a && g_wsm[j].b == b && g_wsm[j].c == c) g_wsm[j].act = after, g_wsm[j].win_rp = act != asked, g_wsm[j].open_t = !opening ? 0 : GetTickCount() ? GetTickCount() : 1;
