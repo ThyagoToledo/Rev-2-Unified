@@ -200,6 +200,7 @@ static void hitch_note(void)
 static HRESULT WINAPI hook_Present(IDirect3DDevice9 *dev, const RECT *s, const RECT *d, HWND w, const RGNDATA *r)
 {
     unsigned n = ++frames;
+    if (n == 1) r2_log_background();
     hitch_note();
     present_tid = GetCurrentThreadId();
     LONG tn = InterlockedExchange(&devreset_test_pending, 0);

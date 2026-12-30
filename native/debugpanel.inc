@@ -118,6 +118,7 @@ static void db_observe(void)
 /* the last lines of the log, oldest first (the start of the buffer may be a cut line) */
 static const char *db_log_tail(char *buf, size_t size)
 {
+    r2_log_flush();
     FILE *f = fopen(r2_log_path(), "rb");
     if (!f) return NULL;
     fseek(f, 0, SEEK_END);

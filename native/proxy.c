@@ -27,16 +27,14 @@
 #include "gate_logic.h"
 #include "crashlog_logic.h"
 #include "report_logic.h"
+#include "logsink.inc"
 
 typedef HRESULT (WINAPI *DirectInput8Create_t)(HINSTANCE, DWORD, REFIID, LPVOID *, LPUNKNOWN);
 static DirectInput8Create_t real_DirectInput8Create;
-static char log_path[MAX_PATH];
-static CRITICAL_SECTION log_lock;
 static int exe_ok;
 static char exe_sha[65];
 static const char *exe_name = "";
 static int exe_caveat;
-static FILE *log_fp;
 static rp_ring events;
 static SRWLOCK events_lock = SRWLOCK_INIT;
 
@@ -76,10 +74,18 @@ void r2_events_clear(void)
     ReleaseSRWLockExclusive(&events_lock);
 }
 
-const char *r2_log_path(void) { return log_path; }
+const char *r2_log_path(void) { return ls_path; }
 
-/* O2 (Rev2CoopPlus): keep the log handle open across lines to avoid per-line CreateFile/CloseHandle syscalls.
- * Flush on every line so crash diagnostics remain durable in OS page cache. */
+void r2_log_flush(void) { ls_drain(LS_WAIT_MS); }
+
+/* from DirectInput8Create and from the first Present: installed as a mod (.asi) the game never calls this DLL's DirectInput8Create */
+void r2_log_background(void)
+{
+    static LONG tried;
+    if (InterlockedCompareExchange(&tried, 1, 0)) return;
+    r2_log(ls_start() ? "log: written in the background from here on" : "log: no writer thread, every line goes to the disk at once");
+}
+
 volatile LONG r2_cost_log, r2_cost_lines, r2_cost_pass;
 unsigned long long r2_us(void)
 {
@@ -92,47 +98,28 @@ unsigned long long r2_us(void)
 
 void r2_log(const char *fmt, ...)
 {
-    if (!log_path[0])
+    if (!ls_path[0])
         return;
     unsigned long long began = r2_us();
-    EnterCriticalSection(&log_lock);
-    if (!log_fp)
-        log_fp = fopen(log_path, "a");
-    if (log_fp) {
-        SYSTEMTIME t;
-        GetLocalTime(&t);
-        fprintf(log_fp, "%02d:%02d:%02d.%03d ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
-        va_list ap;
-        va_start(ap, fmt);
-        vfprintf(log_fp, fmt, ap);
-        va_end(ap);
-        fputc('\n', log_fp);
-        fflush(log_fp);
-    }
-    LeaveCriticalSection(&log_lock);
+    char seen[RP_TEXT - 16], stamp[16];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(seen, sizeof seen, fmt, ap);
+    va_end(ap);
+    int error = rp_is_error(seen);
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    snprintf(stamp, sizeof stamp, "%02d:%02d:%02d.%03d ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    va_start(ap, fmt);
+    ls_vput(error, stamp, fmt, ap);
+    va_end(ap);
     InterlockedExchangeAdd(&r2_cost_log, (LONG)(r2_us() - began));
     InterlockedIncrement(&r2_cost_lines);
-    char seen[RP_TEXT - 16];
-    va_list again;
-    va_start(again, fmt);
-    vsnprintf(seen, sizeof seen, fmt, again);
-    va_end(again);
-    if (rp_is_error(seen)) {   /* the mod's own errors belong in the special log */
+    if (error) {   /* the mod's own errors belong in the special log */
         char text[RP_TEXT];
         snprintf(text, sizeof text, "erro do mod: %s", seen);
         event_push(text);
     }
-}
-
-static void r2_log_close(void)
-{
-    EnterCriticalSection(&log_lock);
-    if (log_fp) {
-        fflush(log_fp);
-        fclose(log_fp);
-        log_fp = NULL;
-    }
-    LeaveCriticalSection(&log_lock);
 }
 
 int r2_env(const char *name, char *out, int size)
@@ -350,7 +337,7 @@ void r2_text_state(char *out, int size)
 }
 
 /* ---- crash log ---- */
-static LONG CALLBACK log_access_violation(EXCEPTION_POINTERS *x)
+static LONG crash_lines(EXCEPTION_POINTERS *x)
 {
     static LONG seen;
     EXCEPTION_RECORD *r = x->ExceptionRecord;
@@ -445,7 +432,7 @@ static void WINAPI hook_ExitProcess(UINT code)
         r2_on_exit();
     r2_log("ExitProcess(%u) on thread %lu, caller %p (exe+%lx)", code, GetCurrentThreadId(), __builtin_return_address(0),
            (unsigned long)((BYTE *)__builtin_return_address(0) - (BYTE *)GetModuleHandleA(NULL)));
-    r2_log_close();
+    ls_close();
     real_ExitProcess(code);
 }
 
@@ -464,6 +451,15 @@ static HANDLE WINAPI hook_CreateMutexA(LPSECURITY_ATTRIBUTES sa, BOOL own, LPCST
         name = u;
     }
     return real_CreateMutexA(sa, own, name);
+}
+
+/* the lines of a crash go to the file one by one: the process may not live until the writer's next turn */
+static LONG CALLBACK log_access_violation(EXCEPTION_POINTERS *x)
+{
+    InterlockedIncrement(&ls_now);
+    LONG go = crash_lines(x);
+    InterlockedDecrement(&ls_now);
+    return go;
 }
 
 /* ---- log rotation (default log only): rev2_coop.log + .1 .. .4; a previous log under 4 KB is dropped ---- */
@@ -576,15 +572,15 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
     (void)reserved;
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(inst);
-        InitializeCriticalSection(&log_lock);
-        if (!r2_env("REV2_LOG", log_path, MAX_PATH)) {
-            DWORD n = GetModuleFileNameA(NULL, log_path, MAX_PATH);
-            char *slash = strrchr(log_path, '\\');
-            if (n && slash && slash - log_path + 16 < MAX_PATH) {
+        ls_init();
+        if (!r2_env("REV2_LOG", ls_path, MAX_PATH)) {
+            DWORD n = GetModuleFileNameA(NULL, ls_path, MAX_PATH);
+            char *slash = strrchr(ls_path, '\\');
+            if (n && slash && slash - ls_path + 16 < MAX_PATH) {
                 strcpy(slash + 1, "rev2_coop.log");
-                log_rotate(log_path);
+                log_rotate(ls_path);
             } else
-                log_path[0] = 0;
+                ls_path[0] = 0;
         }
         r2_log("RE Revelations 2 co-op proxy %s loaded (pid %lu), before the Steam stub runs", R2_VERSION, GetCurrentProcessId());
         char st[160];
@@ -635,6 +631,9 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
             console_install();
             mute_install();
         }
+    } else if (reason == DLL_PROCESS_DETACH) {   /* an exit that went around ExitProcess's hook; the writer is gone and may have left a lock behind */
+        ls_running = 0;
+        ls_drain(0);
     }
     return TRUE;
 }
@@ -648,6 +647,7 @@ __declspec(dllexport) HRESULT WINAPI DirectInput8Create(HINSTANCE inst, DWORD ve
         r2_text_state(st, sizeof st);
         r2_log("first DirectInput8Create (the game's own start-up code is running): %s", st);
         r2_iat_check("first DirectInput8Create");
+        r2_log_background();
     }
     if (!real_DirectInput8Create)
         return E_FAIL;
