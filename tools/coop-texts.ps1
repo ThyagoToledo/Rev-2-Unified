@@ -60,6 +60,7 @@ $script:TEXTS = @{
   notmod = 'The co-op mod is not installed in {0}'; notgame = 'Not a Resident Evil Revelations 2 folder: {0}'; nofiles = 'The "files" folder is missing next to the installer. If you downloaded the source repository (Code -> Download ZIP), download the ready-to-install archive (rev2-unified-*.zip) from https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest or run "Install Rev 2 Unified.bat" from the repo root.'
   l_found = 'Co-op {0} is out (you have {1}). Downloading...'; l_verify = 'Checking the download...'; l_failed = 'The update could not be installed: {0}||The game starts with the version you have ({1}).'; l_bad = 'The download does not match its checksum.'
   l_why_net = 'the connection to GitHub failed or broke off'; l_why_noinst = 'the downloaded package has no installer'; l_why_exit = 'the installer stopped with code {0}'; l_why_other = 'an unexpected error (the details are in coop\launcher-log.txt)'
+  l_nofull = 'No full release of the mod is published yet, and test versions are never installed automatically. To get a newer version, download it from:||{0}||The game starts now.'
   asidup = 'The mod is already installed as a plugin ({0}), probably by REModManager. Installing it as dinput8.dll too would load it twice, so nothing was changed. Remove it in REModManager (or keep using it from there) before you run this installer.'
  }
  "fr" = @{
@@ -91,6 +92,7 @@ $script:TEXTS = @{
   notmod = 'Le mod coop n''est pas installé dans {0}'; notgame = 'Ce n''est pas un dossier Resident Evil Revelations 2 : {0}'; nofiles = 'Le dossier « files » manque à côté de l''installateur.'
   l_found = 'Le mod coop {0} est sorti (vous avez {1}). Téléchargement...'; l_verify = 'Vérification du téléchargement...'; l_failed = 'La mise à jour n''a pas pu être installée : {0}||Le jeu démarre avec votre version ({1}).'; l_bad = 'Le téléchargement ne correspond pas à sa somme de contrôle.'
   l_why_net = 'la connexion à GitHub a échoué ou a été interrompue'; l_why_noinst = 'le paquet téléchargé ne contient pas d''installateur'; l_why_exit = 'l''installateur s''est arrêté avec le code {0}'; l_why_other = 'une erreur inattendue (détails dans coop\launcher-log.txt)'
+  l_nofull = 'Aucune version finale du mod n''est encore publiée, et les versions de test ne sont jamais installées automatiquement. Pour une version plus récente, téléchargez-la ici :||{0}||Le jeu démarre.'
   asidup = 'Le mod est déjà installé comme plugin ({0}), probablement par REModManager. L''installer aussi comme dinput8.dll le chargerait deux fois : rien n''a été modifié. Retirez-le dans REModManager (ou continuez à l''utiliser ainsi) avant de lancer cet installateur.'
  }
  "it" = @{
@@ -122,6 +124,7 @@ $script:TEXTS = @{
   notmod = 'La mod co-op non è installata in {0}'; notgame = 'Non è una cartella di Resident Evil Revelations 2: {0}'; nofiles = 'La cartella «files» manca accanto all''installer.'
   l_found = 'È uscita la mod co-op {0} (hai {1}). Download in corso...'; l_verify = 'Verifica del download...'; l_failed = 'Impossibile installare l''aggiornamento: {0}||Il gioco parte con la versione che hai ({1}).'; l_bad = 'Il download non corrisponde al suo checksum.'
   l_why_net = 'la connessione a GitHub non è riuscita o si è interrotta'; l_why_noinst = 'il pacchetto scaricato non contiene l''installer'; l_why_exit = 'l''installer si è fermato con il codice {0}'; l_why_other = 'un errore imprevisto (i dettagli sono in coop\launcher-log.txt)'
+  l_nofull = 'Non è ancora stata pubblicata una versione completa della mod, e le versioni di prova non vengono mai installate automaticamente. Per una versione più recente, scaricala da:||{0}||Il gioco si avvia.'
   asidup = 'La mod è già installata come plugin ({0}), probabilmente da REModManager. Installarla anche come dinput8.dll la caricherebbe due volte: non è stato modificato nulla. Rimuovila in REModManager (o continua a usarla da lì) prima di avviare questo installer.'
  }
  "de" = @{
@@ -153,6 +156,7 @@ $script:TEXTS = @{
   notmod = 'Der Koop-Mod ist in {0} nicht installiert'; notgame = 'Kein Resident-Evil-Revelations-2-Ordner: {0}'; nofiles = 'Der Ordner „files“ fehlt neben dem Installationsprogramm.'
   l_found = 'Koop-Mod {0} ist da (Sie haben {1}). Download läuft...'; l_verify = 'Download wird geprüft...'; l_failed = 'Das Update konnte nicht installiert werden: {0}||Das Spiel startet mit Ihrer Version ({1}).'; l_bad = 'Der Download passt nicht zur Prüfsumme.'
   l_why_net = 'die Verbindung zu GitHub ist fehlgeschlagen oder abgebrochen'; l_why_noinst = 'das heruntergeladene Paket enthält kein Installationsprogramm'; l_why_exit = 'das Installationsprogramm endete mit Code {0}'; l_why_other = 'ein unerwarteter Fehler (Details in coop\launcher-log.txt)'
+  l_nofull = 'Es ist noch keine vollständige Version des Mods veröffentlicht, und Testversionen werden nie automatisch installiert. Eine neuere Version laden Sie hier herunter:||{0}||Das Spiel startet jetzt.'
   asidup = 'Der Mod ist bereits als Plugin installiert ({0}), vermutlich durch REModManager. Ihn zusätzlich als dinput8.dll zu installieren würde ihn doppelt laden, daher wurde nichts geändert. Entfernen Sie ihn in REModManager (oder nutzen Sie ihn weiter von dort), bevor Sie dieses Installationsprogramm starten.'
  }
  "es" = @{
@@ -184,6 +188,7 @@ $script:TEXTS = @{
   notmod = 'El mod cooperativo no está instalado en {0}'; notgame = 'No es una carpeta de Resident Evil Revelations 2: {0}'; nofiles = 'Falta la carpeta «files» junto al instalador.'
   l_found = 'Nuevo mod cooperativo {0} (tienes {1}). Descargando...'; l_verify = 'Comprobando la descarga...'; l_failed = 'No se pudo instalar la actualización: {0}||El juego arranca con la versión que tienes ({1}).'; l_bad = 'La descarga no coincide con su suma de comprobación.'
   l_why_net = 'la conexión con GitHub falló o se cortó'; l_why_noinst = 'el paquete descargado no contiene el instalador'; l_why_exit = 'el instalador terminó con el código {0}'; l_why_other = 'un error inesperado (los detalles están en coop\launcher-log.txt)'
+  l_nofull = 'Todavía no hay una versión completa del mod publicada, y las versiones de prueba nunca se instalan automáticamente. Para una versión más nueva, descárgala de:||{0}||El juego se inicia.'
   asidup = 'El mod ya está instalado como plugin ({0}), probablemente por REModManager. Instalarlo además como dinput8.dll lo cargaría dos veces, así que no se cambió nada. Quítalo en REModManager (o sigue usándolo desde allí) antes de ejecutar este instalador.'
  }
  "ru" = @{
@@ -215,6 +220,7 @@ $script:TEXTS = @{
   notmod = 'Кооп-мод не установлен в {0}'; notgame = 'Это не папка Resident Evil Revelations 2: {0}'; nofiles = 'Рядом с установщиком нет папки «files».'
   l_found = 'Вышел кооп-мод {0} (у вас {1}). Загрузка...'; l_verify = 'Проверка загрузки...'; l_failed = 'Не удалось установить обновление: {0}||Игра запустится с текущей версией ({1}).'; l_bad = 'Загруженный файл не совпадает с контрольной суммой.'
   l_why_net = 'не удалось связаться с GitHub или связь прервалась'; l_why_noinst = 'в загруженном пакете нет установщика'; l_why_exit = 'установщик завершился с кодом {0}'; l_why_other = 'непредвиденная ошибка (подробности в coop\launcher-log.txt)'
+  l_nofull = 'Полный выпуск мода пока не опубликован, а тестовые версии никогда не устанавливаются автоматически. Более новую версию можно скачать здесь:||{0}||Игра запускается.'
   asidup = 'Мод уже установлен как плагин ({0}), вероятно, через REModManager. Если установить его ещё и как dinput8.dll, он загрузится дважды, поэтому ничего не изменено. Удалите его в REModManager (или продолжайте пользоваться им оттуда), прежде чем запускать этот установщик.'
  }
  "pl" = @{
@@ -246,6 +252,7 @@ $script:TEXTS = @{
   notmod = 'Mod kooperacji nie jest zainstalowany w {0}'; notgame = 'To nie jest folder Resident Evil Revelations 2: {0}'; nofiles = 'Obok instalatora brakuje folderu „files”.'
   l_found = 'Wyszła wersja {0} moda kooperacji (masz {1}). Pobieranie...'; l_verify = 'Sprawdzanie pobranego pliku...'; l_failed = 'Nie udało się zainstalować aktualizacji: {0}||Gra uruchomi się z posiadaną wersją ({1}).'; l_bad = 'Pobrany plik nie zgadza się z sumą kontrolną.'
   l_why_net = 'połączenie z GitHubem nie powiodło się lub zostało przerwane'; l_why_noinst = 'pobrany pakiet nie zawiera instalatora'; l_why_exit = 'instalator zakończył się kodem {0}'; l_why_other = 'nieoczekiwany błąd (szczegóły w coop\launcher-log.txt)'
+  l_nofull = 'Nie opublikowano jeszcze pełnego wydania moda, a wersje testowe nigdy nie są instalowane automatycznie. Nowszą wersję pobierzesz tutaj:||{0}||Gra się uruchamia.'
   asidup = 'Mod jest już zainstalowany jako wtyczka ({0}), prawdopodobnie przez REModManager. Zainstalowanie go także jako dinput8.dll załadowałoby go dwa razy, więc nic nie zmieniono. Usuń go w REModManager (lub używaj go nadal stamtąd), zanim uruchomisz ten instalator.'
  }
  "pt-br" = @{
@@ -277,6 +284,7 @@ $script:TEXTS = @{
   notmod = 'O mod cooperativo não está instalado em {0}'; notgame = 'Não é uma pasta do Resident Evil Revelations 2: {0}'; nofiles = 'A pasta "files" nao foi encontrada ao lado do instalador. Se voce baixou o codigo-fonte (Code -> Download ZIP), baixe o pacote pronto (rev2-unified-*.zip) em https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest ou execute "Install Rev 2 Unified.bat" na raiz do repositorio.'
   l_found = 'O mod cooperativo {0} foi lançado (você tem {1}). Baixando...'; l_verify = 'Verificando o download...'; l_failed = 'Não foi possível instalar a atualização: {0}||O jogo inicia com a versão que você tem ({1}).'; l_bad = 'O download não corresponde à sua soma de verificação.'
   l_why_net = 'a conexão com o GitHub falhou ou caiu'; l_why_noinst = 'o pacote baixado não tem o instalador'; l_why_exit = 'o instalador terminou com o código {0}'; l_why_other = 'um erro inesperado (os detalhes estão em coop\launcher-log.txt)'
+  l_nofull = 'Ainda não há uma versão completa do mod publicada, e versões de teste nunca são instaladas automaticamente. Para uma versão mais nova, baixe em:||{0}||O jogo vai iniciar.'
   asidup = 'O mod já está instalado como plugin ({0}), provavelmente pelo REModManager. Instalá-lo também como dinput8.dll o carregaria duas vezes, por isso nada foi alterado. Remova-o pelo REModManager (ou continue usando-o por lá) antes de executar este instalador.'
  }
  "ja" = @{
@@ -308,6 +316,7 @@ $script:TEXTS = @{
   notmod = '{0}に協力プレイMODはインストールされていません'; notgame = 'Resident Evil Revelations 2のフォルダーではありません：{0}'; nofiles = 'インストーラーの隣に「files」フォルダーがありません。'
   l_found = '協力プレイMOD {0}が公開されました（現在{1}）。ダウンロード中…'; l_verify = 'ダウンロードを確認中…'; l_failed = '更新をインストールできませんでした：{0}||現在のバージョン（{1}）でゲームを起動します。'; l_bad = 'ダウンロードしたファイルがチェックサムと一致しません。'
   l_why_net = 'GitHubへの接続に失敗したか、途中で切れました'; l_why_noinst = 'ダウンロードしたパッケージにインストーラーがありません'; l_why_exit = 'インストーラーがコード{0}で終了しました'; l_why_other = '予期しないエラー（詳細はcoop\launcher-log.txt）'
+  l_nofull = 'MODの正式版はまだ公開されていません。テスト版が自動でインストールされることはありません。新しいバージョンは次の場所からダウンロードしてください。||{0}||ゲームを起動します。'
   asidup = 'MODはすでにプラグインとしてインストールされています（{0}）。おそらくREModManagerによるものです。dinput8.dllとしてもインストールすると二重に読み込まれるため、何も変更していません。このインストーラーを実行する前にREModManagerで削除してください（またはそのままREModManagerから使ってください）。'
  }
  "ko" = @{
@@ -339,6 +348,7 @@ $script:TEXTS = @{
   notmod = '{0}에 협동 플레이 MOD가 설치되어 있지 않습니다'; notgame = 'Resident Evil Revelations 2 폴더가 아닙니다: {0}'; nofiles = '설치 프로그램 옆에 “files” 폴더가 없습니다.'
   l_found = '협동 플레이 MOD {0}이(가) 출시되었습니다(현재 {1}). 다운로드 중...'; l_verify = '다운로드 확인 중...'; l_failed = '업데이트를 설치하지 못했습니다: {0}||현재 버전({1})으로 게임을 시작합니다.'; l_bad = '다운로드한 파일이 체크섬과 일치하지 않습니다.'
   l_why_net = 'GitHub 연결에 실패했거나 연결이 끊어졌습니다'; l_why_noinst = '다운로드한 패키지에 설치 프로그램이 없습니다'; l_why_exit = '설치 프로그램이 코드 {0}(으)로 종료되었습니다'; l_why_other = '예기치 않은 오류 (자세한 내용은 coop\launcher-log.txt)'
+  l_nofull = '아직 MOD의 정식 버전이 공개되지 않았으며, 테스트 버전은 자동으로 설치되지 않습니다. 새 버전은 다음에서 내려받으세요.||{0}||게임을 시작합니다.'
   asidup = 'MOD가 이미 플러그인으로 설치되어 있습니다({0}). REModManager로 설치한 것으로 보입니다. dinput8.dll로도 설치하면 두 번 로드되므로 아무것도 변경하지 않았습니다. 이 설치 프로그램을 실행하기 전에 REModManager에서 제거하세요(또는 계속 거기에서 사용하세요).'
  }
  "zh-cn" = @{
@@ -370,6 +380,7 @@ $script:TEXTS = @{
   notmod = '{0} 中未安装协力模组'; notgame = '不是 Resident Evil Revelations 2 文件夹：{0}'; nofiles = '安装程序旁边缺少“files”文件夹。'
   l_found = '协力模组 {0} 已发布（你当前为 {1}）。正在下载……'; l_verify = '正在校验下载……'; l_failed = '无法安装更新：{0}||游戏将以当前版本（{1}）启动。'; l_bad = '下载的文件与其校验和不符。'
   l_why_net = '连接 GitHub 失败或中断'; l_why_noinst = '下载的包中没有安装程序'; l_why_exit = '安装程序以代码 {0} 退出'; l_why_other = '意外错误（详情见 coop\launcher-log.txt）'
+  l_nofull = '模组尚未发布正式版本，测试版本绝不会自动安装。如需较新版本，请从以下地址下载：||{0}||游戏即将启动。'
   asidup = '模组已作为插件安装（{0}），可能是通过 REModManager 安装的。如果再作为 dinput8.dll 安装，它会被加载两次，因此未做任何更改。运行本安装程序前请在 REModManager 中移除它（或继续从那里使用）。'
  }
  "zh-tw" = @{
@@ -401,6 +412,7 @@ $script:TEXTS = @{
   notmod = '{0} 中未安裝協力模組'; notgame = '不是 Resident Evil Revelations 2 資料夾：{0}'; nofiles = '安裝程式旁邊缺少「files」資料夾。'
   l_found = '協力模組 {0} 已發布（你目前為 {1}）。正在下載……'; l_verify = '正在驗證下載……'; l_failed = '無法安裝更新：{0}||遊戲將以目前版本（{1}）啟動。'; l_bad = '下載的檔案與其總和檢查碼不符。'
   l_why_net = '連線 GitHub 失敗或中斷'; l_why_noinst = '下載的套件中沒有安裝程式'; l_why_exit = '安裝程式以代碼 {0} 結束'; l_why_other = '意外錯誤（詳情見 coop\launcher-log.txt）'
+  l_nofull = '模組尚未發布正式版本，測試版本絕不會自動安裝。如需較新版本，請從以下網址下載：||{0}||遊戲即將啟動。'
   asidup = '模組已以外掛形式安裝（{0}），可能是透過 REModManager 安裝的。如果再以 dinput8.dll 安裝，它會被載入兩次，因此未做任何變更。執行本安裝程式前請在 REModManager 中移除它（或繼續從那裡使用）。'
  }
 }
