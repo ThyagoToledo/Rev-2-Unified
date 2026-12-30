@@ -104,6 +104,26 @@ static inline int bgl_merge(bgl_state_t *m, const bgl_t cur[BGL_SLOTS], const bg
     return !bgl_list_equal(cur, cur2);
 }
 
+/* The engine's own order in one frame (0x46A350): unload, then the resources of every new stage (0x4668F0: the stage's unit list), then the blocks (0x468310). A block asked for before the
+ * stage's unit list exists is queued without the model packages of its units: its set models are created first and stay invisible for good (they ask for their model once, at creation). Playtest
+ * 2026-12-29: the PC whose partner reached stage 101 first got (101,0) that way: cell doors, the big gate and the energy traps had no model there, and had one on the other PC. */
+typedef struct {
+    void (*unload)(void *ctx);
+    void (*stages)(void *ctx);
+    void (*block)(void *ctx, const bgl_t *t);
+} bgl_ops_t;
+static inline void bgl_serve(const bgl_ops_t *op, void *ctx, const bgl_t *ask, int ask_n)
+{
+#ifdef BGL_MODEL_BEFORE_ORDER
+    for (int i = 0; i < ask_n; i++) op->block(ctx, &ask[i]);
+    op->unload(ctx);
+#else
+    op->unload(ctx);
+    if (ask_n) op->stages(ctx);
+    for (int i = 0; i < ask_n; i++) op->block(ctx, &ask[i]);
+#endif
+}
+
 /* the wire form of a list: count, then (ep i16, stage u16, block u16) x count */
 static inline int bgl_pack(const bgl_t *l, int n, unsigned char *b)
 {

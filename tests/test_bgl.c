@@ -60,6 +60,41 @@ static int unloaded_has(const pc_t *p, int stage, int block)
     return bgl_find(p->unloaded, n, &t) >= 0;
 }
 
+/* the loader behind the list: a stage's unit list is read in a few frames after it was asked for; a block queues its model packages, then its layout file, as 0x467900 does */
+typedef struct { int asked, ready_in, queue_n, packs_at, soft_at, stages_calls, unloads; } ldr_t;
+static void ldr_unload(void *c) { ((ldr_t *)c)->unloads++; }
+static void ldr_stages(void *c)
+{
+    ldr_t *l = c;
+    l->stages_calls++;
+    if (!l->asked) l->asked = 1, l->ready_in = 3;
+}
+static void ldr_block(void *c, const bgl_t *t)
+{
+    ldr_t *l = c;
+    (void)t;
+    if (l->asked && l->ready_in > 0) return;   /* 0x422F70: the unit list is on its way: nothing is queued yet */
+    if (l->asked && !l->packs_at) l->packs_at = ++l->queue_n;   /* no unit list at all: no packages, and no error */
+    if (!l->soft_at) l->soft_at = ++l->queue_n;
+}
+static void t_order(void)
+{
+    static const bgl_ops_t ops = {ldr_unload, ldr_stages, ldr_block};
+    ldr_t l = {0};
+    bgl_t ask[1] = {{1, 101, 0}};
+    for (int f = 0; f < 10; f++) {   /* the partner is in stage 101 first: the block comes from his list */
+        bgl_serve(&ops, &l, ask, 1);
+        ldr_stages(&l);   /* the engine's own call, right after its unload step */
+        if (l.ready_in > 0) l.ready_in--;
+    }
+    CHECK(l.unloads == 10);
+    CHECK(l.packs_at && l.soft_at);
+    CHECK(l.packs_at < l.soft_at);   /* the units are created when the layout file is in: their models must be in before it */
+    ldr_t n = {0};
+    bgl_serve(&ops, &n, ask, 0);
+    CHECK(n.unloads == 1 && !n.stages_calls && !n.queue_n);   /* nothing merged: the engine's frame as it is */
+}
+
 static void send_list(pc_t *from, pc_t *to)
 {
     unsigned char b[40];
@@ -73,6 +108,7 @@ static void send_list(pc_t *from, pc_t *to)
 
 int main(void)
 {
+    t_order();
     /* 1. wire form round trip, bad input refused */
     {
         bgl_t l[3] = {{-1, 101, 0}, {1, 101, 1}, {1, 102, 0}}, o[5];
