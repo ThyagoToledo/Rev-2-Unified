@@ -1447,11 +1447,24 @@ static void test_version_gate(void)
     CHECK(cs_join(c.s, "sim", "sim:51", 0, err, sizeof err));
     step(200);
     CHECK(c.count[CS_N_REFUSED] == 1 && c.last[CS_N_REFUSED].a == CP_REF_MODVER && !strcmp(c.pmod[CS_N_REFUSED], "0.2.0"));
-    CHECK(strstr(c.text[CS_N_REFUSED], "0.2.0") && strstr(c.text[CS_N_REFUSED], "0.1.1") && strstr(c.text[CS_N_REFUSED], "same version"));
+    CHECK(strstr(c.text[CS_N_REFUSED], "0.2.0") && strstr(c.text[CS_N_REFUSED], "0.1.1") && strstr(c.text[CS_N_REFUSED], "same file"));
     CHECK(!cs_active(c.s) && cs_player_count(h.s) == 1 && c.count[CS_N_CONNECTED] == 0);
     cs_free(c.s);
+    cs_free(h.s);
+    /* two test builds of one version are not the same mod: the id behind "+" is compared too (r2.h R2_BUILD) */
+    node_init_v(&c, "Moira Player", CP_CHAR_NONE, 0, "0.4.4+735d7c4x", 0);
+    node_init_v(&h, "Host", CP_CHAR_CLAIRE, 0, "0.4.4+735d7c4", 0);
     unreg_all();
+    reg(&h), reg(&c);
+    CHECK(cs_host(h.s, "sim", 51, 0, err, sizeof err));
+    CHECK(cs_join(c.s, "sim", "sim:51", 0, err, sizeof err));
+    step(200);
+    CHECK(c.count[CS_N_REFUSED] == 1 && c.last[CS_N_REFUSED].a == CP_REF_MODVER && !strcmp(c.pmod[CS_N_REFUSED], "0.4.4+735d7c4"));
+    cs_free(c.s), cs_free(h.s);
+    unreg_all();
+    node_init_v(&h, "Host", CP_CHAR_CLAIRE, 0, "0.2.0", 0);
     reg(&h);
+    CHECK(cs_host(h.s, "sim", 51, 0, err, sizeof err));
     /* (b) the same version is accepted */
     node_init_v(&c, "Moira Player", CP_CHAR_NONE, 0, "0.2.0", 0);
     reg(&c);

@@ -142,7 +142,7 @@ $rec = Get-Content (Join-Path $g "coop\install.txt")
 Check ($rec -contains "version=0.0.1") "record: version=0.0.1"
 Check (($rec -contains "file=coop\collect-logs.ps1") -and ($rec -contains "file=Rev2 Unified.ini")) "record: the log collector's files (removed on uninstall)"
 # the installed collector: logs and DLL hashes into one zip, private data masked, saves left out, the game's log held open, nothing changed
-$logLines = 'proxy loaded from ' + $g + "`r`n" + 'net: joining 203.0.113.7:28410 via udp' + "`r`n" + 'steam: peer 1 (76561198000000001) gone' + "`r`n" + 'steam: linked with 76561198000000002 "SomeName" (peer 1)' + "`r`n" + 'solo save copied to C:\Users\somebody\AppData\x\rev2_coop_save_123456.dat'
+$logLines = 'proxy loaded from ' + $g + "`r`n" + 'net: joining 203.0.113.7:28410 via udp' + "`r`n" + 'steam: peer 1 (76561198000000001) gone' + "`r`n" + 'steam: linked with 76561198000000002 "SomeName" (peer 1)' + "`r`n" + 'solo save copied to C:\Users\somebody\AppData\x\rev2_coop_save_123456.dat' + "`r`n" + 'net: strip 1 (Pal.One)' + "`r`n" + 'world: scene: reached here: HOLD for the partner (partner Pal.One, scene sync on)' + "`r`n" + 'net: WAITING for Two Words to finish loading: 5 s so far' + "`r`n" + 'net: later line about Pal.One and Two Words' 
 Set-Content -LiteralPath (Join-Path $g "rev2_coop.log") -Value $logLines -Encoding ASCII
 New-Item -ItemType Directory -Force (Join-Path $g "rev2_coop\relatorios") | Out-Null
 Set-Content -LiteralPath (Join-Path $g "rev2_coop\relatorios\rev2_coop_especial_20260101-000000.txt") -Value "special 10.1.2.3" -Encoding ASCII
@@ -163,9 +163,19 @@ if ($cz.Count -eq 1) {
     } finally { $za.Dispose() }
     $all = $zt.Values -join "`n"
     Check (($zn -contains "rev2_coop.log") -and ($zn -contains "coop/version.txt") -and ($zn -contains "rev2_coop/relatorios/rev2_coop_especial_20260101-000000.txt") -and -not ($zn -match "data0000|install")) "the report holds the logs, the special report and the version, no save ($($zn -join ', '))"
-    Check ($all -notmatch "203\.0\.113\.7|10\.1\.2\.3|7656119800000000|SomeName|somebody|123456" -and $all.Contains("<ip>") -and $all.Contains("<steamid>") -and $all.Contains("<game>") -and -not $all.Contains($g)) "the report masks IPv4, SteamID64, names, user and account numbers"
+    Check ($all -notmatch "203\.0\.113\.7|10\.1\.2\.3|7656119800000000|SomeName|somebody|123456|Pal\.One|Two Words" -and $all.Contains("<ip>") -and $all.Contains("<steamid>") -and $all.Contains("<game>") -and -not $all.Contains($g)) "the report masks IPv4, SteamID64, names, user and account numbers"
     Check ($zt["report.txt"] -match ("dinput8\.dll\s+\d+\s+" + (Sha (Join-Path $g "dinput8.dll"))) -and $zt["report.txt"] -match "scripts\\extra\.asi\s+\d+") "report.txt gives size and SHA-256 of dinput8.dll and the .asi files"
 }
+# installed by REModManager the collector is in scripts\<number>-rev2-unified: it finds the game folder above it, and stops where there is none
+$modDir = Join-Path $g "scripts\001-rev2-unified"; $repDir2 = Join-Path $base "collector out 2"
+New-Item -ItemType Directory -Force $modDir, $repDir2 | Out-Null
+Copy-Item -LiteralPath (Join-Path $g "coop\collect-logs.ps1") $modDir
+Run-PS (Join-Path $modDir "collect-logs.ps1") @("-OutDir", "`"$repDir2`"")
+Check ($script:exit -eq 0 -and @(Get-ChildItem -LiteralPath $repDir2 -Filter "*.zip").Count -eq 1) "the collector works from the folder REModManager makes (exit $($script:exit))"
+Copy-Item -LiteralPath (Join-Path $g "coop\collect-logs.ps1") $repDir2
+Run-PS (Join-Path $repDir2 "collect-logs.ps1") @("-OutDir", "`"$repDir2`"")
+Check ($script:exit -eq 1 -and @(Get-ChildItem -LiteralPath $repDir2 -Filter "*.zip").Count -eq 1) "the collector outside a game folder writes nothing (exit $($script:exit))"
+Remove-Item -LiteralPath $modDir, $repDir2 -Recurse -Force
 Remove-Item -LiteralPath (Join-Path $g "rev2_coop.log"), (Join-Path $g "data0000.bin"), (Join-Path $g "scripts\extra.asi") -Force
 Remove-Item -LiteralPath (Join-Path $g "rev2_coop") -Recurse -Force
 Check ($rec -contains "backup=dinput8.dll") "record: backup=dinput8.dll"

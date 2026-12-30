@@ -1,4 +1,4 @@
-# Bug report collector (shipped as <game>\coop\collect-logs.ps1; "Collect logs.bat" beside it runs it). Puts the mod's logs, its version and the hashes of the
+# Bug report collector (shipped in <game>\coop, or in the mod's folder by REModManager; "Collect logs.bat" beside it runs it). Puts the mod's logs, its version and the hashes of the
 # mod's DLLs into one zip on the desktop (Downloads when there is no desktop). It only reads; nothing is changed, deleted or uploaded.
 # Usage: collect-logs.ps1 [-Game <folder>] [-OutDir <folder>]
 param([string] $Game = "", [string] $OutDir = "")
@@ -18,7 +18,16 @@ function Read-Shared($path) {
     try { (New-Object IO.StreamReader($fs, $latin1, $false)).ReadToEnd() } finally { $fs.Dispose() }
 }
 
+# The log prints player names in many lines: they are learned from the lines whose shape is fixed (coop_session.c, coop_game.inc, scene.inc, menu.c), then masked everywhere.
+$names = New-Object System.Collections.Generic.HashSet[string]
+$nameShapes = @("name '([^'\r\n]+)' character ", '(?:player|strip) \d+ (?:left )?\(([^)\r\n]+)\)', 'aiting for ([^\r\n]+?) (?:\(player \d+\) )?to finish loading',
+    '\(partner ([^\r\n]+?), scene sync ')
+function Find-Names([string] $text) {
+    foreach ($shape in $nameShapes) { foreach ($m in [regex]::Matches($text, $shape)) { if ($m.Groups[1].Value.Trim().Length -ge 2) { [void]$names.Add($m.Groups[1].Value) } } }
+}
+
 function Hide-Private([string] $text) {
+    foreach ($n in @($names | Sort-Object Length -Descending)) { $text = [regex]::Replace($text, '(?<![A-Za-z0-9_])' + [regex]::Escape($n) + '(?![A-Za-z0-9_])', '<name>') }
     if ($script:game) { $text = [regex]::Replace($text, [regex]::Escape($script:game), "<game>", "IgnoreCase") }
     $text = [regex]::Replace($text, '(?i)([A-Z]:[\\/]Users[\\/])[^\\/\r\n"]+', '${1}<user>')
     $text = [regex]::Replace($text, '(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.]*\d)', '<ip>')
@@ -37,9 +46,14 @@ function Get-Sha256($path) {
     try { [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs)).Replace("-", "") } finally { $fs.Dispose() }
 }
 
-if (-not $Game) { $Game = Split-Path $PSScriptRoot -Parent }
+# (beside it in <game>\coop, or in the folder REModManager makes: <game>\scripts\<number>-rev2-unified)
+if (-not $Game) {
+    $Game = $PSScriptRoot
+    while ($Game -and -not (Test-Path -LiteralPath (Join-Path $Game "rerev2.exe") -PathType Leaf)) { $Game = Split-Path $Game -Parent }
+    if (-not $Game) { Write-Host "ERROR: rerev2.exe was not found above $PSScriptRoot. Run this from the mod's folder inside the game folder."; exit 1 }
+}
 if (-not (Test-Path -LiteralPath (Join-Path $Game "rerev2.exe") -PathType Leaf)) {
-    Write-Host "ERROR: rerev2.exe is not in $Game. Run this from the coop folder inside the game folder."
+    Write-Host "ERROR: rerev2.exe is not in $Game. Give the game folder in -Game."
     exit 1
 }
 $script:game = (Resolve-Path -LiteralPath $Game).Path.TrimEnd('\')
@@ -63,6 +77,8 @@ foreach ($rel in "coop\launcher-log.txt", "coop\version.txt") {
     $p = Join-Path $script:game $rel
     if (Test-Path -LiteralPath $p -PathType Leaf) { $texts.Add($p) }
 }
+
+foreach ($p in $texts) { try { Find-Names (Read-Shared $p) } catch { } }
 
 $dlls = @("dinput8.dll", "winmm.dll" | ForEach-Object { Join-Path $script:game $_ } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
 $scripts = Join-Path $script:game "scripts"

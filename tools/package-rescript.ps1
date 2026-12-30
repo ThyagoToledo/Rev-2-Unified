@@ -1,4 +1,4 @@
-# Gera dist\rev2-unified-<versao>.rescript, o pacote que o REModManager importa (dinput8.dll + "Rev2 Unified.ini" + licencas + rescript.yaml).
+# Gera dist\rev2-unified-<versao>.rescript, o pacote que o REModManager importa (dinput8.dll + "Rev2 Unified.ini" + coletor de logs + licencas + rescript.yaml).
 # A versao e o R2_VERSION de native\r2.h, o mesmo que vai dentro da DLL. Precisa da CLI "rescript" do REModManager no PATH
 # (ou -Rescript <caminho>). Compila com tools\build-dll.ps1 (ZIG / ENET ou -Zig / -Enet), salvo com -Dll.
 # Uso: package-rescript.ps1 [-Tag 0.4.1] [-OutDir dist] [-Dll <dinput8.dll>] [-Rescript <rescript.exe>]
@@ -46,6 +46,9 @@ try {
 
     # O nome e o FT_FILE de native\features_logic.h; o gerenciador mostra os valores true / false como caixas de selecao.
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "rev2-unified.ini") (Join-Path $stage "Rev2 Unified.ini")
+
+    # O gerenciador copia os outros arquivos para a pasta do mod em scripts\: o coletor de logs vai junto.
+    foreach ($name in "collect-logs.ps1", "Collect logs.bat") { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) (Join-Path $stage $name) }
 
     $package = Join-Path $dist "rev2-unified-$version.rescript"
     & $Rescript init $stage --name "Rev2 Unified" --version $version --description "Rev 2 Unified: co-op online da campanha e armas para os personagens secundarios" --config "Rev2 Unified.ini" --config-target plugin
