@@ -69,7 +69,7 @@ static inline const char *pn_reason_text(int r)
 {
     static const char *const t[PN_R_COUNT] = {
         "Feito", "Indisponível no modo Raid", "Sem personagem alvo", "O personagem está caído", "Este personagem não usa este item",
-        "A Moira precisa de p2_guns=1 ou 2 no rev2_coop.ini", "O alvo já tem esta arma", "Os 4 espaços de arma estão cheios",
+        "As armas dos secundários estão desligadas (menu de pausa ou sala do co-op)", "O alvo já tem esta arma", "Os 4 espaços de arma estão cheios",
         "Recusado: a cópia de segurança do save falhou", "Arquivo da arma não encontrado na instalação", "O recurso da arma não carregou",
         "O jogo recusou (espaço ou pilha cheia)", "Aguarde o item anterior carregar",
     };

@@ -12,7 +12,7 @@
 #include "lobby.h"
 
 enum {
-    A_NONE = 0, A_HOST, A_JOIN, A_BACK, A_FRIEND, A_LINK, A_REFRESH, A_EPISODE, A_DIFF, A_DOWNED, A_READY, A_START, A_LEAVE, A_YES, A_NO, A_INVITE, A_KICK,
+    A_NONE = 0, A_HOST, A_JOIN, A_BACK, A_FRIEND, A_LINK, A_REFRESH, A_EPISODE, A_DIFF, A_DOWNED, A_GUNS, A_READY, A_START, A_LEAVE, A_YES, A_NO, A_INVITE, A_KICK,
     A_CONT,             /* 0.2.1: the host's Continue (the checkpoint of its co-op save) */
     A_CHAR = 20,        /* + CP_CHAR_* (20..23) */
     A_FRIEND_ENTRY = 40 /* + index */
@@ -86,7 +86,7 @@ void lobby_set_settings(lobby_t *l, const lobby_settings *s)
     if (l->set.port <= 0 || l->set.port > 65535) l->set.port = 28410;
     if (!lobby_episode_valid(l->set.episode)) l->set.episode = 1;   /* 1-4 and the two bonus episodes (5, 9) are played; anything else in an old settings file is Episode 1 */
     if (l->set.difficulty < 0 || l->set.difficulty > 3) l->set.difficulty = 1;
-    l->set.sflags &= 7 | (int)LT_SESS_SHARED;
+    l->set.sflags &= (int)CP_SESS_HOST_SET;
 }
 
 void lobby_get_settings(lobby_t *l, lobby_settings *s) { *s = l->set; }
@@ -316,7 +316,7 @@ static void push_session(lobby_t *l, int episode, int part, int diff)
     char out[160];
     if (!lobby_episode_valid(episode)) episode = 1;
     if (lobby_episode_is_bonus(episode)) part = 0;
-    run(l, out, sizeof out, "session %d %d %d %d %d", episode, part, diff, (l->set.sflags & (7 | (int)LT_SESS_SHARED)) | (l->cont ? (int)CP_SESS_CONT : 0), lobby_episode_game_type(episode));
+    run(l, out, sizeof out, "session %d %d %d %d %d", episode, part, diff, (l->set.sflags & (int)CP_SESS_HOST_SET) | (l->cont ? (int)CP_SESS_CONT : 0), lobby_episode_game_type(episode));
 }
 
 /* 0.2.1: this PC's co-op save can continue (1 + its room episode (0.3.1: 1-4, 5, 9), half and difficulty) */
@@ -647,6 +647,8 @@ static void build_rows(lobby_t *l, lobby_view *v, const facts *f)
             }
             snprintf(buf, sizeof buf, "<  %s  >", tx(l, (f->ss.flags & CP_SESS_DOWNED) ? LT_YES : LT_NO));
             add_row(v, A_DOWNED, LV_NORMAL, tx(l, LT_DOWNED), buf);
+            snprintf(buf, sizeof buf, "<  %s  >", tx(l, (f->ss.flags & CP_SESS_NOGUNS) ? LT_NO : LT_YES));
+            add_row(v, A_GUNS, LV_NORMAL, tx(l, LT_GUNS), buf);
             int need = 0;
             int ok = can_start(l, f, &need);
             add_row(v, A_START, ok ? LV_NORMAL : LV_GREY, tx(l, LT_START), "");
@@ -658,6 +660,7 @@ static void build_rows(lobby_t *l, lobby_view *v, const facts *f)
             if (f->ss.flags & CP_SESS_CONT) add_row(v, 0, LV_INFO, tx(l, LT_CONTINUE), tx(l, LT_YES));   /* 0.2.1: the host continues its co-op save */
             add_row(v, 0, LV_INFO, tx(l, LT_DIFFICULTY), diff_name(l, f->ss.difficulty));
             add_row(v, 0, LV_INFO, tx(l, LT_DOWNED), tx(l, (f->ss.flags & CP_SESS_DOWNED) ? LT_YES : LT_NO));
+            add_row(v, 0, LV_INFO, tx(l, LT_GUNS), tx(l, (f->ss.flags & CP_SESS_NOGUNS) ? LT_NO : LT_YES));
             int me_ready = f->connected && f->pl[f->pid].ready;
             add_row(v, A_READY, episode_ok(l, f) ? LV_NORMAL : LV_GREY, tx(l, LT_READY), me_ready ? "[X]" : "[  ]");
         }
@@ -839,7 +842,8 @@ static void change_value(lobby_t *l, int action, int dir)
             }
         }
     } else if (action == A_DIFF && !l->cont) df = (df + dir + 4) % 4;
-    else if (action == A_DOWNED) l->set.sflags = (int)(((unsigned)f.ss.flags ^ CP_SESS_DOWNED) & (7u | LT_SESS_SHARED));   /* the rule is a toggle (the bleed-out preset bits stay as they are) */
+    else if (action == A_DOWNED) l->set.sflags = (int)(((unsigned)f.ss.flags ^ CP_SESS_DOWNED) & CP_SESS_HOST_SET);   /* the rule is a toggle (the bleed-out preset bits stay as they are) */
+    else if (action == A_GUNS) l->set.sflags = (int)(((unsigned)f.ss.flags ^ CP_SESS_NOGUNS) & CP_SESS_HOST_SET);
     else return;
     push_session(l, ep, part, df);
     l->set.episode = ep, l->set.difficulty = df;
@@ -895,6 +899,7 @@ static void activate(lobby_t *l, int action)
     case A_EPISODE: change_value(l, A_EPISODE, 1); break;
     case A_DIFF: change_value(l, A_DIFF, 1); break;
     case A_DOWNED: change_value(l, A_DOWNED, 1); break;
+    case A_GUNS: change_value(l, A_GUNS, 1); break;
     case A_CONT: change_value(l, A_CONT, 1); break;
     case A_READY:
         if (!episode_ok(l, &f)) {

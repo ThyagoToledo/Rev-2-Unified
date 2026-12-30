@@ -985,6 +985,9 @@ static void parse_cmdline(cst_hub *h)
     }
 }
 
+static int g_invites = 1;
+void cst_set_invites(int on) { g_invites = on; }
+
 void cst_game_tick(void)
 {
     char v[8];
@@ -1017,7 +1020,10 @@ void cst_game_tick(void)
     if (h && h->state == 1 && h->pend_lobby) {
         lobby = h->pend_lobby;
         h->pend_lobby = 0;
-        if (h->my_lobby) {
+        if (!g_invites) {
+            cn_log("steam: join request for lobby %llu ignored: co-op is off in the mod's settings", ULL(lobby));
+            lobby = 0;
+        } else if (h->my_lobby) {
             cn_log("steam: join request for lobby %llu ignored: this process is already in lobby %llu", ULL(lobby), ULL(h->my_lobby));
             lobby = 0;
         }

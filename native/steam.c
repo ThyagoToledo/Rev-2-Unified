@@ -33,6 +33,7 @@
 #include "coop_steam.h"
 #include "ach_logic.h"
 #include "coopsave.h"
+#include "menu.h"
 
 #define THISCALL __attribute__((thiscall))
 
@@ -119,6 +120,7 @@ static void __cdecl hook_Shutdown(void)
 
 static void __cdecl hook_RunCallbacks(void)
 {
+    cst_set_invites(menu_coop_on());
     cst_game_tick();   /* co-op Steam transport on the game thread: registers its callbacks, pumps its events, starts an invited join */
     double t = now_ms();
     real_RunCallbacks();

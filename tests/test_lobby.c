@@ -727,6 +727,27 @@ static void test_continue_rule(void)
     step(1500);
     CHECK(cs_local_character(B.s) == CP_CHAR_NATALIA);   /* the guest follows the half */
     CHECK(row_value(&B, "Continue") && !strcmp(row_value(&B, "Continue"), "Yes"));
+    /* the support guns: on by default, the host switches them, the guest only reads the row */
+    CHECK(row_kind(&A, "Support character guns") == LV_NORMAL && strstr(row_value(&A, "Support character guns"), "Yes"));
+    CHECK(row_kind(&B, "Support character guns") == LV_INFO && !strcmp(row_value(&B, "Support character guns"), "Yes"));
+    cs_session_get(B.s, &ss);
+    unsigned before = ss.flags;
+    press(&A, "Support character guns");
+    step(300);
+    cs_session_get(B.s, &ss);
+    CHECK(ss.flags == (before | CP_SESS_NOGUNS) && (before & CP_SESS_CONT) && !strcmp(row_value(&B, "Support character guns"), "No"));
+    lobby_settings kept;
+    lobby_get_settings(A.l, &kept);
+    CHECK((kept.sflags & (int)CP_SESS_NOGUNS) != 0);
+    press(&A, "Downed / revive");   /* another row leaves the choice alone */
+    press(&A, "Downed / revive");
+    step(300);
+    cs_session_get(B.s, &ss);
+    CHECK(ss.flags == (before | CP_SESS_NOGUNS));
+    press(&A, "Support character guns");
+    step(300);
+    cs_session_get(B.s, &ss);
+    CHECK(ss.flags == before);
     press(&B, "Ready");
     step(300);
     CHECK(row_kind(&A, "Start Game") == LV_NORMAL);
@@ -801,7 +822,7 @@ static void test_texts(void)
         if (lobby_stock_ids[t].table < 0) {   /* own strings are translated into all 11 other languages */
             int same = 0;
             for (int lang = 1; lang < 12; lang++) same += !strcmp(lobby_own_text(t, lang), lobby_own_text(t, 0));
-            if (t != LT_PING && t != LT_MS && same > 3) {   /* (LT_MS: "%s ms" is the same in the Latin languages; the base 09ccc15 already failed here) */
+            if (t != LT_PING && t != LT_MS && t != LT_PP_SECS && t != LT_PP_AUTO && same > 3) {   /* ("%s ms", "%s s" and "Auto" are the same words in the Latin languages) */
                 printf("text %d: %d languages still English\n", t, same);
                 fails++;
             }

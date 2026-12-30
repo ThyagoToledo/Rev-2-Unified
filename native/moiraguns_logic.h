@@ -228,6 +228,23 @@ static inline int mg_may_run(int p2_guns, int online, int net_slots_ok)
 #endif
 }
 
+#ifndef CP_SESS_NOGUNS
+#define CP_SESS_NOGUNS 0x20u
+#endif
+/* both PCs follow the host; outside a session the own setting decides */
+static inline int mg_allowed(int in_session, unsigned sess_flags, int own)
+{
+#ifdef MG_MODEL_BEFORE_SWITCH
+    (void)in_session, (void)sess_flags;
+    return own != 0;
+#else
+    return in_session ? !(sess_flags & CP_SESS_NOGUNS) : own != 0;
+#endif
+}
+
+/* switched off while she holds a gun (or a save made with one): the flashlight goes back, never in a scene or a pause */
+static inline int mg_off_restore(int allowed, int gun_in_slot1, int scene, int refused) { return !allowed && gun_in_slot1 && !scene && !refused; }
+
 /* player +0x7920: 0 a human of this PC, 1 the game's AI, 2 the remote puppet */
 static inline int mg_human(unsigned kind) { return (kind & 0xFFu) == 0; }
 

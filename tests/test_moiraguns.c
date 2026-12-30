@@ -92,6 +92,9 @@ int main(void)
 
     CHECK(mg_may_run(1, 0, 0) && mg_may_run(1, 1, 1));            /* solo / split screen without a session */
     CHECK(!mg_may_run(1, 1, 0) && !mg_may_run(0, 0, 0) && !mg_may_run(0, 1, 1));
+    CHECK(mg_allowed(0, 0, 1) && !mg_allowed(0, 0, 0) && mg_allowed(0, CP_SESS_NOGUNS, 2));                 /* alone: the own setting */
+    CHECK(mg_allowed(1, 0x1F, 0) && !mg_allowed(1, CP_SESS_NOGUNS, 1) && !mg_allowed(1, 0xFF, 2));          /* in a session: the host's, on both PCs */
+    CHECK(mg_off_restore(0, 1, 0, 0) && !mg_off_restore(1, 1, 0, 0) && !mg_off_restore(0, 0, 0, 0) && !mg_off_restore(0, 1, 1, 0) && !mg_off_restore(0, 1, 0, 1));
     CHECK(mg_moira_of(MG_CHAR_CLAIRE, MG_CHAR_MOIRA) == 1 && mg_moira_of(MG_CHAR_MOIRA, MG_CHAR_CLAIRE) == 0);
     CHECK(mg_moira_of(MG_CHAR_MOIRA, 0x18) == -1 && mg_moira_of(MG_CHAR_CLAIRE, MG_CHAR_CLAIRE) == -1);
     CHECK(mg_human(0) && !mg_human(1) && !mg_human(2));

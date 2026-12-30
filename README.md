@@ -103,7 +103,7 @@
 | **Meu save original corre risco?** | Nao. Durante sessoes co-op o mod isola o progresso em arquivos `rev2_coop_save_*` separados e nunca sobrescreve o `DATA0.DAT` da campanha solo. |
 | **Funciona junto com FusionFix / mods ASI?** | Sim. Se o instalador detectar outro `dinput8.dll` (Ultimate ASI Loader), ele move automaticamente uma copia para `winmm.dll` mantendo seus plugins ativos. |
 | **Meu personagem travou no lugar, e o jogo continua rodando** | Segure `F8` (ou `LB+RB+R3`) por 1 segundo para ele voltar ao estado parado; continue ate 3 segundos para ir ate o parceiro. Cada PC destrava so o proprio personagem. Nao funciona morto, caido, agarrado por inimigo vivo ou durante uma cena em andamento (uma cena presa ha mais de 1 minuto, com o parceiro ja jogando, e aceita). |
-| **As armas da Moira e Natalia ja vem ligadas?** | Sim, por padrao (`p2_guns = 1`); `p2_guns = 0` desliga. A arquitetura e os hooks F3/F4 ja estao prontos em modo seguro (`default-off`) aguardando os testes finais do Episodio 1 para ativacao oficial. |
+| **As armas da Moira ja vem ligadas?** | Sim. Para desligar: linha "Armas dos secundarios" na sala do co-op ou no menu de pausa da campanha, ou a caixa `secondary_weapons` no REModManager. Em sessao vale a escolha do anfitriao. A Natalia ainda nao recebe armas. |
 
 ---
 
@@ -190,6 +190,15 @@ Cada release publicada recebe o `rev2-unified-<versao>.rescript` pelo workflow [
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\package-rescript.ps1
 ```
+
+O pacote leva o `Rev2 Unified.ini`, instalado ao lado do `.asi`. O REModManager mostra os valores como caixas de selecao (**Edit**, com o jogo fechado) e preserva a escolha nas atualizacoes:
+
+| Chave | Desligada (`false`) |
+| --- | --- |
+| `coop` | Sem a entrada "Co-Op" no menu da campanha e sem convites da Steam; as armas continuam |
+| `secondary_weapons` | Moira sem armas de fogo; o co-op continua. O menu do jogo grava a troca neste mesmo arquivo |
+
+Sem o arquivo (instalacao manual), tudo fica ligado e `p2_guns` do `rev2_coop.ini` decide as armas.
 
 ### Executar a bateria de testes offline
 

@@ -7,6 +7,7 @@
  *   network, host:  [partner name + ping, grey]  Downed / revive: <Off|30 s|60 s|120 s|No limit>   Controls: <Auto|Keyboard + mouse|Gamepad>   [the unstuck keys, grey]   [Remove partner]   Back
  *   network, guest: [partner name + ping, grey]  Downed / revive: <host's value, grey>              Controls: <...>                            Leave   Back
  *   split (one PC): Player 1: <Keyboard + mouse|Gamepad>   [Player 2: <Gamepad|->, grey]   Split layout: <Top and bottom|Side by side>   Split Screen | End Split Screen   Back
+ * Every mode also has "Support character guns: <Yes|No>" (grey for a guest: the host decides).
  * Selecting a value row cycles it. "Remove partner", "Leave", "Split Screen" and "End Split Screen" are the pause menu's own rows (the glue hands the selection to
  * the stock handler, which asks the stock question). Only the host changes the downed rule.
  */
@@ -19,7 +20,7 @@
 #include "lobby.h"
 
 enum { PPM_NONE = 0, PPM_HOST, PPM_GUEST, PPM_SPLIT };
-enum { PPA_NONE = 0, PPA_DOWNED, PPA_INPUT, PPA_REMOVE, PPA_LEAVE, PPA_P2_ON, PPA_P2_OFF, PPA_BACK, PPA_LAYOUT };
+enum { PPA_NONE = 0, PPA_DOWNED, PPA_INPUT, PPA_REMOVE, PPA_LEAVE, PPA_P2_ON, PPA_P2_OFF, PPA_BACK, PPA_LAYOUT, PPA_GUNS };
 enum { PP_MAX_ROWS = 8, PP_TEXT = 160 };
 
 typedef struct {
@@ -32,6 +33,7 @@ typedef struct {
     int split_kb;            /* split: 1 = player 1 plays with the keyboard + mouse (kbsplit.inc), 0 = gamepads only */
     int p2_on;               /* split: the second human is in */
     int layout;              /* split: the layout of the two views, 0 = the game's own (top and bottom), 1 = side by side (splitlay.inc) */
+    int guns;                /* split / solo: the support characters' guns are on (network: flags CP_SESS_NOGUNS) */
     char version[64];        /* "Resident Evil Revelations 2 Co-op 0.3.4": the first (grey) line of every mode; a name and a number, never translated */
     char unstuck[56];        /* network: the keys of "free my character" (unstuck_logic.h), empty = both off; key names, never translated */
 } pp_facts;
@@ -89,6 +91,8 @@ static inline void pp_put(pp_row *r, int *n, int action, int grey, const char *l
     else snprintf(w->text, sizeof w->text, "%s", label);
 }
 
+static inline int pp_guns_on(const pp_facts *f) { return f->mode == PPM_SPLIT ? f->guns != 0 : !(f->flags & CP_SESS_NOGUNS); }
+
 /* the rows for these facts; returns their number (0 = the pause row is not offered: no network game and no split screen) */
 static inline int pp_build(const pp_facts *f, pp_text_fn tx, void *u, pp_row *rows)
 {
@@ -108,6 +112,7 @@ static inline int pp_build(const pp_facts *f, pp_text_fn tx, void *u, pp_row *ro
             pp_put(rows, &n, PPA_NONE, 1, nm, NULL);
         }
         pp_put(rows, &n, PPA_DOWNED, f->mode == PPM_GUEST, tx(u, LT_DOWNED), pp_downed_text(f->flags, tx, u, v, sizeof v));
+        pp_put(rows, &n, PPA_GUNS, f->mode == PPM_GUEST, tx(u, LT_GUNS), tx(u, pp_guns_on(f) ? LT_YES : LT_NO));
         pp_put(rows, &n, PPA_INPUT, 0, tx(u, LT_PP_CONTROLS), pp_input_text(f, tx, u));
         if (f->unstuck[0]) pp_put(rows, &n, PPA_NONE, 1, tx(u, LT_US_ROW), f->unstuck);
         if (f->mode == PPM_HOST && f->partner_here) pp_put(rows, &n, PPA_REMOVE, 0, tx(u, LT_KICK), NULL);
@@ -120,6 +125,7 @@ static inline int pp_build(const pp_facts *f, pp_text_fn tx, void *u, pp_row *ro
         pp_put(rows, &n, PPA_INPUT, 0, p1, pp_input_text(f, tx, u));
         if (f->p2_on) pp_put(rows, &n, PPA_NONE, 1, p2, tx(u, LT_PP_PAD));
         pp_put(rows, &n, PPA_LAYOUT, 0, tx(u, LT_PP_LAYOUT), tx(u, f->layout == 1 ? LT_PP_LAYOUT_SBS : LT_PP_LAYOUT_TB));
+        pp_put(rows, &n, PPA_GUNS, 0, tx(u, LT_GUNS), tx(u, pp_guns_on(f) ? LT_YES : LT_NO));
         pp_put(rows, &n, f->p2_on ? PPA_P2_OFF : PPA_P2_ON, 0, tx(u, f->p2_on ? LT_PP_SPLIT_END : LT_PP_SPLIT), NULL);
         pp_put(rows, &n, PPA_BACK, 0, tx(u, LT_BACK), NULL);
     }

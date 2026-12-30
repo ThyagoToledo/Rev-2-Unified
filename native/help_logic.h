@@ -12,7 +12,7 @@ static const char *const hp_titles[HP_PAGES] = {"O que o mod faz", "Teclado", "C
 static const char *const hp_text[HP_PAGES][PN_VISIBLE] = {
     {"Co-op online (Steam ou direto): \"Co-Op\" no menu da campanha",
      "Tela dividida no mesmo PC, também com teclado + 1 controle",
-     "Moira usa armas de fogo na campanha (p2_guns no ini)",
+     "Moira usa armas de fogo (liga e desliga na sala ou na pausa)",
      "Munição e itens: divisão e quantidades ajustáveis no ini",
      "Parceiro caído pode ser reanimado (regra escolhida na sala)",
      "Destravar um personagem preso sem recarregar a fase",

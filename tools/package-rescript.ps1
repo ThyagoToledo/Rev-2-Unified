@@ -1,4 +1,4 @@
-# Gera dist\rev2-unified-<versao>.rescript, o pacote que o REModManager importa (dinput8.dll + licencas + rescript.yaml).
+# Gera dist\rev2-unified-<versao>.rescript, o pacote que o REModManager importa (dinput8.dll + "Rev2 Unified.ini" + licencas + rescript.yaml).
 # A versao e o R2_VERSION de native\r2.h, o mesmo que vai dentro da DLL. Precisa da CLI "rescript" do REModManager no PATH
 # (ou -Rescript <caminho>). Compila com tools\build-dll.ps1 (ZIG / ENET ou -Zig / -Enet), salvo com -Dll.
 # Uso: package-rescript.ps1 [-Tag 0.4.1] [-OutDir dist] [-Dll <dinput8.dll>] [-Rescript <rescript.exe>]
@@ -44,8 +44,11 @@ try {
     Copy-Item -LiteralPath (Join-Path $root "LICENSE") (Join-Path $stage "LICENSE.txt")
     Copy-Item -LiteralPath (Join-Path $root "docs\enet-license.txt") (Join-Path $stage "ENET-LICENSE.txt")
 
+    # O nome e o FT_FILE de native\features_logic.h; o gerenciador mostra os valores true / false como caixas de selecao.
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "rev2-unified.ini") (Join-Path $stage "Rev2 Unified.ini")
+
     $package = Join-Path $dist "rev2-unified-$version.rescript"
-    & $Rescript init $stage --name "Rev2 Unified" --version $version --description "Rev 2 Unified: co-op online da campanha"
+    & $Rescript init $stage --name "Rev2 Unified" --version $version --description "Rev 2 Unified: co-op online da campanha e armas para os personagens secundarios" --config "Rev2 Unified.ini" --config-target plugin
     if ($LASTEXITCODE -ne 0) { throw "rescript init falhou" }
     & $Rescript validate $stage
     if ($LASTEXITCODE -ne 0) { throw "rescript validate falhou" }

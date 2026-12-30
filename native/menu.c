@@ -28,6 +28,7 @@
 #include "pausepanel_logic.h"
 #include "unstuck_logic.h"
 #include "panel_logic.h"
+#include "features_logic.h"
 
 #define THISCALL __attribute__((thiscall))
 #define MLOG(...) r2_log("menu: " __VA_ARGS__)
@@ -173,6 +174,71 @@ static void ini_path(void)
     snprintf(g_ini_path, sizeof g_ini_path, "%s\\rev2_coop.ini", dir);
 }
 
+/* "Rev2 Unified.ini" beside this DLL / .asi (REModManager shows its values as check boxes) */
+static int g_ft_coop = 1, g_ft_guns = -1;
+
+static int ft_path(char *out, size_t size)
+{
+    HMODULE me = NULL;
+    char mod[MAX_PATH];
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(void *)ft_path, &me)) return 0;
+    DWORD n = GetModuleFileNameA(me, mod, sizeof mod);
+    char *cut = n && n < sizeof mod ? strrchr(mod, '\\') : NULL;
+    if (!cut) return 0;
+    *cut = 0;
+    return snprintf(out, size, "%s\\%s", mod, FT_FILE) < (int)size;
+}
+
+static int ft_text(const char *path, char *text, size_t size)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    size_t n = fread(text, 1, size - 1, f);
+    int whole = feof(f);
+    fclose(f);
+    text[n] = 0;
+    return whole;
+}
+
+static void features_load(void)
+{
+    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+    BOOL first = FALSE;
+    if (!InitOnceBeginInitialize(&once, 0, &first, NULL) || !first) return;
+    char path[MAX_PATH + 32], text[4096];
+    if (ft_path(path, sizeof path) && ft_text(path, text, sizeof text)) {
+        g_ft_coop = ft_read(text, FT_COOP) != 0, g_ft_guns = ft_read(text, FT_GUNS);
+        MLOG("%s: co-op %s, support guns %s", path, g_ft_coop ? "on" : "OFF", g_ft_guns < 0 ? "not listed" : g_ft_guns ? "on" : "OFF");
+    }
+    InitOnceComplete(&once, 0, NULL);
+}
+
+int menu_coop_on(void)
+{
+    features_load();
+    return g_ft_coop;
+}
+
+static void guns_store(int on)
+{
+    ft_guns_set(&g_p2_guns, &g_ft_guns, on);
+    MLOG("support guns %s", on ? "on" : "off");
+    if (g_ft_guns < 0) return;
+    char path[MAX_PATH + 32], tmp[MAX_PATH + 40], text[4096], out[4200];
+    int ok = ft_path(path, sizeof path) && ft_text(path, text, sizeof text) && ft_write(text, FT_GUNS, on, out, sizeof out);
+    if (ok) {
+        snprintf(tmp, sizeof tmp, "%s.tmp", path);
+        FILE *f = fopen(tmp, "wb");
+        ok = f != NULL;
+        if (f) {
+            ok = fwrite(out, 1, strlen(out), f) == strlen(out);
+            ok = !fclose(f) && ok;
+        }
+        ok = ok && MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    }
+    if (!ok) MLOG("cannot write %s: the guns choice lasts until the game closes", FT_FILE);
+}
+
 static const char *const char_words[4] = {"claire", "moira", "barry", "natalia"};
 const char *menu_player_name(void) { return g_set.name; }
 int menu_split_keyboard(void) { return g_split_kb; }
@@ -212,8 +278,12 @@ static void settings_load(void)
 {
     settings_defaults(&g_set);
     settings_migrate();
+    features_load();
     FILE *f = g_ini_path[0] ? fopen(g_ini_path, "rb") : NULL;
-    if (!f) return;
+    if (!f) {
+        if (!menu_p2_guns()) g_set.sflags |= (int)CP_SESS_NOGUNS;
+        return;
+    }
     char line[300];
     while (fgets(line, sizeof line, f)) {
         char *nl = strpbrk(line, "\r\n");
@@ -258,11 +328,14 @@ static void settings_load(void)
     fclose(f);
     pn_keys_resolve(g_keys, g_us_vk);
     if (!g_loot_mode) g_set.sflags |= (int)LT_SESS_SHARED;
+    if (!menu_p2_guns()) g_set.sflags |= (int)CP_SESS_NOGUNS;
 }
 
 static void settings_save(const lobby_settings *s)
 {
     g_set = *s;
+    int guns = !(s->sflags & (int)CP_SESS_NOGUNS);
+    if (guns != (menu_p2_guns() != 0)) guns_store(guns);
     if (!g_ini_path[0]) return;
     char tmp[sizeof g_ini_path + 8];
     snprintf(tmp, sizeof tmp, "%s.tmp", g_ini_path);
@@ -297,7 +370,7 @@ static void settings_save(const lobby_settings *s)
     if (!ok || !MoveFileExA(tmp, g_ini_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) MLOG("cannot write %s", g_ini_path);
 }
 
-int menu_p2_guns(void) { return g_p2_guns; }
+int menu_p2_guns(void) { return ft_guns(g_p2_guns, g_ft_guns); }
 int menu_window_key(int k) { return k >= 0 && k < PN_K_COUNT ? g_keys[k] : 0; }
 int menu_shot_key(void) { return g_keys[PN_K_SHOT]; }
 const char *menu_host_address(void) { return g_set.ip; }
@@ -311,6 +384,14 @@ void menu_split_layout_save(int v)
 {
     g_split_layout = v == 1 ? 1 : 0;
     settings_save(&g_set);
+}
+
+static void menu_guns_save(int on)
+{
+    lobby_settings s = g_set;
+    s.sflags = on ? s.sflags & ~(int)CP_SESS_NOGUNS : s.sflags | (int)CP_SESS_NOGUNS;
+    if (g_lobby) lobby_set_settings(g_lobby, &s);
+    settings_save(&s);
 }
 
 /* ------------------------------------------------------------------ game helpers */
@@ -1174,7 +1255,7 @@ static int pp_mode(void)
 static void pp_facts_get(pp_facts *f)
 {
     memset(f, 0, sizeof *f);
-    f->mode = pp_mode(), f->partner_ping = -1, f->input_pref = coop_input_pref(), f->split_kb = coop_splitkb_on(), f->p2_on = split_coop_flag(), f->layout = coop_layout();
+    f->mode = pp_mode(), f->partner_ping = -1, f->input_pref = coop_input_pref(), f->split_kb = coop_splitkb_on(), f->p2_on = split_coop_flag(), f->layout = coop_layout(), f->guns = menu_p2_guns() != 0;
     snprintf(f->version, sizeof f->version, "Resident Evil Revelations 2 Co-op %s", R2_VERSION);
     if (g_us_vk || g_us_pad) {
         char key[8], pad[40];
@@ -1215,7 +1296,7 @@ static void pp_page_restore(void)
 }
 
 /* the model's rows into the page-13 descriptor and the private message texts */
-static int pp_sig(const pp_facts *f) { return (f->flags * 64 + f->partner_here * 32 + f->p2_on * 16 + f->split_kb * 8 + f->input_pref * 2 + f->mode) * 2 + f->layout; }
+static int pp_sig(const pp_facts *f) { return (f->flags * 64 + f->partner_here * 32 + f->p2_on * 16 + f->split_kb * 8 + f->input_pref * 2 + f->mode) * 4 + f->layout * 2 + f->guns; }
 
 static int pp_fill(unsigned cm)
 {
@@ -1322,6 +1403,20 @@ static int pp_row_selected(void *self, unsigned cm, int idx)
         out[0] = 0;
         coop_net_command(c, out, sizeof out);
         MLOG("pause panel: %s -> %s", c, out);
+        pp_refresh(cm, idx);
+        break;
+    }
+    case PPA_GUNS: {
+        int on = !pp_guns_on(&f), ok = f.mode == PPM_SPLIT;
+        if (f.mode == PPM_HOST) {
+            char c[40];
+            snprintf(c, sizeof c, "sflags %d", (int)((unsigned)f.flags ^ CP_SESS_NOGUNS));
+            out[0] = 0;
+            coop_net_command(c, out, sizeof out);
+            ok = !strncmp(out, "session flags now", 17);
+            MLOG("pause panel: support guns -> %s: %s", on ? "on" : "off", out);
+        }
+        if (ok) menu_guns_save(on);
         pp_refresh(cm, idx);
         break;
     }
@@ -1486,6 +1581,8 @@ void menu_install(void)
          g_set.transport ? "direct" : "steam", g_set.port, g_enabled ? "on" : "OFF", g_autoopen);
     if (!g_enabled) return;
 
+    if (!g_ft_coop) goto pause_menu;   /* the campaign menus stay the game's own */
+
     /* 1. the row of the campaign page */
     unsigned rows = rd32(0x13947C8 + 2 * 0x14);
     if (rows == 0x1393D70 && rd32(A_ROW_COOP) == 0x14) {
@@ -1520,6 +1617,7 @@ void menu_install(void)
     } else
         MLOG("vtable of cDemoSessionSelectMenu differs: lobby not hooked");
 
+pause_menu:;
     /* 4. pause menu */
     static const unsigned char b_vis[] = {0x83, 0xEC, 0x7C, 0x53, 0x55};
     static const unsigned char b_sel[] = {0x53, 0x56, 0x57, 0x8B, 0xF9};

@@ -44,7 +44,7 @@ const lobby_stock lobby_stock_ids[LT_COUNT] = {
     [LT_US_DONE] = {-1, 0}, [LT_US_MOVED] = {-1, 0}, [LT_US_NOPARTNER] = {-1, 0}, [LT_US_DEAD] = {-1, 0}, [LT_US_GRAB] = {-1, 0}, [LT_US_SCENE] = {-1, 0}, [LT_US_BUSY] = {-1, 0}, [LT_US_WAIT] = {-1, 0}, [LT_US_ROW] = {-1, 0},
     [LT_PP_ROW] = {-1, 0}, [LT_PP_ROW_HELP] = {-1, 0}, [LT_PP_OFF] = {-1, 0}, [LT_PP_NOLIMIT] = {-1, 0}, [LT_PP_SECS] = {-1, 0}, [LT_PP_CONTROLS] = {-1, 0}, [LT_PP_AUTO] = {-1, 0},
     [LT_PP_KBM] = {-1, 0}, [LT_PP_PAD] = {-1, 0}, [LT_PP_SPLIT] = {6, 59}, [LT_PP_SPLIT_END] = {6, 119},
-    [LT_PP_LAYOUT] = {-1, 0}, [LT_PP_LAYOUT_TB] = {-1, 0}, [LT_PP_LAYOUT_SBS] = {-1, 0},
+    [LT_GUNS] = {-1, 0}, [LT_PP_LAYOUT] = {-1, 0}, [LT_PP_LAYOUT_TB] = {-1, 0}, [LT_PP_LAYOUT_SBS] = {-1, 0},
 };
 
 const char *const lobby_lang_names[12] = {"English", "French", "Italian", "German", "Spanish", "Russian", "Polish", "Portuguese (Brazil)", "Japanese", "Korean",
@@ -449,6 +449,7 @@ static const char *const T[LT_COUNT][12] = {
     [LT_PP_KBM] = {"Keyboard + mouse", "Clavier + souris", "Tastiera + mouse", "Tastatur + Maus", "Teclado + ratón", "Клавиатура + мышь", "Klawiatura + mysz", "Teclado + mouse", "キーボード＋マウス", "키보드 + 마우스", "键盘 + 鼠标", "鍵盤 + 滑鼠"},
     [LT_PP_PAD] = {"Gamepad", "Manette", "Gamepad", "Gamepad", "Mando", "Геймпад", "Kontroler", "Controle", "ゲームパッド", "게임패드", "控制器", "手把"},
     [LT_PP_SPLIT] = {"Split Screen", "Écran partagé", "Schermo diviso", "Splitscreen", "Pantalla dividida", "Разделённый экран", "Podzielony ekran", "Tela dividida", "画面分割", "화면 분할", "分屏", "分割畫面"},
+    [LT_GUNS] = {"Support character guns", "Armes du soutien", "Armi del supporto", "Waffen für Begleiter", "Armas de los secundarios", "Оружие напарников", "Broń postaci wsparcia", "Armas dos secundários", "サポートキャラの銃", "지원 캐릭터 총기", "支援角色枪械", "支援角色槍械"},
     [LT_PP_LAYOUT] = {"Split layout", "Disposition", "Disposizione", "Splitscreen-Layout", "Disposición", "Раскладка экрана", "Układ ekranu", "Layout da tela", "分割レイアウト", "분할 배치", "分屏布局", "分割畫面配置"},
     [LT_PP_LAYOUT_TB] = {"Top and bottom", "Haut et bas", "Alto e basso", "Oben und unten", "Arriba y abajo", "Сверху и снизу", "Góra i dół", "Em cima e embaixo", "上下", "위아래", "上下", "上下"},
     [LT_PP_LAYOUT_SBS] = {"Side by side", "Côte à côte", "Affiancati", "Nebeneinander", "Lado a lado", "Слева и справа", "Obok siebie", "Lado a lado", "左右", "좌우", "左右", "左右"},

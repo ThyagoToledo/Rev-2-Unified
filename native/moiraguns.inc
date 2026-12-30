@@ -1,4 +1,4 @@
-/* moiraguns.inc: Moira's campaign firearms (p2_guns >= 1; 0 patches and does nothing). Rules: moiraguns_logic.h.
+/* moiraguns.inc: Moira's campaign firearms (p2_guns >= 1; 0 patches nothing; switched in the co-op room and the pause menu). Rules: moiraguns_logic.h.
  * Included by story.inc; online only the PC whose own human is Moira grants (the owner's inventory is the one that counts, invmirror_logic.h),
  * the other PC gets the gun through the ordinary GRANT and equipment replay. Offline (solo / split screen) she gets it whoever controls her,
  * and nothing is sent. The game's own weapon keys / wheel pick among her guns; F9 or R3 + d-pad up: flashlight <-> the last gun used. */
@@ -32,11 +32,20 @@ static unsigned mg_char(unsigned p)
 
 static int mg_online(void) { return g_cs && cs_active(g_cs); }
 
+static int mg_guns_on(void)
+{
+    cp_session ss;
+    memset(&ss, 0, sizeof ss);
+    int on = mg_online();
+    if (on) cs_session_get(g_cs, &ss);
+    return mg_allowed(on, ss.flags, menu_p2_guns());
+}
+
 /* campaign with Claire and Moira: never Raid (FUN_00887910) or Barry's part */
-static int mg_pair(int *moira, int *claire)
+static int mg_who(int *moira, int *claire)
 {
     int online = mg_online(), net = g_my_slot >= 0 && g_rem_slot >= 0 && g_rem_slot != g_my_slot;
-    if (!mg_may_run(menu_p2_guns(), online, net)) return 0;
+    if (!mg_may_run(1, online, net)) return 0;
     int a = online ? g_my_slot : 0, b = online ? g_rem_slot : 1;
     unsigned gm = rd32(0x157AE00), pa = player_obj(a), pb = player_obj(b);
     if (!gm || !pa || !pb) return 0;
@@ -47,6 +56,8 @@ static int mg_pair(int *moira, int *claire)
     *moira = m ? b : a, *claire = m ? a : b;
     return 1;
 }
+
+static int mg_pair(int *moira, int *claire) { return mg_guns_on() && mg_who(moira, claire); }
 
 /* the sInventory index: the session's slot online (as before), the player's role (+0x790C) offline */
 static int mg_inv_no(unsigned p, int slot) { return mg_online() ? slot : (int)(rd32(p + 0x790C) & 0xFF); }
@@ -120,7 +131,7 @@ static void mg_install(int *ok)
     /* call sites in weapon_fire, weapon_ready_begin, weapon_ready_loop, weapon_reload and the draw after an action (0x6C75E1) */
     static const unsigned site[5] = {0x6CB247u, 0x6CBB6Au, 0x6CBEF1u, 0x6CC1BAu, 0x6C75E1u};
     if (g_mg_hooked) { *ok += 5; return; }
-    if (!menu_p2_guns() || g_mg_tried) return;
+    if (!mg_guns_on() || g_mg_tried) return;
     g_mg_tried = 1;
     for (int i = 0; i < 5; i++) {
         unsigned char cur[5] = {0};
@@ -369,15 +380,38 @@ static void mg_follow(unsigned p, int inv, int online, int human, int scene)
     if (hand == MG_HAND_SLOT1 && mg_category(held)) g_mg_last = held;
 }
 
+/* story_equip needs none of the patches, so a save made with a gun in her hand is put right as well */
+static void mg_off_tick(unsigned p, int inv, int human, int scene)
+{
+    static unsigned t, logs;
+    unsigned now = GetTickCount(), held = equipped_item(p, 1);
+    if (now - t < 500) return;
+    t = now;
+    const char *no = mg_refusal(1, game_paused(), scene, (rd32(p + 0x78E8) & 4u) != 0);
+    if (!mg_off_restore(0, mg_category(held) != 0, scene, no != NULL)) return;
+    int ok = mg_light_back(p, inv);
+    if (logs++ < 40) r2_log(MG_LOG "switched off: %04x out of slot 1 (%s), %s", held, human ? "the player's" : "the AI's", ok ? "flashlight back" : "the flashlight did not return");
+}
+
 static void mg_tick(int scene)
 {
     int moira_slot, claire_slot;
-    if (!g_mg_hooked || !mg_pair(&moira_slot, &claire_slot)) return;
+    if (!mg_who(&moira_slot, &claire_slot)) return;
+    int on = mg_guns_on();
+    if (on && !g_mg_hooked) {   /* switched on after the hooks were installed */
+        int n = 0;
+        mg_install(&n);
+    }
+    if (on && !g_mg_hooked) return;
     unsigned p = player_obj(moira_slot), q = player_obj(claire_slot), now = GetTickCount();
     int online = mg_online();
     if (online && (moira_slot != g_my_slot || rd32(p + 0x7920) != 0)) return;   /* only her own PC */
     int inv = mg_inv_no(p, moira_slot), human = online || mg_human(rd32(p + 0x7920));
     if (p != g_mg_owner) g_mg_owner = p, g_mg_blocked = 0, g_mg_light = 0, g_mg_pend.item = 0, g_mg_last = g_mg_had = g_mg_back = 0, g_mg_was_human = human;   /* a new level / retry */
+    if (!on) {
+        mg_off_tick(p, inv, human, scene);
+        return;
+    }
     mg_state_log(p);
     mg_follow(p, inv, online, human, scene);
     int two = !online && human && mg_human(rd32(q + 0x7920));
@@ -416,7 +450,7 @@ static void mg_tick(int scene)
 /* per frame (coop_game_frame): without a session the world hooks are not installed, so the patch and the tick come from here */
 static void mg_frame(void)
 {
-    if (mg_online() || !menu_p2_guns() || !r2_text_decrypted()) return;
+    if (mg_online() || !r2_text_decrypted()) return;
     int ok = 0;
     mg_install(&ok);
     if (game_in_episode()) mg_tick(w_demo_running() || sc_playing(0xFFFFFFFFu) || game_paused());

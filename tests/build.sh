@@ -120,10 +120,12 @@ if ./build/test_coopsave_pre031.exe > build/test_coopsave_pre031.txt; then echo 
 # Moira firearms (native/moiraguns_logic.h): built as today (never armed) and with the stock slot 1 rule (aim leaves the flashlight) the checks have to fail
 "$ZIG" cc $CF -o build/test_moiraguns.exe test_moiraguns.c
 if ./build/test_moiraguns.exe > build/test_moiraguns.txt; then tail -1 build/test_moiraguns.txt; else grep "^FAIL" build/test_moiraguns.txt; echo "FAIL: test_moiraguns"; exit 1; fi
-for m in ARMED LIGHT OFFLINE CYCLE KEEP DIRECT WHEEL RESTORE STARTER ZKEY; do
+for m in ARMED LIGHT OFFLINE CYCLE KEEP DIRECT WHEEL RESTORE STARTER ZKEY SWITCH; do
     "$ZIG" cc $CF -DMG_MODEL_BEFORE_$m -o build/test_moiraguns_pre.exe test_moiraguns.c
     if ./build/test_moiraguns_pre.exe > build/test_moiraguns_pre.txt; then echo "FAIL: test_moiraguns passes on the model before $m"; exit 1; fi
 done
+"$ZIG" cc $CF -o build/test_features.exe test_features.c
+if ./build/test_features.exe ../tools/rev2-unified.ini > build/test_features.txt; then tail -1 build/test_features.txt; else grep "^FAIL" build/test_features.txt; echo "FAIL: test_features"; exit 1; fi
 "$ZIG" cc $CF -o build/test_loot.exe test_loot.c
 if ./build/test_loot.exe > build/test_loot.txt; then tail -1 build/test_loot.txt; else grep "^FAIL" build/test_loot.txt; echo "FAIL: test_loot"; exit 1; fi
 "$ZIG" cc $CF -DLT_MODEL_BEFORE_SHARE -o build/test_loot_pre.exe test_loot.c

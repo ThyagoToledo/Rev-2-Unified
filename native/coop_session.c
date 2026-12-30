@@ -1166,13 +1166,13 @@ int cs_set_session(cs_t *s, const cp_session *ss)
     return ok;
 }
 
-/* 0.3.4 (pause menu): the host changes the downed / revive rule (flags bits 0..2) while the game runs; guests apply CP_SESSION in any phase. 1 = done */
+/* 0.3.4 (pause menu): the host changes the downed / revive rule (flags bits 0..2) or the support guns (CP_SESS_NOGUNS) while the game runs; guests apply CP_SESSION in any phase. 1 = done */
 int cs_set_flags_live(cs_t *s, int flags)
 {
     int ok = 0;
     EnterCriticalSection(&s->lock);
     if (s->role == CN_ROLE_HOST && (s->phase == CP_PHASE_LOADING || s->phase == CP_PHASE_PLAYING)) {
-        s->session.flags = (uint8_t)((s->session.flags & ~7u) | ((unsigned)flags & 7u));
+        s->session.flags = (uint8_t)((s->session.flags & ~(7u | CP_SESS_NOGUNS)) | ((unsigned)flags & (7u | CP_SESS_NOGUNS)));
         cp_msg m;
         memset(&m, 0, sizeof m);
         m.type = CP_SESSION, m.u.session = s->session;

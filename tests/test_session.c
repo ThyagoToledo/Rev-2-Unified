@@ -191,6 +191,14 @@ static void test_handshake_lobby_start(void)
         cs_session_get(c.s, &s1);
         CHECK((s1.flags & 7u) == 0 && (cs_session_get(h.s, &s0), (s0.flags & 7u) == 0));
         CHECK(c.count[CS_N_SESSION] >= 3);
+        CHECK(!cs_set_flags_live(c.s, (int)CP_SESS_NOGUNS) && cs_set_flags_live(h.s, (int)(1u | CP_SESS_NOGUNS)));   /* the support guns, switched in the pause menu */
+        step(60);
+        cs_session_get(c.s, &s1);
+        CHECK((s1.flags & CP_SESS_NOGUNS) && (s1.flags & 7u) == 1u);
+        CHECK(cs_set_flags_live(h.s, (int)before_other));
+        step(60);
+        cs_session_get(c.s, &s1);
+        CHECK(s1.flags == before_other);
     }
 
     /* heartbeats give an RTT (sim delay 0 -> 0..10 ms) */

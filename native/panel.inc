@@ -116,7 +116,7 @@ static int pn_check(const pn_item *it, unsigned p, int slot)
     int inv = mg_inv_no(p, slot);
     if (!inv_personal(inv)) return PN_R_NO_TARGET;
     if (!pn_alive((int)rd32(p + 0x1A08), rd32(p + 0x1A54))) return PN_R_DEAD;
-    return pn_refuse(it, mg_char(p), menu_p2_guns(), inv_find(inv, it->id) >= 0, pn_free_gun_slots(inv));
+    return pn_refuse(it, mg_char(p), mg_guns_on(), inv_find(inv, it->id) >= 0, pn_free_gun_slots(inv));
 }
 
 static int pn_put(const pn_item *it, unsigned p, int slot)
