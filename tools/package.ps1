@@ -3,21 +3,18 @@
 #                                                            known rerev2.exe builds = native\exe_variants.h, the proxy's own table)
 #   files\                                                   what goes into the game folder (dinput8.dll = the mod's proxy, coop\coop-launcher.ps1 behind the
 #                                                            shortcut, coop\coop-installer.ps1 + coop-texts.ps1 for the uninstaller, coop\version.txt,
-#                                                            coop\collect-logs.ps1 + coop\log-profiles\*.psd1 + coop\Collect logs.bat: the bug-report
-#                                                            collector every co-op mod of the workspace shares, <workspace>\tools\log-collector)
+#                                                            coop\collect-logs.ps1 + coop\Collect logs.bat: the bug-report collector)
 #   README-COOP.txt (docs\release-readme.txt with @VERSION@ filled in), LICENSE.txt, ENET-LICENSE.txt (docs\enet-license.txt: ENet 1.3.18 is built into the DLL)
 # Run native\build.sh first. The developer tools (console, test hooks) are inside the DLL but do nothing without their environment variables. The package sets no
 # environment variable of its own and the shortcut's launcher sets none (REV2_ACHBLOCK and the other lab switches stay unset).
-# Usage: package.ps1 -Version 0.1.0 [-Exe] [-Dist <folder>] [-Dll <dinput8.dll>] [-LogCollector <folder>] [-AnyDllVersion]
+# Usage: package.ps1 -Version 0.1.0 [-Exe] [-Dist <folder>] [-Dll <dinput8.dll>] [-AnyDllVersion]
 # -Dll: the DLL to ship (default native\build\dinput8.dll; `OUT=build-x/dinput8.dll sh native/build.sh` builds one elsewhere). Its R2_VERSION (native\r2.h, a string
 # of its own in the DLL) must be -Version: coop\version.txt is what the launcher compares, the DLL's version is what the log says. -AnyDllVersion: skip that (tests,
 # dry runs of a coming version).
-# -LogCollector: the log collector's folder for a clone placed elsewhere (default <workspace>\tools\log-collector: the first tools\log-collector above the repository,
-# three levels above mod\, four above a worktree in work\).
 # -Exe also builds dist\revelations2-coop-setup-<version>.exe: a single-file installer that carries this zip (an ADDITIONAL release asset; the zip stays the one the
 # shortcut's launcher updates from: the launcher takes the first asset matching revelations2-coop-*.zip). Made by <workspace>\tools\mkinstaller (-Mkinstaller <folder>
 # for a clone placed elsewhere); the exe is unsigned. -Dist: write to that folder instead of dist\ (tests).
-param([Parameter(Mandatory)] [string] $Version, [switch] $Exe, [string] $Mkinstaller = "", [string] $Dist = "", [string] $Dll = "", [string] $LogCollector = "",
+param([Parameter(Mandatory)] [string] $Version, [switch] $Exe, [string] $Mkinstaller = "", [string] $Dist = "", [string] $Dll = "",
       [switch] $AnyDllVersion)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
@@ -62,21 +59,8 @@ $readme = Get-Content -LiteralPath (Join-Path $root "docs\release-readme.txt") -
 if (-not $readme.Contains("@VERSION@")) { throw "docs\release-readme.txt has no @VERSION@ (its first line names the version)" }
 $readme = $readme.Replace("@VERSION@", $Version)
 Set-Content -Path (Join-Path $files "coop\README.txt") -Value $readme -Encoding ASCII -NoNewline
-# The bug-report collector, one for every co-op mod of the workspace (<workspace>\tools\log-collector: collect-logs.ps1 + a profile per game) and a double-clickable
-# start for it: <game>\coop\Collect logs.bat -> one zip on the desktop. Every profile goes along (collect-logs.ps1 -All also takes the other co-op mods found on the
-# PC); the .bat names this mod's.
-$lc = if ($LogCollector) { $LogCollector } else { Workspace-Tool "log-collector" }
-$lcScript = Join-Path $lc "collect-logs.ps1"
-$lcProfile = Join-Path $lc "profiles\revelations2.psd1"
-if ((Test-Path -LiteralPath $lcScript) -and (Test-Path -LiteralPath $lcProfile)) {
-    Copy-Item -LiteralPath $lcScript (Join-Path $files "coop\collect-logs.ps1")
-    New-Item -ItemType Directory -Force (Join-Path $files "coop\log-profiles") | Out-Null
-    Get-ChildItem -LiteralPath (Join-Path $lc "profiles") -Filter "*.psd1" -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName (Join-Path $files "coop\log-profiles\$($_.Name)") }
-    [IO.File]::WriteAllText((Join-Path $files "coop\Collect logs.bat"),
-        "@powershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0collect-logs.ps1`" -Mod revelations2`r`n", (New-Object Text.ASCIIEncoding))
-} else {
-    Write-Host "info: optional log-collector not found ($lc); packaging without Collect logs.bat"
-}
+# The bug-report collector: <game>\coop\Collect logs.bat -> one zip on the desktop.
+foreach ($name in "collect-logs.ps1", "Collect logs.bat") { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) (Join-Path $files "coop\$name") }
 # Every file of the payload: the installer checks the folder it got against it before touching the game (a launcher started twice once deleted the extracted
 # files under the first one's installer in another mod of this workspace, which then installed half of them and removed the rest as old).
 $list = Get-ChildItem $files -Recurse -File | ForEach-Object { $_.FullName.Substring($files.Length + 1) }
