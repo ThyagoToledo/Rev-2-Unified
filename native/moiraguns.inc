@@ -112,6 +112,7 @@ static __attribute__((thiscall)) void h_tohand(void *self, unsigned obj, unsigne
 
 static __attribute__((naked)) void mg_wheel_stub(void);
 static void ng_install(void);
+static void bn_install(void);
 
 static int mg_patch_call(unsigned site, unsigned expect, void *hook)
 {
@@ -158,6 +159,7 @@ static void mg_install(int *ok)
     if (!mg_patch_call(MG_WHEEL_SITE, MG_SUPPORT_FN, (void *)mg_wheel_stub))
         r2_log(MG_LOG "bytes at %08x are not the expected ones: the weapon keys stay off for her", MG_WHEEL_SITE);
     ng_install();
+    bn_install();
     g_mg_hooked = 1, *ok += 5;
     r2_log(MG_LOG "on: weapon keys / wheel, and flashlight <-> gun with F9 or right stick click + d-pad up");
 }
@@ -173,6 +175,7 @@ static void mg_read(int slot, mg_inv_t *inv)
 }
 
 #include "natguns.inc"
+#include "bench.inc"
 
 static void mg_give_starter(unsigned p, int inv, int cat, const mg_inv_t *before)
 {

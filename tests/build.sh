@@ -131,6 +131,13 @@ for m in ARMED KEEP KEY2; do
     "$ZIG" cc $CF -DNG_MODEL_BEFORE_$m -o build/test_natguns_pre.exe test_natguns.c
     if ./build/test_natguns_pre.exe > build/test_natguns_pre.txt; then echo "FAIL: test_natguns passes on the model before $m"; exit 1; fi
 done
+# weapon bench of the support characters (native/bench_logic.h): with the stock refusal and with the stock pause the checks have to fail
+"$ZIG" cc $CF -o build/test_bench.exe test_bench.c
+if ./build/test_bench.exe > build/test_bench.txt; then tail -1 build/test_bench.txt; else grep "^FAIL" build/test_bench.txt; echo "FAIL: test_bench"; exit 1; fi
+for m in USE PAUSE; do
+    "$ZIG" cc $CF -DBN_MODEL_BEFORE_$m -o build/test_bench_pre.exe test_bench.c
+    if ./build/test_bench_pre.exe > build/test_bench_pre.txt; then echo "FAIL: test_bench passes on the model before $m"; exit 1; fi
+done
 "$ZIG" cc $CF -o build/test_features.exe test_features.c
 if ./build/test_features.exe ../tools/rev2-unified.ini > build/test_features.txt; then tail -1 build/test_features.txt; else grep "^FAIL" build/test_features.txt; echo "FAIL: test_features"; exit 1; fi
 "$ZIG" cc $CF -o build/test_loot.exe test_loot.c
