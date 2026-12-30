@@ -85,8 +85,12 @@ Install
 3. In the game choose Campaign, then "Co-Op Play". Both players need the same version of the mod: a player with another version is refused and told so.
 If you had an earlier version (0.1.0 to 0.3.3): the shortcut updates it to this version by itself at the next start. Both PCs need the same version.
 
+Settings file: "Rev2 Unified.ini" in the game folder (edit it with the game closed; true / false). coop=true: the co-op. secondary_weapons=true: firearms
+for Moira and Natalia (also a row in the room and in the pause menu). support_healing=true: Moira and Natalia recover health by themselves, as in the game;
+false: only with herbs. In a co-op session the host's choice of the last two counts. An update or reinstall keeps your file as it is.
+
 Remove: run "Uninstall Co-op.bat" in the game folder (or the installer again and choose "Remove co-op"). It deletes what it installed (also the mod's log
-files next to rerev2.exe), puts the backed-up files back and removes the shortcuts. Your saves are not touched: the game's own save stays where Steam keeps
+files next to rerev2.exe and the "Rev2 Unified.ini" it installed), puts the backed-up files back and removes the shortcuts. Your saves are not touched: the game's own save stays where Steam keeps
 it, and the co-op save and the settings file stay in %LOCALAPPDATA%\CAPCOM\RESIDENT EVIL REVELATIONS2 (rev2_coop_save_<number>.dat and .rec, rev2_coop.ini;
 delete them by hand if you want them gone); screenshots you took with the mod stay in rev2_coop\shots.
 

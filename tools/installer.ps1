@@ -657,6 +657,11 @@ function Do-Install($g, [switch] $Accept) {
         if ($rel -eq "coop\version.txt") { $versionFile = $item; $files.Add($rel); continue }
         $dst = Join-Path $g $rel
         Ui-Progress (3 + 70 * $i / $all.Count) $rel
+        # (the player's choices: a file that is there stays as it is, and is removed later only if an install of ours made it)
+        if ($rel -eq "Rev2 Unified.ini" -and (Test-Path -LiteralPath $dst)) {
+            if ($old.files -contains $rel) { $files.Add($rel) }
+            continue
+        }
         # A file of someone else's that we replace (another dinput8.dll: an ASI loader, a graphics fix): keep the original once (our own DLL of an earlier version is not one).
         if ((Test-Path -LiteralPath $dst) -and ($old.files -notcontains $rel) -and ($backups -notcontains $rel) -and -not $rel.StartsWith("coop\") -and
             -not (Is-CoopDll $dst)) {

@@ -121,7 +121,7 @@
 | **Meu save original corre risco?** | Nao. Durante sessoes co-op o mod isola o progresso em arquivos `rev2_coop_save_*` separados e nunca sobrescreve o `DATA0.DAT` da campanha solo. |
 | **Funciona junto com FusionFix / mods ASI?** | Sim. Se o instalador detectar outro `dinput8.dll` (Ultimate ASI Loader), ele move automaticamente uma copia para `winmm.dll` mantendo seus plugins ativos. |
 | **Meu personagem travou no lugar, e o jogo continua rodando** | Segure `F8` (ou `LB+RB+R3`) por 1 segundo para ele voltar ao estado parado; continue ate 3 segundos para ir ate o parceiro. Cada PC destrava so o proprio personagem. Nao funciona morto, caido, agarrado por inimigo vivo ou durante uma cena em andamento (uma cena presa ha mais de 1 minuto, com o parceiro ja jogando, e aceita). |
-| **As armas da Moira ja vem ligadas?** | Sim. Para desligar: linha "Armas dos secundarios" na sala do co-op ou no menu de pausa da campanha, ou a caixa `secondary_weapons` no REModManager. Em sessao vale a escolha do anfitriao. A Natalia ainda nao recebe armas. |
+| **As armas da Moira ja vem ligadas?** | Sim. Para desligar: linha "Armas dos secundarios" na sala do co-op ou no menu de pausa da campanha, ou a caixa `secondary_weapons` no REModManager. Em sessao vale a escolha do anfitriao. A Natalia tambem recebe, ao lado do Barry. |
 
 ---
 

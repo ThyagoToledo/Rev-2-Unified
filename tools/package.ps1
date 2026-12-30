@@ -1,7 +1,7 @@
 ﻿# Build the release archive dist\revelations2-coop-<version>.zip:
 #   Install Co-op.bat + coop-installer.ps1 + coop-texts.ps1 + exe-variants.h   the installer (backs up what it replaces, uninstalls; 12 languages; the table of
 #                                                            known rerev2.exe builds = native\exe_variants.h, the proxy's own table)
-#   files\                                                   what goes into the game folder (dinput8.dll = the mod's proxy, coop\coop-launcher.ps1 behind the
+#   files\                                                   what goes into the game folder (dinput8.dll = the mod's proxy, Rev2 Unified.ini, coop\coop-launcher.ps1 behind the
 #                                                            shortcut, coop\coop-installer.ps1 + coop-texts.ps1 for the uninstaller, coop\version.txt,
 #                                                            coop\collect-logs.ps1 + coop\Collect logs.bat: the bug-report collector)
 #   README-COOP.txt (docs\release-readme.txt with @VERSION@ filled in), LICENSE.txt, ENET-LICENSE.txt (docs\enet-license.txt: ENet 1.3.18 is built into the DLL)
@@ -59,6 +59,8 @@ $readme = Get-Content -LiteralPath (Join-Path $root "docs\release-readme.txt") -
 if (-not $readme.Contains("@VERSION@")) { throw "docs\release-readme.txt has no @VERSION@ (its first line names the version)" }
 $readme = $readme.Replace("@VERSION@", $Version)
 Set-Content -Path (Join-Path $files "coop\README.txt") -Value $readme -Encoding ASCII -NoNewline
+# The parts of the mod that can be switched off, read by the DLL beside itself (FT_FILE of native\features_logic.h).
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "rev2-unified.ini") (Join-Path $files "Rev2 Unified.ini")
 # The bug-report collector: <game>\coop\Collect logs.bat -> one zip on the desktop.
 foreach ($name in "collect-logs.ps1", "Collect logs.bat") { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) (Join-Path $files "coop\$name") }
 # Every file of the payload: the installer checks the folder it got against it before touching the game (a launcher started twice once deleted the extracted
