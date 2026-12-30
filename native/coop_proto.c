@@ -56,7 +56,7 @@ static float rf(R *r)
     uint32_t u = r32(r);
     float f;
     memcpy(&f, &u, 4);
-    if (!(f == f)) f = 0;
+    if ((u & 0x7F800000u) == 0x7F800000u) f = 0;   /* neither a NaN nor an infinity may reach the game */
     return f;
 }
 static void rbytes(R *r, void *b, size_t n)

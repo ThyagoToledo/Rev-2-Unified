@@ -218,14 +218,14 @@ int main(void)
         if (strcmp(h, want_hello)) printf("hello vector: %s\n", h);
     }
 
-    /* 3. quantisation: yaw wraps, NaN becomes 0, huge values clamp */
+    /* 3. quantisation: yaw wraps, NaN and infinity become 0, huge values clamp */
     {
         cp_msg m;
         memset(&m, 0, sizeof m);
         m.type = CP_STATE;
         m.u.state.yaw = 7.0f;   /* 7 rad = 0.7168 rad */
         m.u.state.aim = 1e9f;
-        m.u.state.pos[0] = NAN;
+        m.u.state.pos[0] = NAN, m.u.state.pos[1] = INFINITY, m.u.state.pos[2] = -INFINITY;
         m.u.state.aimv[0] = 9.0f;
         m.u.state.action = 0x80000000u;
         uint8_t b[64];
@@ -233,7 +233,7 @@ int main(void)
         CHECK(len == 60 && cp_decode(b, len, &dec));
         CHECK(fabsf(dec.u.state.yaw - (7.0f - 6.2831853f)) < 0.001f);
         CHECK(dec.u.state.aim == 327.67f);
-        CHECK(dec.u.state.pos[0] == 0.0f);
+        CHECK(dec.u.state.pos[0] == 0.0f && dec.u.state.pos[1] == 0.0f && dec.u.state.pos[2] == 0.0f);
         CHECK(dec.u.state.aimv[0] > 1.99f && dec.u.state.aimv[0] < 2.0f);
         CHECK(dec.u.state.action == 0x80000000u);
         m.u.state.action = 0xFFFF;

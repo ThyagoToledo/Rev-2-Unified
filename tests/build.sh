@@ -37,6 +37,17 @@ if ./build/test_session_prefollow.exe > build/test_session_prefollow.txt; then e
 if ./build/test_wrec_prio.exe > build/test_wrec_prio.txt; then tail -1 build/test_wrec_prio.txt; else grep "^FAIL" build/test_wrec_prio.txt; echo "FAIL: test_wrec_prio"; exit 1; fi
 "$ZIG" cc $CF -DWREC_MODEL_BEFORE_REPEAT -o build/test_wrec_prio_pre.exe test_wrec_prio.c
 if ./build/test_wrec_prio_pre.exe > build/test_wrec_prio_pre.txt; then echo "FAIL: test_wrec_prio passes on the model before the repeats"; exit 1; fi
+# the queue of the world events (evq.h) and the glide of the enemies (wrec_glide.h): each check has to fail on the model before it
+"$ZIG" cc $CF -o build/test_evq.exe test_evq.c
+if ./build/test_evq.exe > build/test_evq.txt; then tail -1 build/test_evq.txt; else grep "^FAIL" build/test_evq.txt; echo "FAIL: test_evq"; exit 1; fi
+"$ZIG" cc $CF -DEVQ_MODEL_BEFORE -o build/test_evq_pre.exe test_evq.c
+if ./build/test_evq_pre.exe > build/test_evq_pre.txt; then echo "FAIL: test_evq passes on the model with 32 places"; exit 1; fi
+"$ZIG" cc $CF -o build/test_wrec_glide.exe test_wrec_glide.c
+if ./build/test_wrec_glide.exe > build/test_wrec_glide.txt; then tail -1 build/test_wrec_glide.txt; else grep "^FAIL" build/test_wrec_glide.txt; echo "FAIL: test_wrec_glide"; exit 1; fi
+"$ZIG" cc $CF -DWG_MODEL_BEFORE -o build/test_wrec_glide_pre.exe test_wrec_glide.c
+if ./build/test_wrec_glide_pre.exe > build/test_wrec_glide_pre.txt; then echo "FAIL: test_wrec_glide passes on the model with the fixed glide"; exit 1; fi
+"$ZIG" cc $CF -o build/test_steam_rel.exe test_steam_rel.c
+if ./build/test_steam_rel.exe > build/test_steam_rel.txt; then tail -1 build/test_steam_rel.txt; else grep "^FAIL" build/test_steam_rel.txt; echo "FAIL: test_steam_rel"; exit 1; fi
 "$ZIG" cc $CF -o build/test_glide.exe test_glide.c
 if ./build/test_glide.exe > build/test_glide.txt; then tail -1 build/test_glide.txt; else grep "^FAIL" build/test_glide.txt; echo "FAIL: test_glide"; exit 1; fi
 "$ZIG" cc $CF -DGL_MODEL_BEFORE -o build/test_glide_pre.exe test_glide.c
@@ -49,6 +60,8 @@ if ./build/test_glide_prewin.exe > build/test_glide_prewin.txt; then echo "FAIL:
 # steamgap over the Steam backend (mock universe): the same pattern through the Steam receive loop; the suite must pass and the pre-fix model must fail
 if ./build/test_steam.exe > build/test_steam.txt; then tail -1 build/test_steam.txt; else grep "^FAIL" build/test_steam.txt; tail -1 build/test_steam.txt; echo "FAIL: test_steam"; exit 1; fi
 "$ZIG" cc $CF -DR2_MODEL_BEFORE_STEAMGAP -I"$ENET/include" -o build/test_steam_pregap.exe test_steam.c steam_mock.c ../native/coop_proto.c ../native/coop_net.c ../native/coop_steam.c ../native/coop_steam_real.c ../native/coop_session.c "$@" -lws2_32 -lwinmm
+"$ZIG" cc $CF -DCST_MODEL_BEFORE_RESUME -I"$ENET/include" -o build/test_steam_preresume.exe test_steam.c steam_mock.c ../native/coop_proto.c ../native/coop_net.c ../native/coop_steam.c ../native/coop_steam_real.c ../native/coop_session.c "$@" -lws2_32 -lwinmm
+if ./build/test_steam_preresume.exe > build/test_steam_preresume.txt; then echo "FAIL: test_steam passes on the model that loses the events of a renewed session"; exit 1; fi
 if ./build/test_steam_pregap.exe > build/test_steam_pregap.txt; then echo "FAIL: test_steam passes on the model before the steamgap fix"; exit 1; fi
 "$ZIG" cc $CF -I"$ENET/include" -o build/coop_bot.exe coop_bot.c ../native/coop_proto.c ../native/coop_net.c ../native/coop_steam.c ../native/coop_steam_real.c ../native/coop_session.c "$@" -lws2_32 -lwinmm
 "$ZIG" cc $CF -I"$ENET/include" -o build/test_lobby.exe test_lobby.c ../native/lobby.c ../native/lobby_text.c ../native/coop_proto.c ../native/coop_net.c ../native/coop_steam.c ../native/coop_steam_real.c ../native/coop_session.c "$@" -lws2_32 -lwinmm

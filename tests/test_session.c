@@ -943,6 +943,35 @@ static void test_leave_reconnect_hostloss(void)
     cs_free(c4.s);
 }
 
+/* the port is open to anybody who finds it: a packet far above our own 512 bytes is refused, and the link goes on */
+static void test_enet_packet_limit(void)
+{
+    printf("-- ENet on loopback: an oversized packet is refused\n");
+    static uint8_t big[8192];
+    char err[200];
+    cn_t *h = cn_new(), *c = cn_new();
+    int port = 20000 + (int)(GetCurrentProcessId() / 4 % 8000);   /* the builds of this suite may run side by side */
+    char to[40];
+    snprintf(to, sizeof to, "127.0.0.1:%d", port);
+    int up = cn_host(h, "enet", port, 1, 1, err, sizeof err) && cn_join(c, "enet", to, 1, err, sizeof err);
+    if (!up) printf("%s\n", err);
+    CHECK(up);
+    for (int i = 0; i < 300 && !cn_connected(c, 0); i++) Sleep(10);
+    CHECK(cn_connected(c, 0));
+    cn_send(c, 0, CP_CH_CONTROL, 1, "ok", 2);
+    Sleep(200);
+    cn_send(c, 0, CP_CH_CONTROL, 1, big, sizeof big);
+    int small = 0, large = 0;
+    cn_event e;
+    for (int i = 0; i < 100; i++, Sleep(10))
+        while (cn_recv(h, &e)) {
+            if (e.type == CN_EV_RECEIVE) small += e.len == 2, large += e.len > 4096;
+            cn_event_free(&e);
+        }
+    CHECK(small == 1 && large == 0);
+    cn_free(c), cn_free(h);
+}
+
 static void test_transport_selection(void)
 {
     printf("-- transport selection: unknown name, Steam without a platform, real ENet host and join on loopback\n");
@@ -1861,6 +1890,7 @@ int main(void)
     test_two_loads_of_one_change(0);
     test_leave_reconnect_hostloss();
     test_transport_selection();
+    test_enet_packet_limit();
     test_silent_partner();
     test_owner_stall_90s();
     test_silence_limit();

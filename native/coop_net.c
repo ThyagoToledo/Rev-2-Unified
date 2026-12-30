@@ -463,12 +463,19 @@ static void enet_unref(void)
     if (enet_refs > 0 && --enet_refs == 0) enet_deinitialize();
 }
 
+/* our messages are at most 512 bytes; ENet's own limits are 32 MB, open to anybody who finds the port */
+static ENetHost *enet_limits(ENetHost *h)
+{
+    if (h) h->maximumPacketSize = 4096, h->maximumWaitingData = 1024 * 1024;
+    return h;
+}
+
 static int enet_b_host(void **stp, int port, int max_peers, char *err, size_t esz)
 {
     if (!enet_ref()) { snprintf(err, esz, "enet_initialize failed"); return 0; }
     enet_st *s = (enet_st *)calloc(1, sizeof *s);
     ENetAddress a = {ENET_HOST_ANY, (enet_uint16)port};
-    s->host = enet_host_create(&a, (size_t)max_peers, CP_CHANNELS, 0, 0);
+    s->host = enet_limits(enet_host_create(&a, (size_t)max_peers, CP_CHANNELS, 0, 0));
     s->is_host = 1;
     if (!s->host) {
         snprintf(err, esz, "cannot listen on UDP port %d (in use?)", port);
@@ -493,7 +500,7 @@ static int enet_b_join(void **stp, const char *target, char *err, size_t esz)
     if (!host[0] || port <= 0 || port > 65535) { snprintf(err, esz, "bad address '%s' (use ip:port)", target ? target : ""); return 0; }
     if (!enet_ref()) { snprintf(err, esz, "enet_initialize failed"); return 0; }
     enet_st *s = (enet_st *)calloc(1, sizeof *s);
-    s->host = enet_host_create(NULL, 1, CP_CHANNELS, 0, 0);
+    s->host = enet_limits(enet_host_create(NULL, 1, CP_CHANNELS, 0, 0));
     ENetAddress a;
     if (!s->host || enet_address_set_host(&a, host) != 0) {
         snprintf(err, esz, s->host ? "cannot resolve '%s'" : "cannot create the UDP socket", host);
