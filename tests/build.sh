@@ -356,6 +356,11 @@ if ./build/test_lang.exe "${ARC%/nativePCNext/*}" > build/test_lang.txt; then ta
 # 0.3.4 pause-menu co-op settings page: the rows per mode, the downed cycle, the input cycle, all 12 languages
 "$ZIG" cc $CF -I"$ENET/include" -o build/test_pausepanel.exe test_pausepanel.c ../native/lobby_text.c
 if ./build/test_pausepanel.exe > build/test_pausepanel.txt; then tail -1 build/test_pausepanel.txt; else grep "^FAIL" build/test_pausepanel.txt; echo "FAIL: test_pausepanel"; exit 1; fi
+# playtest 2026-12-30: Natalia's point lit the weak point on the host's PC only
+"$ZIG" cc $CF -o build/test_natmark.exe test_natmark.c
+if ./build/test_natmark.exe > build/test_natmark.txt; then tail -1 build/test_natmark.txt; else grep "^FAIL" build/test_natmark.txt; echo "FAIL: test_natmark"; exit 1; fi
+"$ZIG" cc $CF -DNM_MODEL_BEFORE -o build/test_natmark_pre.exe test_natmark.c
+if ./build/test_natmark_pre.exe > build/test_natmark_pre.txt; then echo "FAIL: test_natmark passes when nothing is sent"; exit 1; fi
 "$ZIG" cc $CF -o build/test_netstat.exe test_netstat.c
 if ./build/test_netstat.exe > build/test_netstat.txt; then tail -1 build/test_netstat.txt; else grep "^FAIL" build/test_netstat.txt; echo "FAIL: test_netstat"; exit 1; fi
 # playtest 2026-12-30: a busy hard disk held the game's thread for up to 955 ms on a log line; written by the calling thread the checks have to fail
