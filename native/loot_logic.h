@@ -96,6 +96,18 @@ static inline int lt_box_drops_here(int equal, int hooked, unsigned kind, int sh
 #endif
 }
 
+/* The box's +0x4528 is its item id (below 4: drawn by the game) and +0x452C the amount: cSmWoodBoxAct_Break_start 0x803380 hands them to 0x6417D0 in that order. */
+static inline unsigned lt_box_item(unsigned w4528, unsigned w452c)
+{
+#ifndef LT_MODEL_BEFORE_BOX_ITEM
+    (void)w452c;
+    return w4528;
+#else
+    (void)w4528;
+    return w452c;
+#endif
+}
+
 /* one digest of the partner's placed items: 1 = consume this PC's object now */
 static inline int lt_item_gone(const lt_state_t *s, int a, unsigned b, unsigned c, unsigned char *absent)
 {

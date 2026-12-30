@@ -52,6 +52,10 @@ int main(void)
     /* playtest 2026-12-29 23:51:02: the box of the partner breaks here too, each player takes the own drop, nobody gets a copy on top */
     CHECK(lt_box_drops_here(1, 1, 2, 0) && lt_box_drops_here(1, 1, 5, share(0x202)));
     CHECK(!lt_box_drops_here(1, 1, 5, share(0x405)) && !lt_box_drops_here(0, 1, 2, 1) && !lt_box_drops_here(1, 0, 2, 1));
+    /* playtest 2026-12-30: these four boxes (+0x4528, +0x452C) gave the other player nothing; the drawn ones did */
+    static const unsigned box[4][2] = {{0x301, 0xFFFFFFFFu}, {0x202, 0xFFFFFFFFu}, {0x203, 15}, {0x201, 0xFFFFFFFFu}};
+    for (int i = 0; i < 4; i++) CHECK(lt_box_drops_here(1, 1, box[i][0], share(lt_box_item(box[i][0], box[i][1]))));
+    CHECK(!lt_box_drops_here(1, 1, 0x10C, share(lt_box_item(0x10C, 0x201))) && !lt_box_drops_here(1, 1, 0x501, share(lt_box_item(0x501, 1))));   /* a gun or a key exists once */
     lt_made_note(&s, 100, 0, 1, 252);
     CHECK(lt_made_from(&s, 252) && lt_made_from(&s, 252)->a == 100 && lt_made_from(&s, 252)->c == 1 && !lt_made_from(&s, 253) && !lt_made_from(&s, 0));
     CHECK(!lt_made_own(&s, 100, 0, 2));   /* nothing dropped here: the copy is given as before */

@@ -134,6 +134,8 @@ if ./build/test_loot_pre.exe > build/test_loot_pre.txt; then echo "FAIL: test_lo
 if ./build/test_loot_pre.exe > build/test_loot_pre.txt; then echo "FAIL: test_loot passes with no offline copy of the pickups"; exit 1; fi
 "$ZIG" cc $CF -DLT_MODEL_BEFORE_OWN_DROP -o build/test_loot_pre.exe test_loot.c
 if ./build/test_loot_pre.exe > build/test_loot_pre.txt; then echo "FAIL: test_loot passes when only the breaking player gets a drop"; exit 1; fi
+"$ZIG" cc $CF -DLT_MODEL_BEFORE_BOX_ITEM -o build/test_loot_pre.exe test_loot.c
+if ./build/test_loot_pre.exe > build/test_loot_pre.txt; then echo "FAIL: test_loot passes when the amount of a box is read as its item"; exit 1; fi
 "$ZIG" cc $CF -o build/test_hitch.exe test_hitch.c
 if ./build/test_hitch.exe > build/test_hitch.txt; then tail -1 build/test_hitch.txt; else grep "^FAIL" build/test_hitch.txt; echo "FAIL: test_hitch"; exit 1; fi
 "$ZIG" cc $CF -o build/test_pickup.exe test_pickup.c

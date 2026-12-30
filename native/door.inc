@@ -465,9 +465,15 @@ static void w_sm_event(const cp_event *e)
     unsigned args[6] = {o, (unsigned)act, 1, 0, 0xFFFFFFFFu, 0};
     char cn[100];
     int before = (int)rd32(o + 0x1A54);
-    if (class_dti == OS_DTI_BOX_BREAK && !lt_box_drops_here(w_loot_equal(), o_itemdrop != NULL, rd32(o + 0x4528), !p2g_pickup_consumes_remote(1, p2g_classify_item(rd32(o + 0x452C))))) {
-        unsigned flags = rd32(o + 0x4530) | OS_BOX_NO_DROP;   /* only the breaking PC drops the item (objsync_logic.h) */
-        wr(o + 0x4530, &flags, 4);
+    if (class_dti == OS_DTI_BOX_BREAK) {
+        unsigned kind = rd32(o + 0x4528), count = rd32(o + 0x452C), flags = rd32(o + 0x4530);
+        int drops = lt_box_drops_here(w_loot_equal(), o_itemdrop != NULL, kind, !p2g_pickup_consumes_remote(1, p2g_classify_item(lt_box_item(kind, count))));
+        static unsigned box_logs;
+        if (box_logs++ < 200) r2_log(W_LOG "DOOR box (%d,%u,%u): item %x, amount %d, flags %x: %s here", a, b, c, kind, (int)count, flags, drops ? "drops its item" : "no item");
+        if (!drops) {
+            flags |= OS_BOX_NO_DROP;   /* only the breaking PC drops the item (objsync_logic.h) */
+            wr(o + 0x4530, &flags, 4);
+        }
     }
     int opening = !coop && os_act_is_open_hand(act) && w_sm_act_dti(o, act) == OS_DTI_OPEN_HAND;
     int side = -1;
