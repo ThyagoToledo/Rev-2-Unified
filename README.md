@@ -20,7 +20,7 @@
 <br />
 
 <p>
-  <a href="https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest">
+  <a href="https://github.com/ThyagoToledo/Rev-2-Unified/releases/tag/0.4.2">
     <img src="https://img.shields.io/badge/BAIXAR_MOD_PRONTO_(JOGADORES)-FF2E43?style=for-the-badge&logo=github&logoColor=white" alt="Baixar mod pronto para jogar" />
   </a>
   <a href="https://github.com/ThyagoToledo/Rev-2-Unified/archive/refs/heads/main.zip">
@@ -31,7 +31,7 @@
   </a>
 </p>
 
-<p><sub><strong>Dica rapida:</strong> se voce quer apenas instalar e jogar com seu amigo, clique no botao vermelho <strong>BAIXAR MOD PRONTO</strong> acima e pegue o arquivo <code>rev2-unified-0.4.1.zip</code>.</sub></p>
+<p><sub><strong>Dica rapida:</strong> se voce quer apenas instalar e jogar com seu amigo, clique no botao vermelho <strong>BAIXAR MOD PRONTO</strong> acima e pegue o arquivo <code>rev2-unified-0.4.2.zip</code>.</sub></p>
 
 </div>
 
@@ -41,7 +41,7 @@
 
 | Meu objetivo | Onde clicar | O que vem no pacote |
 | --- | --- | --- |
-| **Quero apenas jogar** | **[Releases (rev2-unified-0.4.1.zip)](https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest)** | Mod ja compilado e configurado (`files\dinput8.dll`) + instalador em 1 clique (`Install Co-op.bat`) + atualizador automatico |
+| **Quero apenas jogar** | **[Releases (rev2-unified-0.4.2.zip)](https://github.com/ThyagoToledo/Rev-2-Unified/releases/tag/0.4.2)** | Mod ja compilado e configurado (`files\dinput8.dll`) + instalador em 1 clique (`Install Co-op.bat`) + atualizador automatico |
 | **Quero estudar, compilar ou modificar** | **[Codigo-fonte (main.zip)](https://github.com/ThyagoToledo/Rev-2-Unified/archive/refs/heads/main.zip)** | Codigo C do proxy `dinput8.dll`, CLI em Rust (`tools/rev2-cli/`), testes, scripts de auditoria e documentacao (sem DLL compilada) |
 
 ---
@@ -50,7 +50,7 @@
 
 > **Atencao:** nao use o botao verde `Code -> Download ZIP` do GitHub para jogar. O codigo-fonte nao traz a pasta `files\` nem a `dinput8.dll` compilada (rodar `tools\installer.ps1` direto do codigo-fonte gera o erro `A pasta "files" esta faltando ao lado do instalador`).
 
-1. Abra **[Releases](https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest)** e baixe **`rev2-unified-0.4.1.zip`** (nao o `Source code`).
+1. Abra **[Releases](https://github.com/ThyagoToledo/Rev-2-Unified/releases/tag/0.4.2)** e baixe **`rev2-unified-0.4.2.zip`** (nao o `Source code`).
 2. Extraia **todo** o conteudo do `.zip` para uma pasta qualquer (ex.: Area de Trabalho).
 3. Clique duas vezes em **`Install Co-op.bat`**.
 4. O instalador encontra a pasta do jogo na Steam automaticamente (ou clique em **Procurar...**), faz backup de qualquer `dinput8.dll` anterior e instala tudo.
@@ -97,7 +97,7 @@
 
 | Duvida / Mensagem | Resposta |
 | --- | --- |
-| **`ERROR: A pasta "files" esta faltando ao lado do instalador`** | Voce baixou o codigo-fonte em vez do pacote pronto. Baixe `rev2-unified-0.4.1.zip` em **[Releases](https://github.com/ThyagoToledo/Rev-2-Unified/releases/latest)**, extraia tudo e rode `Install Co-op.bat`. |
+| **`ERROR: A pasta "files" esta faltando ao lado do instalador`** | Voce baixou o codigo-fonte em vez do pacote pronto. Baixe `rev2-unified-0.4.2.zip` em **[Releases](https://github.com/ThyagoToledo/Rev-2-Unified/releases/tag/0.4.2)**, extraia tudo e rode `Install Co-op.bat`. |
 | **Meu amigo precisa instalar o mod tambem?** | Sim. Os dois PCs precisam da **mesma versao** do Rev 2 Unified instalada para conectar e sincronizar a campanha. |
 | **Aviso "Servidor de Resident Evil nao esta respondendo"** | Normal. Refere-se aos servicos online legados da Capcom (RE.NET) e nao impede o co-op do mod via Steam ou IP direto. |
 | **Meu save original corre risco?** | Nao. Durante sessoes co-op o mod isola o progresso em arquivos `rev2_coop_save_*` separados e nunca sobrescreve o `DATA0.DAT` da campanha solo. |
