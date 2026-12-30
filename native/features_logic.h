@@ -9,6 +9,7 @@
 #define FT_FILE "Rev2 Unified.ini"
 #define FT_COOP "coop"
 #define FT_GUNS "secondary_weapons"
+#define FT_HEAL "support_healing"
 
 static inline int ft_same(const char *a, size_t n, const char *word)
 {
@@ -56,6 +57,20 @@ static inline int ft_write(const char *text, const char *key, int on, char *out,
     if (!n) return 0;
     int len = snprintf(out, size, "%.*s%s%s", (int)(v - text), text, on ? "true" : "false", v + n);
     return len >= 0 && (size_t)len < size;
+}
+
+#ifndef CP_SESS_NOHEAL
+#define CP_SESS_NOHEAL 0x40u
+#endif
+/* do Moira and Natalia heal by themselves, as in the game? In a session the host decides; `part` = the file's value: only an explicit false turns it off */
+static inline int ft_heal(int in_session, unsigned sess_flags, int part)
+{
+#ifdef FT_MODEL_BEFORE_HEAL
+    (void)in_session, (void)sess_flags, (void)part;
+    return 1;
+#else
+    return in_session ? !(sess_flags & CP_SESS_NOHEAL) : part != 0;
+#endif
 }
 
 /* the weapons: `level` = rev2_coop.ini p2_guns (0..2), `part` = the file's value (ft_read) */

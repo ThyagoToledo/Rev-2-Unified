@@ -31,6 +31,12 @@ static __attribute__((thiscall)) unsigned bn_pause_hook(unsigned main_unit)
 static void bn_install(void)
 {
     int use = mg_patch_call(0x7FFFD9u, 0x403380, (void *)bn_char_hook) && mg_patch_call(0x7FFFEBu, 0x403380, (void *)bn_char_hook);
+    r2_log(BN_LOG "for the support characters: %s", use ? "on" : "off");
+}
+
+/* with or without the support guns */
+static void bn_install_pause(void)
+{
     int run = mg_patch_call(BN_PAUSE_SITE, BN_PAUSE_FN, (void *)bn_pause_hook);
-    r2_log(BN_LOG "for the support characters %s, without a pause %s", use ? "on" : "off", run ? "on" : "off");
+    r2_log(BN_LOG "without a pause in a session: %s", run ? "on" : "off");
 }

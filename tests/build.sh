@@ -147,6 +147,8 @@ for m in USE PAUSE; do
 done
 "$ZIG" cc $CF -o build/test_features.exe test_features.c
 if ./build/test_features.exe ../tools/rev2-unified.ini > build/test_features.txt; then tail -1 build/test_features.txt; else grep "^FAIL" build/test_features.txt; echo "FAIL: test_features"; exit 1; fi
+"$ZIG" cc $CF -DFT_MODEL_BEFORE_HEAL -o build/test_features_pre.exe test_features.c
+if ./build/test_features_pre.exe ../tools/rev2-unified.ini > build/test_features_pre.txt; then echo "FAIL: test_features passes on the model before support_healing"; exit 1; fi
 "$ZIG" cc $CF -o build/test_loot.exe test_loot.c
 if ./build/test_loot.exe > build/test_loot.txt; then tail -1 build/test_loot.txt; else grep "^FAIL" build/test_loot.txt; echo "FAIL: test_loot"; exit 1; fi
 "$ZIG" cc $CF -DLT_MODEL_BEFORE_SHARE -o build/test_loot_pre.exe test_loot.c

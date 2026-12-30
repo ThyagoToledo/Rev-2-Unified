@@ -886,6 +886,7 @@ static void w_level_reset(void)
 }
 
 #include "moiraguns.inc"   /* Moira's campaign firearms (p2_guns) */
+#include "autoheal.inc"
 
 /* ---------------------------------------------------------------- install / events / tick / status */
 static void story_install(int *ok)
@@ -904,6 +905,8 @@ static void story_install(int *ok)
     static const unsigned char b_gui[] = {0x83, 0xEC, 0x10, 0x56, 0x8B, 0xF1};   /* sub esp, 0x10; push esi; mov esi, ecx */
     if ((t = w_tramp(0x8FA590, b_gui, 6))) o_invgui = (invgui_t)t, *ok += w_jmp(0x8FA590, 6, (void *)h_invgui);
     mg_install(ok);
+    bn_install_pause();
+    ah_install();
     char v[8];
     if (r2_env("REV2_INVMIRROR", v, sizeof v) && v[0] == '0') g_im_on = 0;
     r2_log(W_LOG "story hooks: PutItem %s, sync-set %s, sync-check %s, demo submits %d of 3, inventory screen %s (mirror %s)", o_putitem ? "yes" : "NO", o_syncset ? "yes" : "NO", o_synccheck ? "yes" : "NO", nd, o_invgui ? "yes" : "NO",

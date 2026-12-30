@@ -37,6 +37,7 @@ int menu_unstuck_input(void);   /* rev2_coop.ini unstuck_key / unstuck_pad held 
 int menu_split_keyboard(void);   /* 0.3.4: rev2_coop.ini split_keyboard=1 */
 int menu_split_layout(void);   /* 0.3.4: rev2_coop.ini split_layout=0|1 (splitlay.inc) */
 void menu_split_layout_save(int v);   /* 0.3.4: remember the layout in the settings file */
+int menu_support_healing(void);   /* features_logic.h FT_HEAL: 0 off, 1 on, -1 not in the file */
 int menu_p2_guns(void);        /* Rev2CoopPlus: 0=off, 1=compact (Natalia compact / Moira full), 2=full */
 int menu_coop_on(void);        /* "Rev2 Unified.ini" coop: 0 = no Co-Op entry, no invitations (any thread, before menu_install too) */
 int menu_loot_mode(void);      /* Rev2CoopPlus: 0=shared, 1=equal */

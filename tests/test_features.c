@@ -27,6 +27,11 @@ int main(int argc, char **argv)
     CHECK(ft_write("secondary_weapons = True ; note\ncoop=true", FT_GUNS, 0, out, sizeof out) && !strcmp(out, "secondary_weapons = false ; note\ncoop=true"));
     CHECK(!ft_write("coop=true", FT_GUNS, 0, out, sizeof out) && !ft_write(text, FT_GUNS, 0, out, 10));
 
+    /* the support characters' own healing: as in the game unless the file, or in a session the host, says no */
+    CHECK(ft_read(text, FT_HEAL) == 1);
+    CHECK(ft_heal(0, 0, 1) && ft_heal(0, 0, -1) && !ft_heal(0, 0, 0));
+    CHECK(ft_heal(1, 0, 0) && !ft_heal(1, CP_SESS_NOHEAL, 1));
+
     /* the menu and the manager on the same switch */
     int level = 2, part = 1;
     ft_guns_set(&level, &part, 0);

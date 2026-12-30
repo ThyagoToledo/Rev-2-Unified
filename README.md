@@ -83,6 +83,8 @@
 - **Socorro:** segurar a tecla de socorro do jogo (`Tab` ou a que estiver configurada) ate o fim levanta o parceiro, como ja acontecia com `F` e `E`.
 - **Natalia armada:** ao lado do Barry, com "Armas dos secundarios" ligada, ela recebe a pistola propria do jogo (que nao some mais) e as outras armas que ele tiver; teclas de arma e scroll como na Moira, `F9` saca e `Z` guarda. A segunda tecla alterna entre a arma e o tijolo.
 - **Mesa de melhorias:** Moira e Natalia tambem usam a mesa quando tem uma arma que aceita melhoria, e abrir a mesa em sessao nao pausa mais o jogo de ninguem (cuidado: o mundo continua andando).
+- **Cura automatica opcional:** `support_healing=false` no REModManager faz Moira e Natalia deixarem de recuperar a vida sozinhas; por padrao fica como no jogo.
+- **Rede:** inimigos enviados em cadencia mais regular, mudancas de inimigos distantes repetidas e o parceiro volta a andar liso quando a latencia sobe de vez.
 - **Marcacao da Natalia:** apontar para um inimigo com ponto fraco acende a marca nos dois PCs; antes ela so aparecia no do anfitriao.
 - **Log leve:** as linhas do `rev2_coop.log` sao gravadas em segundo plano, sem parar o jogo quando o disco demora.
 - **Medicao da conexao:** durante a partida, o log anota a cada 5 s ping, perda e fila, sem endereco nem conta.
@@ -212,7 +214,8 @@ O pacote leva o `Rev2 Unified.ini`, instalado ao lado do `.asi`. O REModManager 
 | Chave | Desligada (`false`) |
 | --- | --- |
 | `coop` | Sem a entrada "Co-Op" no menu da campanha e sem convites da Steam; as armas continuam |
-| `secondary_weapons` | Moira sem armas de fogo; o co-op continua. O menu do jogo grava a troca neste mesmo arquivo |
+| `secondary_weapons` | Moira e Natalia sem armas de fogo; o co-op continua. O menu do jogo grava a troca neste mesmo arquivo |
+| `support_healing` | Moira e Natalia nao recuperam a vida sozinhas; em sessao vale a escolha do anfitriao |
 
 Sem o arquivo (instalacao manual), tudo fica ligado e `p2_guns` do `rev2_coop.ini` decide as armas.
 

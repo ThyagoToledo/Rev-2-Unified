@@ -175,7 +175,7 @@ static void ini_path(void)
 }
 
 /* "Rev2 Unified.ini" beside this DLL / .asi (REModManager shows its values as check boxes) */
-static int g_ft_coop = 1, g_ft_guns = -1;
+static int g_ft_coop = 1, g_ft_guns = -1, g_ft_heal = -1;
 
 static int ft_path(char *out, size_t size)
 {
@@ -207,8 +207,8 @@ static void features_load(void)
     if (!InitOnceBeginInitialize(&once, 0, &first, NULL) || !first) return;
     char path[MAX_PATH + 32], text[4096];
     if (ft_path(path, sizeof path) && ft_text(path, text, sizeof text)) {
-        g_ft_coop = ft_read(text, FT_COOP) != 0, g_ft_guns = ft_read(text, FT_GUNS);
-        MLOG("%s: co-op %s, support guns %s", path, g_ft_coop ? "on" : "OFF", g_ft_guns < 0 ? "not listed" : g_ft_guns ? "on" : "OFF");
+        g_ft_coop = ft_read(text, FT_COOP) != 0, g_ft_guns = ft_read(text, FT_GUNS), g_ft_heal = ft_read(text, FT_HEAL);
+        MLOG("%s: co-op %s, support healing %s, support guns %s", path, g_ft_coop ? "on" : "OFF", g_ft_heal ? "on" : "OFF", g_ft_guns < 0 ? "not listed" : g_ft_guns ? "on" : "OFF");
     }
     InitOnceComplete(&once, 0, NULL);
 }
@@ -279,6 +279,7 @@ static void settings_load(void)
     settings_defaults(&g_set);
     settings_migrate();
     features_load();
+    if (!g_ft_heal) g_set.sflags |= (int)CP_SESS_NOHEAL;
     FILE *f = g_ini_path[0] ? fopen(g_ini_path, "rb") : NULL;
     if (!f) {
         if (!menu_p2_guns()) g_set.sflags |= (int)CP_SESS_NOGUNS;
@@ -370,6 +371,7 @@ static void settings_save(const lobby_settings *s)
     if (!ok || !MoveFileExA(tmp, g_ini_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) MLOG("cannot write %s", g_ini_path);
 }
 
+int menu_support_healing(void) { return g_ft_heal; }
 int menu_p2_guns(void) { return ft_guns(g_p2_guns, g_ft_guns); }
 int menu_window_key(int k) { return k >= 0 && k < PN_K_COUNT ? g_keys[k] : 0; }
 int menu_shot_key(void) { return g_keys[PN_K_SHOT]; }
