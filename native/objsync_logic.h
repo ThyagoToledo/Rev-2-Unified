@@ -234,6 +234,19 @@ static int os_flame_done(int before, unsigned flags37b8)
 #endif
 }
 
+/* a skipped action is worth a line only when this copy is not already in that state (playtest 2026-12-30: 80 lines, most of them no difference, were spent before the prison).
+ * lines = written since the area was loaded */
+#define OS_SKIP_LINES 80u
+static int os_skip_log(int local_act, int act, unsigned lines)
+{
+#ifdef OS_MODEL_BEFORE_SKIPLOG
+    (void)local_act, (void)act;
+    return lines < OS_SKIP_LINES;
+#else
+    return local_act != act && lines < OS_SKIP_LINES;
+#endif
+}
+
 static int os_act_class_allow(unsigned dti, int act)
 {
 #ifdef OS_MODEL_BEFORE_ACTCLASS

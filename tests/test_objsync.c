@@ -1118,6 +1118,16 @@ static void t_glide(void)
     CHECK(os_glide_step(&g, 3000 + OS_GLIDE_MS, &out) == 2 && out.q[3] == -1.0f);
 }
 
+static void t_skip_log(void)
+{
+    unsigned lines = 0;
+    for (int i = 0; i < 500; i++) lines += (unsigned)os_skip_log(2, 2, lines);   /* the copy got there by itself */
+    CHECK(lines == 0);
+    CHECK(os_skip_log(0, 2, lines));   /* uSm1793 (101,0,8) stayed at 0 */
+    for (int i = 0; i < 500; i++) lines += (unsigned)os_skip_log(0, 2, lines);
+    CHECK(lines == OS_SKIP_LINES);
+}
+
 int main(void)
 {
     t_glide();
@@ -1154,6 +1164,7 @@ int main(void)
     t_drawer();
     t_prison();
     t_side();
+    t_skip_log();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else

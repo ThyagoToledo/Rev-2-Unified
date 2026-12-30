@@ -28,7 +28,7 @@ static int g_w_shelf_peer_end;   /* the partner's shelf reached action 7 (os_she
 static unsigned g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_missing, g_w_sm_same, g_w_sm_scan_t, g_w_sm_first, g_w_sm_n, g_w_sm_quiet_until, g_w_sm_throttled, g_w_sm_skipped_coop;
 static unsigned g_w_sm_cap = 192;
 static int g_w_sm_coop;   /* `net w doors coop 1`: co-op set models (uSmCoopBase family) are mirrored too, with the sender's human as the action's actor (stage 6d, research, off by default) */
-static unsigned g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_remodel_skip, g_w_sm_door140_skip, g_w_sm_unsafe_skip, g_w_sm_kicks, g_w_sm_open_kept;
+static unsigned g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_remodel_skip, g_w_sm_door140_skip, g_w_sm_unsafe_skip, g_w_sm_unsafe_lines, g_w_sm_kicks, g_w_sm_open_kept;
 static unsigned g_w_sm_snap_at, g_w_sm_snap_tx;   /* host: one snapshot of every learned set model 6 s after a level (re)load: a joiner / retry that is behind gets the host's door states */
 
 /* Co-op set models (uSmCoopBase family: uSmDoorCoop, uSmShutterCoop, uSmCoopDemo ...) run player-side events (cSmCoopBaseEventPl_*, started through the player's vtable +0x36C) and need the partner objects: a bare ChangeAction on one
@@ -422,10 +422,9 @@ static void w_sm_event(const cp_event *e)
             unsigned dti = listed ? 0 : w_sm_act_dti(o, act);
             class_dti = dti;
             if (!listed && !os_act_class_allow(dti, act)) {
-                static unsigned unsafe_logs;
                 char ucn[100];
                 g_w_sm_unsafe_skip++;
-                if (unsafe_logs++ < 80) r2_log(W_LOG "DOOR skipped unsafe replay: %s (%d,%u,%u) action %d -> %d (fail-closed allowlist, action class DTI %08x)", w_class(o, ucn, sizeof ucn), a, b, c, (int)rd32(o + 0x1A54), act, dti);
+                if (os_skip_log((int)rd32(o + 0x1A54), act, g_w_sm_unsafe_lines) && ++g_w_sm_unsafe_lines) r2_log(W_LOG "DOOR skipped unsafe replay: %s (%d,%u,%u) action %d -> %d (fail-closed allowlist, action class DTI %08x)", w_class(o, ucn, sizeof ucn), a, b, c, (int)rd32(o + 0x1A54), act, dti);
                 return;
             }
             if (!listed && (os_open_stale(dti, (int)rd32(o + 0x1A54)) || os_box_stale(dti, (int)rd32(o + 0x1A54), rd32(o + 0x37B8)) || os_drawer_stale(dti, (int)rd32(o + 0x1A54)) ||
@@ -616,6 +615,7 @@ static void smtrace_command(const char *arg, char *out, int size)
 
 static void w_sm_reset(void)
 {
+    g_w_sm_unsafe_lines = 0;
     memset(g_wsm, 0, sizeof g_wsm), memset(g_w_drawer, 0, sizeof g_w_drawer);
     memset(g_w_acc_hold, 0, sizeof g_w_acc_hold);   /* the objects of the old level are gone */
     g_w_rp_check.obj = 0;
