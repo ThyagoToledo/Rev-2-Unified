@@ -125,6 +125,12 @@ static void r_lobby(R *r, cp_lobby *l)
     }
 }
 
+static int aimpt_ok(const float *p)
+{
+    for (int i = 0; i < 3; i++)
+        if (!(p[i] > -CP_AIMPT_MAX && p[i] < CP_AIMPT_MAX)) return 0;   /* false for NaN and infinity too */
+    return 1;
+}
 static void w_state(W *w, const cp_state *s)
 {
     float yaw = s->yaw;
@@ -161,29 +167,52 @@ static void w_state(W *w, const cp_state *s)
         }
     }
 #endif
+#ifndef CP_MODEL_BEFORE_AIMPT
+    if (s->aimpt_have && aimpt_ok(s->aimpt)) {
+        w8(w, CP_AP_MAGIC);
+        for (int i = 0; i < 3; i++) wf(w, s->aimpt[i]);
+    }
+#endif
 }
 /* the tail is all or nothing: a malformed one (count, layer, frame) leaves mo_n = 0 and the rest of the state stands */
-static __attribute__((unused)) void r_state_tail(R *r, cp_state *s)
+/* returns 1 when what follows may be read: no motion tail, or a whole one */
+static __attribute__((unused)) int r_state_tail(R *r, cp_state *s)
 {
-    if (r->pos + 10 > r->len || r->p[r->pos] != CP_MO_MAGIC) return;
+    if (r->pos >= r->len || r->p[r->pos] != CP_MO_MAGIC) return 1;
+    if (r->pos + 10 > r->len) return 0;
     cp_state t;
     memcpy(&t, s, sizeof t);
     r8(r);
     unsigned n = r8(r);
     t.mo_kind = (uint8_t)r8(r), t.mo_src_bank = (uint8_t)r8(r);
     t.mo_src_a = (int16_t)r16(r), t.mo_src_b = (uint16_t)r16(r), t.mo_src_c = (uint16_t)r16(r);
-    if (n == 0 || n > CP_MO_MAX || r->pos + n * 18u > r->len) return;
+    if (n == 0 || n > CP_MO_MAX || r->pos + n * 18u > r->len) return 0;
     uint32_t seen = 0;
     for (unsigned i = 0; i < n; i++) {
         cp_motion *m = &t.mo[i];
         m->layer = (uint8_t)r8(r), m->id = (uint16_t)r16(r), m->nframes = (uint16_t)r16(r), m->frame = rf(r);
         m->speed = (float)(int16_t)r16(r) / 1000.0f, m->weight = (float)r16(r) / 65535.0f, m->blend = (uint8_t)r8(r), m->flags = r32(r);
-        if (m->layer >= CP_MO_MAX || (seen >> m->layer & 1u) || !(m->frame == m->frame) || m->frame > 100000.0f || m->frame < -100000.0f) return;
+        if (m->layer >= CP_MO_MAX || (seen >> m->layer & 1u) || !(m->frame == m->frame) || m->frame > 100000.0f || m->frame < -100000.0f) return 0;
         seen |= 1u << m->layer;
     }
-    if (r->err) return;
+    if (r->err) return 0;
     t.mo_n = (uint8_t)n;
     memcpy(s, &t, sizeof t);
+    return 1;
+}
+/* the lantern's aim point: all or nothing, non-finite or absurd values are dropped */
+static void r_state_aimpt(R *r, cp_state *s)
+{
+    if (r->pos + 13 > r->len || r->p[r->pos] != CP_AP_MAGIC) return;
+    float p[3];
+    r8(r);
+    for (int i = 0; i < 3; i++) {
+        uint32_t u = r32(r);
+        memcpy(&p[i], &u, 4);   /* not rf(): it turns NaN into 0 */
+    }
+    if (!aimpt_ok(p)) return;
+    memcpy(s->aimpt, p, sizeof p);
+    s->aimpt_have = 1;
 }
 static void r_state(R *r, cp_state *s)
 {
@@ -203,9 +232,11 @@ static void r_state(R *r, cp_state *s)
     s->move = (uint8_t)r8(r), s->stride = (uint8_t)r8(r);
     s->elev = (int16_t)r16(r);
     s->aimp = (int16_t)r16(r);
+    int rest = !r->err;
 #ifndef PM_MODEL_BEFORE
-    if (!r->err) r_state_tail(r, s);
+    if (rest) rest = r_state_tail(r, s);
 #endif
+    if (rest) r_state_aimpt(r, s);
 }
 
 /* ---- messages ---- */

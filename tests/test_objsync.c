@@ -860,6 +860,73 @@ static void t_view_free(void)
     CHECK(!n);
 }
 
+/* playtest 2026-12-29 20:51, Claire's actions and body motions as Moira's PC received them */
+static void t_shelf_zombie(void)
+{
+    static const struct { unsigned act, mot; int want; } run[] = {
+        {0x80000000u, 0x0F0A, OS_SZ_NONE}, {226, 0x0F0E, OS_SZ_NONE}, {230, 0x0F1C, OS_SZ_NONE}, {230, 0x0F1C, OS_SZ_NONE}, {229, 0x0F0E, OS_SZ_FINISH}, {229, 0x0F0E, OS_SZ_NONE},
+        {229, 0x0F20, OS_SZ_NONE}, {229, 0x0F20, OS_SZ_NONE}, {229, 0x0F0E, OS_SZ_REMOVE}, {229, 0x0F0E, OS_SZ_NONE}, {0x80000000u, 0x0F0E, OS_SZ_NONE}};
+    os_shelf_zombie_t z = {0};
+    const os_shelf_zombie_in on = {.scene = 1, .me_moira = 1, .claire_puppet = 1, .zombie = 1, .owner_act = 229, .owner_mot = 0x0F20};
+    for (unsigned i = 0; i < sizeof run / sizeof *run; i++) {
+        os_shelf_zombie_in in = on;
+        in.owner_act = run[i].act, in.owner_mot = run[i].mot;
+        CHECK(os_shelf_zombie_step(&z, &in) == run[i].want);
+    }
+    /* seized, freed, seized again, then the finish; the samples of the end lost: her lifting the shelf takes it away */
+    memset(&z, 0, sizeof z);
+    os_shelf_zombie_in in = on;
+    in.owner_act = 228, in.owner_mot = 0x0F1E;
+    CHECK(os_shelf_zombie_step(&z, &in) == OS_SZ_SEIZE && !os_shelf_zombie_step(&z, &in));
+    in.owner_act = 226;
+    CHECK(!os_shelf_zombie_step(&z, &in));
+    in.owner_act = 228;
+    CHECK(os_shelf_zombie_step(&z, &in) == OS_SZ_SEIZE);
+    CHECK(os_shelf_zombie_step(&z, &on) == OS_SZ_FINISH);
+    in = on, in.peer_end = 1, in.owner_act = 0x80000000u, in.owner_mot = 0x0F28;
+    CHECK(os_shelf_zombie_step(&z, &in) == OS_SZ_REMOVE && !os_shelf_zombie_step(&z, &in));
+    in.scene = 0;
+    CHECK(!os_shelf_zombie_step(&z, &in) && !z.gone && os_shelf_zombie_step(&z, &on) == OS_SZ_FINISH);   /* a retry */
+#define NEVER(field) do { os_shelf_zombie_t s = {0}; os_shelf_zombie_in k = on; k.field = 0; k.peer_end = 1; CHECK(!os_shelf_zombie_step(&s, &k)); } while (0)
+    NEVER(scene);
+    NEVER(me_moira);   /* Claire's own PC: the stock does it */
+    NEVER(claire_puppet);
+    NEVER(zombie);
+#undef NEVER
+}
+
+/* the same playtest: after the shelf Moira stood and aimed with Claire's camera on her screen */
+static void t_view_own(void)
+{
+    os_view_own_t v = {0};
+    os_view_own_in in = {.coop = 1, .who = OS_VIEW_PARTNER, .control = 1};
+    CHECK(!os_view_own_step(&v, &in, 1000) && !os_view_own_step(&v, &in, 1000 + OS_VIEW_OWN_MS - 1) && os_view_own_step(&v, &in, 1000 + OS_VIEW_OWN_MS) == 1);
+    CHECK(!os_view_own_step(&v, &in, 1016 + OS_VIEW_OWN_MS) && os_view_own_step(&v, &in, 1000 + 2 * OS_VIEW_OWN_MS) == 2);
+    in.who = OS_VIEW_MINE;
+    CHECK(!os_view_own_step(&v, &in, 9000) && !v.tries);
+    /* the event has the character, then a frame of control in the middle of it: nothing */
+    in.who = OS_VIEW_SHELF, in.control = 0;
+    int n = 0;
+    for (unsigned t = 10000; t < 40000; t += 16) in.control = t % 960 == 0, n |= os_view_own_step(&v, &in, t);
+    CHECK(!n);
+    /* a scene that runs keeps the view, except a left-over one after the shelf */
+    in.control = in.scene = 1;
+    for (unsigned t = 40000; t < 90000; t += 16) n |= os_view_own_step(&v, &in, t);
+    CHECK(!n);
+    in.after_shelf = 1;
+    CHECK(!os_view_own_step(&v, &in, 90000) && !os_view_own_step(&v, &in, 90000 + OS_VIEW_OWN_SCENE_MS - 1) && os_view_own_step(&v, &in, 90000 + OS_VIEW_OWN_SCENE_MS) == 1);
+    /* something puts it back every time: not a call per 400 ms for ever */
+    memset(&v, 0, sizeof v), in = (os_view_own_in){.coop = 1, .who = OS_VIEW_PARTNER, .control = 1};
+    for (unsigned t = 1000; t < 61000; t += 16) n += os_view_own_step(&v, &in, t) != 0;
+    CHECK(n >= 10 && n <= OS_VIEW_OWN_TRIES + 12);
+    in.who = OS_VIEW_OTHER, memset(&v, 0, sizeof v), n = 0;
+    for (unsigned t = 1000; t < 9000; t += 16) n |= os_view_own_step(&v, &in, t);
+    in.who = OS_VIEW_PARTNER, in.coop = 0;
+    for (unsigned t = 9000; t < 19000; t += 16) n |= os_view_own_step(&v, &in, t);
+    CHECK(!n);
+    CHECK(os_view_act_free(0) && os_view_act_free(3) && os_view_act_free(17) && !os_view_act_free(0x80000000u) && !os_view_act_free(128) && !os_view_act_free(226) && !os_view_act_free(230));
+}
+
 /* log 2026-12-29 18:29:19: a drawer the partner opened was skipped here */
 static void t_drawer(void)
 {
@@ -967,8 +1034,45 @@ static void t_kick(void)
     CHECK(os_open_echo(4, 2, 1000, 3000) && !os_open_echo(4, 2, 0, 3000) && !os_open_echo(1, 2, 1000, 3000) && !os_open_echo(4, 1, 1000, 3000) && !os_open_echo(4, 2, 1000, 9000));
 }
 
+/* playtest 2026-12-29: the received transform glides instead of jumping */
+static void t_glide(void)
+{
+    os_glide_t g;
+    os_xf_t at = {{0, 0, 0}, {0, 0, 0, 1}}, to = {{100, 0, 50}, {0, 0.70710678f, 0, 0.70710678f}}, out;
+    memset(&g, 0, sizeof g);
+    CHECK(os_glide_aim(&g, &at, &at, 1000, 0) == 1 && !g.on);   /* the first sample snaps */
+    CHECK(os_glide_aim(&g, &at, &to, 1100, 1) == 0 && g.on && g.rest);
+    float last = 0.0f;
+    for (unsigned t = 1100; t < 1100 + OS_GLIDE_MS; t += 16) {
+        CHECK(os_glide_step(&g, t, &out) == 1);
+        CHECK(out.p[0] >= last && out.p[0] < 100.0f);   /* monotone, never past the sample */
+        last = out.p[0];
+    }
+    CHECK(os_glide_step(&g, 1100 + OS_GLIDE_MS, &out) == 2 && !g.on);
+    CHECK(!memcmp(&out, &to, sizeof to));   /* the end is exact */
+    CHECK(os_glide_step(&g, 1300, &out) == 0);
+    /* a new target on the way starts from the shown transform */
+    os_xf_t next = {{200, 0, 100}, {0, 0.70710678f, 0, 0.70710678f}};
+    os_glide_aim(&g, &to, &next, 2000, 0);
+    os_glide_step(&g, 2060, &out);
+    os_xf_t mid = out, back = {{0, 0, 0}, {0, 0, 0, 1}};
+    CHECK(os_glide_aim(&g, &back, &to, 2060, 0) == 0);   /* cur is ignored while gliding */
+    os_glide_step(&g, 2060, &out);
+    CHECK(out.p[0] == mid.p[0] && out.p[2] == mid.p[2]);
+    /* a jump snaps */
+    os_xf_t far_ = {{1000, 0, 0}, {0, 0, 0, 1}};
+    CHECK(os_glide_aim(&g, &mid, &far_, 2100, 0) == 1 && !g.on);
+    /* q and -q are one rotation: the glide does not turn the long way round */
+    os_xf_t a = {{0, 0, 0}, {0, 0, 0, 1}}, b = {{10, 0, 0}, {0, 0, 0, -1}};
+    os_glide_aim(&g, &a, &b, 3000, 0);
+    os_glide_step(&g, 3000 + OS_GLIDE_MS / 2, &out);
+    CHECK(out.q[3] > 0.999f);
+    CHECK(os_glide_step(&g, 3000 + OS_GLIDE_MS, &out) == 2 && out.q[3] == -1.0f);
+}
+
 int main(void)
 {
+    t_glide();
     t_kinds();
     t_door_policy();
     t_replay_echo();
@@ -996,6 +1100,8 @@ int main(void)
     t_shelf_end();
     t_shelf_after();
     t_view_free();
+    t_shelf_zombie();
+    t_view_own();
     t_drawer();
     t_side();
 #ifdef OS_MODEL_RELEASE020

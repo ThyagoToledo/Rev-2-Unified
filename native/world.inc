@@ -2250,22 +2250,12 @@ static void w_view_give_back(const char *why)
     r2_log(W_LOG "view: the camera given back to my character (%s): viewport 0 was on %s camera %08x", why, who == OS_VIEW_SHELF ? "the shelf's" : "the partner's", cam);
 }
 
-/* viewport 0 is on another player's camera while this PC's human walks about (os_view_free_step): any area, any role */
-static void w_view_free(void)
+/* viewport 0 back to this PC's human, whatever holds it */
+static void w_view_force(int who, unsigned sm, int k, unsigned cam, int n, const char *how)
 {
-    static os_view_free_t st;
     static unsigned logs;
-    unsigned p = g_my_slot >= 0 ? player_obj(g_my_slot) : 0, bc = rd32(0x15DE88C), gm = rd32(0x157AE00), act = p ? rd32(p + 0x1A54) : 0x80000000u;
-    int walking = p && bc && gm && (act == 3 || act == 4) && (int)rd32(p + 0x1A08) > 0 && rdf(p + 0x792C) > 0.0f;
-    unsigned sm = story_area_id() == OS_SHELF_A ? w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C) : 0, cam = 0, mine = p ? rd32(p + 0x4780) : 0;
-    int k = -1, who = p && bc && gm && mine ? w_view_who(sm, &cam, &k) : OS_VIEW_MINE;
-    static uint32_t t_over;
-    uint32_t now = GetTickCount();
-    if (os_shelf_phase_now() != 2) t_over = 0;
-    else if (!t_over) t_over = now ? now : 1;
-    int n = os_view_free_step(&st, 1, who, walking, t_over && now - t_over < OS_VIEW_FREE_OTHER_MS, now);
-    if (!n) return;
-    int busy = w_view_busy(), lock = (int)(rd32(bc + 0x1270) & 0xFF);
+    unsigned p = player_obj(g_my_slot), bc = rd32(0x15DE88C), gm = rd32(0x157AE00), mine = rd32(p + 0x4780);
+    int lock = (int)(rd32(bc + 0x1270) & 0xFF), pdemo = w_player_demo_running(), demo = w_demo_running(), scene = sc_playing(0xFFFFFFFFu);
     unsigned mode = rd32(gm + 0x8F4), slot0 = rd32(gm + 0x8F8);
     if (who == OS_VIEW_SHELF && sm) {
         unsigned a[2] = {sm, (unsigned)k};
@@ -2281,8 +2271,38 @@ static void w_view_free(void)
     do_call(2, 0x4AE570, c, 1);
     if (n > 1) do_call(2, 0x4AC400, c, 2);   /* every viewport to this camera: the call the event itself used for the other player's */
     if (logs++ < 40)
-        r2_log(W_LOG "view: my character walks but viewport 0 was on %s camera %08x (mine %08x; mode %u slot %u follow %d busy %d): given back, try %d, now %08x",
-               who == OS_VIEW_PARTNER ? "the partner's" : who == OS_VIEW_SHELF ? "the shelf's" : "another", cam, mine, mode, slot0, lock, busy, n, rd32(bc + 0x34));
+        r2_log(W_LOG "view: my character %s (action %d) but viewport 0 was on %s camera %08x (mine %08x; mode %u slot %u; follow %d scene %d demo %d set-model demo %d): given back, try %d, now %08x", how,
+               (int)rd32(p + 0x1A54), who == OS_VIEW_PARTNER ? "the partner's" : who == OS_VIEW_SHELF ? "the shelf's" : "another", cam, mine, mode, slot0, lock, scene, demo, pdemo, n, rd32(bc + 0x34));
+}
+
+/* viewport 0 is on another camera while this PC's human has its character back (os_view_own_step: at once; os_view_free_step: by walking, whatever else runs): any area, any role */
+static void w_view_free(void)
+{
+    static os_view_free_t st;
+    static os_view_own_t own;
+    static uint32_t t_event;
+    static int other_n;   /* returns from a camera of nobody's since the last event */
+    unsigned p = g_my_slot >= 0 ? player_obj(g_my_slot) : 0, bc = rd32(0x15DE88C), gm = rd32(0x157AE00), act = p ? rd32(p + 0x1A54) : 0x80000000u;
+    int walking = p && bc && gm && (act == 3 || act == 4) && (int)rd32(p + 0x1A08) > 0 && rdf(p + 0x792C) > 0.0f;
+    unsigned sm = story_area_id() == OS_SHELF_A ? w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C) : 0, cam = 0, mine = p ? rd32(p + 0x4780) : 0;
+    int k = -1, who = p && bc && gm && mine ? w_view_who(sm, &cam, &k) : OS_VIEW_MINE;
+    static uint32_t t_over;
+    uint32_t now = GetTickCount();
+    if (os_shelf_phase_now() != 2) t_over = 0;
+    else if (!t_over) t_over = now ? now : 1;
+    int after_shelf = t_over && now - t_over < OS_VIEW_FREE_OTHER_MS;
+    unsigned mode = gm ? rd32(gm + 0x8F4) : 0;
+    int held = p && glue_is_held(act, rd32(p + 0x7900)), scene = w_demo_running() || sc_playing(0xFFFFFFFFu);
+    os_view_own_in in = {.coop = 1, .who = who, .scene = scene, .after_shelf = after_shelf};
+    in.control = p && bc && gm && mine && !g_scene_gate && (int)rd32(p + 0x1A08) > 0 && !held && mode != 2 && mode != 3 && os_view_act_free(act);
+    if (held || scene || mode == 2 || mode == 3) t_event = now ? now : 1, other_n = 0;
+    /* a camera of nobody's (OTHER) counts for a while after any event, walking, and only a few times: it may have a right to the view */
+    int after = after_shelf || (!scene && t_event && now - t_event < OS_VIEW_FREE_OTHER_MS && other_n < 3);
+    int n = os_view_own_step(&own, &in, now), w = os_view_free_step(&st, 1, who, walking, after, now);
+    if (!n) n = w;
+    if (!n) return;
+    other_n += who == OS_VIEW_OTHER;
+    w_view_force(who, sm, k, cam, n, walking ? "walks" : "is free");
 }
 
 /* the zombie of the shelf scene where Claire is a puppet (os_shelf_zombie_left) */
@@ -2308,6 +2328,55 @@ static void w_shelf_zombie(void)
     g_w_replay--;
     w_note_death(en);
     r2_log(W_LOG "SHELF: the zombie of the scene was still here (hp %d -> %d): ended, Claire's PC has none any more", hp, (int)rd32(en + 0x1A08));
+}
+
+/* what the partner's character does, from every shown sample (also one flagged as a cutscene, which apply_remote does not get) */
+static unsigned g_w_own_act = 0x80000000u, g_w_own_mot = 0xFFFFu, g_w_own_t;
+static void w_shelf_owner(const cp_state *o)
+{
+    g_w_own_act = o->action, g_w_own_mot = 0xFFFFu, g_w_own_t = GetTickCount();
+    for (unsigned i = 0; i < o->mo_n && i < CP_MO_MAX; i++)
+        if (o->mo[i].layer == 0) g_w_own_mot = o->mo[i].id;
+}
+
+/* Claire's orders to the zombie, repeated for her puppet (os_shelf_zombie_step) */
+static void w_shelf_zombie_orders(void)
+{
+    static os_shelf_zombie_t st;
+    os_shelf_zombie_in in;
+    memset(&in, 0, sizeof in);
+    unsigned sp = rd32(0x1567EAC), en = 0, claire = 0;
+    in.scene = sp && story_area_id() == OS_SHELF_A && scen_get(OS_SHELF_SF_AMBUSH) && os_shelf_phase_now() != 2;
+    if (in.scene) {
+        en = w_find_active(SENEMY_CELL, OS_SHELF_ENEMY_A, OS_SHELF_ENEMY_B, OS_SHELF_ENEMY_C);
+        claire = w_shelf_puppet_claire(sp, &in.me_moira);
+        int fresh = GetTickCount() - g_w_own_t < 1000;
+        in.claire_puppet = claire != 0, in.zombie = en != 0;
+        in.owner_act = fresh ? g_w_own_act : 0x80000000u, in.owner_mot = fresh ? g_w_own_mot : 0xFFFFu;
+        in.peer_end = g_w_shelf_peer_end || scen_get(OS_SHELF_SF_END);
+    }
+    int want = os_shelf_zombie_step(&st, &in);
+    if (want == OS_SZ_NONE) return;
+    unsigned vt = rd32(en), hp = rd32(en + 0x1A08), sm = w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C);
+    if (rd32(vt + 0x3C) != 0xAD9C90u || rd32(vt + 0x358) != 0x4C4180u || !sm) {   /* uEm1100's removal and motion calls; the event plays a motion of the shelf too and does not check it is there */
+        r2_log(W_LOG "SHELF: order %d for the zombie %08x NOT given: vtable %08x (+3C %08x, +358 %08x), shelf %08x", want, en, vt, rd32(vt + 0x3C), rd32(vt + 0x358), sm);
+        return;
+    }
+    if (want == OS_SZ_REMOVE) {
+        /* as 0x6DCC42; the action that pointed at it lets go of it there, so the puppet's own copy of one does here */
+        unsigned zero = 0, inst = rd32(claire + 0x1A38 + 0x30), a[1] = {en};
+        if (inst >= 0x10000u && inst < 0x7FFF0000u && rd32(inst + 0x28) == en) wr(inst + 0x28, &zero, 4);
+        if (rd32(claire + 0x791C) == en) wr(claire + 0x791C, &zero, 4);
+        w_note_death(en);
+        do_call(2, 0xAD9C90, a, 1);
+    } else {   /* 0x710570: unit->start event(class, player, 0, 0, 0), the call of 0x6DC7E4 / 0x6DC869 */
+        unsigned char zero = 0;
+        unsigned a[6] = {en, want == OS_SZ_FINISH ? 0x156162Cu : 0x156160Cu, claire, 0, 0, 0};
+        do_call(2, 0x710570, a, 6);
+        wr(en + 0x1A61, &zero, 1);
+    }
+    r2_log(W_LOG "SHELF: the zombie %08x (hp %d) %s as on Claire's PC (her action %d, motion %04x)", en, (int)hp, want == OS_SZ_REMOVE ? "is taken away" : want == OS_SZ_FINISH ? "goes down" : "seizes her", (int)in.owner_act,
+           in.owner_mot);
 }
 
 static void w_shelf_view(void)
@@ -2565,9 +2634,44 @@ static void w_trace_tick(void)
     fflush(g_w_trace);
 }
 
+/* diagnostic for the invisible cell doors / traps (cause not known): what every set model near my human looks like, read only. +0xC has the draw / move bits (0x400 / 0x800).
+ * ~8 s after an area change and before each special log (debugpanel.inc) */
+static void w_vis_dump(const char *why)
+{
+    unsigned me = g_my_slot >= 0 ? player_obj(g_my_slot) : 0, m = rd32(SSETMODEL_CELL);
+    if (!me || !m) return;
+    float x = rdf(me + 0x40), y = rdf(me + 0x44), z = rdf(me + 0x48);
+    int lines = 0, more = 0;
+    for (int k = 0; k < 2; k++) {
+        unsigned n = rd32(m + (k ? 0x44 : 0x30)), a = rd32(m + (k ? 0x50 : 0x3C));
+        for (unsigned i = 0; i < n && i < 160 && a; i++) {
+            unsigned o = rd32(a + 4 * i);
+            layout_t l;
+            if (!o || !layout_of(o, &l)) continue;
+            float px = rdf(o + 0x40), py = rdf(o + 0x44), pz = rdf(o + 0x48), dx = px - x, dy = py - y, dz = pz - z;
+            if (!(dx * dx + dy * dy + dz * dz <= 3000.0f * 3000.0f)) continue;
+            if (lines >= 59) {
+                more++;
+                continue;
+            }
+            char cn[100];
+            lines++;
+            r2_log(W_LOG "vis: %s (%d,%u,%u) %08x list %d act %d +C %08x +F0 %08x +39DC %08x +39E0 %08x at (%.0f,%.0f,%.0f)", w_class(o, cn, sizeof cn), l.a, l.b, l.c, o, k, (int)rd32(o + 0x1A54),
+                   rd32(o + 0xC), rd32(o + 0xF0), rd32(o + 0x39DC), rd32(o + 0x39E0), px, py, pz);
+        }
+    }
+    r2_log(W_LOG "vis: %d set models within 3000 of my character (%.0f,%.0f,%.0f) in area %u listed (%d more left out): %s", lines, x, y, z, story_area_id(), more, why);
+}
+
 /* once per game pass while PLAYING (coop_game_frame) */
 static void w_tick(void)
 {
+    {
+        static unsigned area, since;
+        unsigned now = GetTickCount(), id = story_area_id();
+        if (id != area) area = id, since = now ? now : 1;
+        else if (since && now - since >= 8000) since = 0, w_vis_dump("8 s after the area change");
+    }
     w_trace_tick();
     if (g_w_autoheal > 0) {   /* test aid (`net w autoheal <hp>`): the local human is topped up to its maximum whenever its health falls below the threshold, so a long fight can be measured; damage events are unchanged */
         unsigned p = player_obj(g_my_slot);
@@ -2587,6 +2691,7 @@ static void w_tick(void)
     w_shelf_end();
     w_shelf_view();
     w_view_free();
+    w_shelf_zombie_orders();
     w_shelf_zombie();
     w_shelf_log();
     if (cs_is_host(g_cs)) w_send_enemies(), story_send_digest(), mh_tick();
@@ -2594,6 +2699,7 @@ static void w_tick(void)
     story_inv_tick();   /* combat4: the inventory mirror (both roles) */
     story_grant_tick();   /* 0.3.2: the GRANTs for this PC's own human that wait for its own story (pickup_logic.h pk_grant_decide) */
     w_sm_tick();
+    os_glide_tick();
     os_tick();
     w_recv_world();
 }

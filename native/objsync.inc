@@ -37,6 +37,30 @@ static void os_write_xf(unsigned o, int kind, const os_xf_t *x, int rest)
     if (rest && kind == OS_MOVE_PRESS) wr(o + 0x4360, pos, 16), wr(o + 0x4370, pos, 16);
 }
 
+/* the stock code that moved a set model (0x7DAFA9, 0x7DEE0E, 0xD385E8) then calls vt+0x48 (0xD346B0: the root and joint matrices) and vt+0x4C (0xADF6D0), and the stock push refreshes
+ * the collision that blocks the players with vt+0x214(1) (0x7DCC30 uSm1871, 0x7DEAB0 the base press). Without them neither the drawn shelf nor its collision moved. A function that is
+ * not the expected one is not called */
+static void os_refresh(unsigned o, int kind)
+{
+    static int logged;
+    if (kind != OS_MOVE_PRESS) return;   /* a carried box has a parent: as before */
+    unsigned vt = rd32(o), f48 = vt ? rd32(vt + 0x48) : 0, f4c = vt ? rd32(vt + 0x4C) : 0, f214 = vt ? rd32(vt + 0x214) : 0, a[2] = {o, 1};
+    int col = f214 == 0x7DCC30 || f214 == 0x7DEAB0;
+    if (f48 == 0xD346B0) do_call(2, f48, a, 1);
+    if (f4c == 0xADF6D0) do_call(2, f4c, a, 1);
+    if (col) do_call(2, f214, a, 2);
+    if ((f48 != 0xD346B0 || f4c != 0xADF6D0 || !col) && !logged) {
+        logged = 1;
+        r2_log(W_LOG "PROP: push object %08x has other functions than expected (vt %08x +0x48 %08x +0x4C %08x +0x214 %08x): those are not called", o, vt, f48, f4c, f214);
+    }
+}
+
+static void os_apply_xf(unsigned o, int kind, const os_xf_t *x, int rest)
+{
+    os_write_xf(o, kind, x, rest);
+    os_refresh(o, kind);
+}
+
 /* the ambush on this PC: 0 not running, 1 running, 2 over (os_prop_shelf_locked) */
 static int os_shelf_phase_now(void)
 {
@@ -45,6 +69,26 @@ static int os_shelf_phase_now(void)
     int in = area == OS_SHELF_A && os_shelf_scene_step(&s, area, scen_get(OS_SHELF_SF_AMBUSH), scen_get(OS_SHELF_SF_END), GetTickCount());
     if (area != OS_SHELF_A) s.ended = 0;
     return os_shelf_phase(&s, in);
+}
+
+/* every pass, before os_tick: the objects on their way to the partner's last sample */
+static void os_glide_tick(void)
+{
+    if (!g_os_on || !w_session_running()) return;
+    unsigned now = GetTickCount();
+    for (int j = 0; j < (int)g_w_sm_cap; j++) {
+        wsm_t *e = &g_wsm[j];
+        os_glide_t *g = &e->prop.glide;
+        if (!e->used || !g->on) continue;
+        unsigned o = e->obj;
+        if (!os_is_move(e->kind) || now - e->seen > 400 || o != g->obj || w_sm_actor_rel(o) == OS_ACT_LOCAL || os_prop_shelf_locked(e->a, e->b, e->c, (int)rd32(o + 0x1A54), os_shelf_phase_now())) {
+            g->on = 0;   /* gone, held by this PC's human, or the scripted scene owns it: nothing more is written */
+            continue;
+        }
+        os_xf_t x;
+        int r = os_glide_step(g, now, &x);
+        if (r) os_apply_xf(o, e->kind, &x, r == 2 && g->rest);
+    }
 }
 
 static void os_tick(void)
@@ -59,6 +103,7 @@ static void os_tick(void)
         if (!e->used || !os_is_move(e->kind) || now - e->seen > 400) continue;   /* only objects of the last door scan (a stale pointer of an unloaded block is never touched) */
         unsigned o = e->obj;
         int cur_act = (int)rd32(o + 0x1A54);
+        if (e->prop.glide.on) continue;   /* on its way to the partner's sample: not an own movement to send back */
         if (os_prop_shelf_locked(e->a, e->b, e->c, cur_act, os_shelf_phase_now())) continue;
         os_xf_t cur, raw;
         os_read_xf(o, &raw);
@@ -134,7 +179,11 @@ static void os_prop_event(const cp_event *ev)
         return;
     }
     float before[3] = {rdf(o + 0x40), rdf(o + 0x44), rdf(o + 0x48)};
-    os_write_xf(o, e->kind, &m.xf, (m.flags & OS_PF_REST) != 0);
+    int rest = (m.flags & OS_PF_REST) != 0;
+    os_xf_t shown;
+    os_read_xf(o, &shown);
+    e->prop.glide.obj = o;
+    if (e->kind == OS_MOVE_CARRY || os_glide_aim(&e->prop.glide, &shown, &m.xf, now, rest)) os_apply_xf(o, e->kind, &m.xf, rest);   /* a carried box as before; else os_glide_tick */
     os_prop_applied(&e->prop, &m.xf);
     g_os_applied++;
     if ((m.flags & OS_PF_FINAL) || g_os_applied <= 30)

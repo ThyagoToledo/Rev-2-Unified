@@ -433,15 +433,58 @@ static int sc_gate_keeps_own(const sc_gate *g, uint32_t now, uint32_t arm_t, int
  * Not Wait -> Move while this PC's own set model is not triggered yet: its own sequence makes that step after the trigger, with the trigger's player (live sc032n: the
  * partner's DOOR 0 -> 1 came 17 ms before this PC's TRIG took, the Move action started with player -1, FUN_00773EA0(-1), and both characters stood in their bind pose
  * through the whole scene on the guest) */
-static int sc_demo_sm_apply(int is_scene_sm, int local, int asked, int triggered_here)
+/* seq: this PC's own sequence state (uSmPlayerDemo +0x43E8), -1 unknown. Its stock sequence FUN_00778690 turns the coop flag gm+0x8F0 off at state 6 (0x778C4E), freezes enemies
+ * and HUD, and restores all of it only in state 10: a partner's "done" applied while it runs cut it (playtest 2026-12-29: S101,100,0 cut at state 8, both froze). From state
+ * 4 on it runs and ends by itself, so "done" is refused until then */
+#define SC_SEQ_RUN_FIRST 4
+#define SC_SEQ_RUN_LAST 15
+static int sc_seq_running(int seq) { return seq >= SC_SEQ_RUN_FIRST && seq <= SC_SEQ_RUN_LAST; }
+static int sc_demo_sm_apply(int is_scene_sm, int local, int asked, int triggered_here, int seq)
 {
 #ifdef SC_MODEL_REL032
-    (void)is_scene_sm, (void)local, (void)asked, (void)triggered_here;
+    (void)is_scene_sm, (void)local, (void)asked, (void)triggered_here, (void)seq;
     return 1;
 #else
     if (!is_scene_sm || local < 0 || asked < 0) return 1;
+#ifndef SC_MODEL_BEFORE_CUT
+    if (asked == 2 && local < 2 && sc_seq_running(seq)) return 0;
+#else
+    (void)seq;
+#endif
     if (local == 0 && asked == 1 && !triggered_here) return 0;
     return asked > local;
+#endif
+}
+
+/* ---------------------------------------------------------------- the end of the "first scene after the load" window by walking */
+/* playtest 2026-12-29: the window (SC_GATE_WINDOW_MS) was still open when a player had walked to a scene and triggered it: the other PC refused its TRIG and SCENE and started
+ * its own copy 14 s later. An opening scene plays before anybody walks: once a character has walked SC_WALK_UNITS (xz), the next scene is not the load's. */
+#define SC_WALK_UNITS 300.0f
+#define SC_WALK_JUMP 200.0f   /* more than this in one frame is a placement, not a step: the reference is taken again */
+typedef struct { int have; float rx, rz, lx, lz; } sc_walk_ref;
+typedef struct { sc_walk_ref who[2]; } sc_walk_t;   /* [0] my human, [1] the partner's puppet */
+static float sc_dist2(float ax, float az, float bx, float bz) { return (ax - bx) * (ax - bx) + (az - bz) * (az - bz); }
+/* once a frame; control = my human is in control (glue_in_control); own / pup = {x, z}, NULL when there is none. 1 = somebody has walked */
+static int sc_walk_step(sc_walk_t *w, int control, const float *own, const float *pup)
+{
+#ifdef SC_MODEL_BEFORE_WALK
+    (void)w, (void)control, (void)own, (void)pup;
+    return 0;
+#else
+    const float *pos[2] = {own, pup};
+    int walked = 0;
+    for (int i = 0; i < 2; i++) {
+        sc_walk_ref *r = &w->who[i];
+        if (!control || !pos[i]) {   /* a scripted move is not a walk */
+            r->have = 0;
+            continue;
+        }
+        float x = pos[i][0], z = pos[i][1];
+        if (!r->have || sc_dist2(x, z, r->lx, r->lz) > SC_WALK_JUMP * SC_WALK_JUMP) r->have = 1, r->rx = x, r->rz = z;
+        r->lx = x, r->lz = z;
+        if (sc_dist2(x, z, r->rx, r->rz) > SC_WALK_UNITS * SC_WALK_UNITS) walked = 1;
+    }
+    return walked;
 #endif
 }
 

@@ -383,6 +383,7 @@ static int rs_eval(const rstate *r, int base_delay, uint32_t now_ms, cp_state *o
             }
         }
     }
+    if (newest->s.aimpt_have) memcpy(out->aimpt, newest->s.aimpt, sizeof out->aimpt), out->aimpt_have = 1;   /* the lantern's light does not wait for the body: aimpt_logic.h smooths it on the frame it is drawn */
     float left = gl_err_left((int32_t)(now_ms - r->err_t));
     for (int i = 0; i < 3; i++) out->pos[i] += r->err[i] * left;
     return res;

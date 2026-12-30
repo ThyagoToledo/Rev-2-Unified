@@ -73,6 +73,7 @@ static void downed_on_event(const cp_event *e);
 static void downed_on_sample(const cp_state *o);
 static int downed_my_flag(void);
 static void pm_tx_fill(unsigned p, cp_state *st);   /* 0.3.2 anim032 (pmot.inc, pmot_logic.h): the motion tail of my character's state */
+static void pm_cut_frame(unsigned p, const cp_state *o);   /* pmot.inc: a sample flagged as a cutscene */
 static int pm_rx_frame(unsigned p, const cp_state *o);   /* the puppet plays its owner's motions while the action mirror cannot (1 = it runs this frame) */
 static void pm_level_reset(void);
 static void pm_command(const char *rest, char *out, int size);
@@ -82,6 +83,8 @@ static void downed_command(const char *rest, char *out, int size);
 static int g_w_on, g_w_env, g_w_replica_ai;   /* g_w_replica_ai: 1 = replicas on a client keep their own AI (world.inc) */
 static void pit_set_remote(unsigned puppet, int16_t aimp);   /* pitch.inc (0.3.5) */
 static void pit_command(const char *rest, char *out, size_t size);
+static void pit_set_aimpt(unsigned puppet, int have, const float *pt);
+static void w_shelf_owner(const cp_state *o);   /* world.inc */
 static void lm_glue_init(int no_rejoin);   /* lobbymust.inc (0.2.0): a lost partner / host, End Co-Op, the end of Episode 1 */
 static void lm_note(const gnote_t *n);
 static void lm_frame(void);
@@ -115,7 +118,7 @@ static unsigned g_t_state, g_t_join, g_t_spoof;   /* GetTickCount of state entry
 static unsigned g_obj0, g_obj1, g_area_id, g_stable;
 static unsigned g_simload_until;
 static unsigned g_coop_lost_since;   /* GetTickCount since the game's coop flag has been 0 while running (0 = it is 1) */
-static unsigned g_resetups;
+static unsigned g_resetups, g_coop_repairs, g_join_tries;
 static int g_gate_on = 0;                    /* stage 6f scene gate (glue_logic.h): after every barrier the remote slot stays the AI partner until the local human has been under control; OFF by default (the hang it was written for had another cause, see world.inc h_create); `net gate 0|1|open`, REV2_GATE=1 */
 static int g_scene_gate;                     /* 1 = the gate is closed (remote slot = type 1) */
 static glue_gate_t g_gate;
@@ -364,6 +367,8 @@ static int sample_local(cp_state *st)
         if (dx * dx + dy * dy + dz * dz > 500.0f * 500.0f) st->flags |= CP_SF_TELEPORT;
     }
     g_last_local[0] = st->pos[0], g_last_local[1] = st->pos[1], g_last_local[2] = st->pos[2], g_have_last_local = 1;
+    for (int i = 0; i < 3; i++) st->aimpt[i] = rdf(p + 0x7880 + 4 * (unsigned)i);   /* where my camera aims the lantern's light (0x4B26F9 writes it) */
+    st->aimpt_have = st->aimpt[0] != 0.0f || st->aimpt[1] != 0.0f || st->aimpt[2] != 0.0f;
     pm_tx_fill(p, st);   /* 0.3.2 anim032: the motions while my action is one the partner's action mirror does not replay */
     return 1;
 }
@@ -447,6 +452,7 @@ static void apply_remote(const cp_state *o)
     float aim = o->aim;
     wr(p + 0x7950, &aim, 4);
     pit_set_remote(p, o->aimp);   /* pitch.inc: the partner's aim pitch; the stub in the engine's aim pose function puts it into the puppet's camera object and +0x798C / +0x7990 */
+    pit_set_aimpt(p, o->aimpt_have, o->aimpt);   /* pitch.inc: and the point its lantern light is aimed at */
     wr(p + 0x7960, o->aimv, 12);
     unsigned pup_cur = rd32(p + 0x1A54);
     int pup_scripted = 0;   /* 6f: the puppet stands in a scripted action on THIS PC (a door's Sync event, an enemy's grab, a scene) while its owner is in one too (HELD flag): forcing the owner's idle action over it
@@ -517,6 +523,8 @@ static void apply_remote(const cp_state *o)
     g_applied++;
 }
 
+static int os_shelf_phase_now(void);   /* objsync.inc */
+
 /* the owner of the puppet broke free (its HELD flag fell): feed the "break free" input bits to the puppet for ~1.5 s, as long as it is still in the scripted hold on this PC */
 static void qte_puppet_step(const cp_state *o, unsigned now)
 {
@@ -541,7 +549,7 @@ static void qte_puppet_step(const cp_state *o, unsigned now)
         g_qte_force_until = 0;
     /* 6g: the owner is free (its HELD flag is down) but the puppet is still in the hold on this PC after 3 s (the holder is wedged, or the bits did not take): end its action the way the stock grab action
      * does when the holder is gone (ChangeAction 0xB9), again every 2 s. 6f3: a host enemy stuck in action 77 held the partner's puppet for 3 minutes. */
-    if (!held_now && grabbed && rd32(p + 0x1A54) == 0x80000000u) {
+    if (!held_now && grabbed && rd32(p + 0x1A54) == 0x80000000u && os_shelf_phase_now() != 1) {   /* not in the shelf scene: the hold there is the stock event's (the timer restarts after it) */
         if (!g_pup_orphan_since) g_pup_orphan_since = now ? now : 1;
         else if (now - g_pup_orphan_since >= 3000 && (!g_pup_orphan_last || now - g_pup_orphan_last >= 2000)) {
             unsigned vt = rd32(p), fn = rd32(vt + 0xB8);
@@ -829,6 +837,12 @@ static int setup_roles_step(void)
         glue_local_t l;
         glue_local(&l);
         if (now - g_t_spoof > 3500 && now - g_t_join > 3000 && glue_may_join(&l)) {   /* 6f: not while a scene owns the human (the join request reaches the aGame state machine in the middle of it) */
+            unsigned main_slot = rd32(gm + 0x7A8), sec = main_slot ^ 1;
+            if (main_slot < 2 && rd32(gm + 0x7B4 + 4 * sec) != 1) set_slot_type((int)sec, 1);   /* ApplyJoinLeave 0x4287E8: the joining slot must be the AI's, else it does nothing */
+            g_join_tries++;
+            if (g_join_tries <= 10 || g_join_tries % 20 == 0)
+                r2_log(NETLOG_PREFIX "join attempt %u: coop flag %u, main slot %u, types %u,%u, joined %x, view mode %u, demo %d", g_join_tries, rd32(gm + 0x8F0), main_slot, rd32(gm + 0x7B4),
+                       rd32(gm + 0x7B8), rd32(gm + 0x7B0), l.view_mode, l.demo_running);
             run_cmd("join 1");
             g_t_join = now;
         }
@@ -1120,13 +1134,25 @@ static void coop_game_frame(void)
         glue_local(&gl);
         if (gm && glue_coop_lost_counts((int)rd32(gm + 0x8F0), mode, game_in_episode(), w_demo_recent(), g_scene_gate, &gl)) {
             if (!g_coop_lost_since) g_coop_lost_since = now ? now : 1;
-            else if (now - g_coop_lost_since > 8000) {
-                r2_log(NETLOG_PREFIX "the game's coop flag has been off for 8 s: setting the roles up again");
-                g_coop_lost_since = 0;
-                g_t_spoof = 0;   /* the pads may be the reason: spoof them again, then join */
-                g_resetups++;
-                glue_set_state(G_SETUP);
-                return;
+            else {
+                unsigned main_slot = rd32(gm + 0x7A8);
+                int joined = main_slot < 2 && (rd32(gm + 0x7B0) >> (main_slot ^ 1)) & 1;   /* the second player's bit (ApplyJoinLeave 0x428850 sets it) */
+                int rep = glue_coop_repair(now - g_coop_lost_since, joined);
+                if (rep == 1) {   /* still joined: only the flag is off (a cut scene); write it back as the stock scene end does (0x776380), the view is the view guard's */
+                    unsigned one = 1;
+                    wr(gm + 0x8F0, &one, 4);
+                    g_coop_lost_since = 0, g_coop_repairs++;
+                    if (g_coop_repairs <= 20 || g_coop_repairs % 100 == 0)
+                        r2_log(NETLOG_PREFIX "the game's coop flag was off with the second player joined: written back to 1 (repair %u, types %u,%u, view mode %u)", g_coop_repairs, rd32(gm + 0x7B4),
+                               rd32(gm + 0x7B8), mode);
+                } else if (rep == 2) {
+                    r2_log(NETLOG_PREFIX "the game's coop flag has been off for 8 s and the second player is gone: setting the roles up again");
+                    g_coop_lost_since = 0;
+                    g_t_spoof = 0;   /* the pads may be the reason: spoof them again, then join */
+                    g_resetups++;
+                    glue_set_state(G_SETUP);
+                    return;
+                }
             }
         } else
             g_coop_lost_since = 0;
@@ -1166,8 +1192,13 @@ static void coop_game_frame(void)
                     r2_log(NETLOG_PREFIX "the partner is dead: my character dies with it (game over for both)");
                 }
                 downed_on_sample(&o);
+                w_shelf_owner(&o);
                 if (!g_scene_gate) qte_puppet_step(&o, now);
                 if (!g_scene_gate && !(o.flags & (CP_SF_CUTSCENE | CP_SF_LOADING)) && !(o.flags & CP_SF_DEAD)) apply_remote(&o);   /* the puppet is held while the partner is in a cutscene, loading or dead */
+                else if (!g_scene_gate) {   /* ... but the shelf QTE may count as one on the owner's PC (its camera is a scene request): its motions still go over the event here */
+                    unsigned pp = player_obj(g_rem_slot);
+                    if (pp && pp != player_obj(g_my_slot)) pm_cut_frame(pp, &o);
+                }
             }
         } else
             g_rem_pid = cs_remote_pid(g_cs);
@@ -1189,6 +1220,7 @@ static void glue_status(char *out, int size)
                      g_state_names[g_state], g_my_slot, g_cs ? cp_char_name((unsigned)cs_local_character(g_cs)) : "-", g_rem_slot, g_rem_pid, g_anim, g_anim_mask, g_pads_both ? "both" : "1", g_auto,
                      g_local_sent, g_applied, g_sampled_none, g_loads_seen);
     o += snprintf(out + o, size - o, "scene gate %s (%s, opened %u)\n", g_gate_on ? "on" : "off", g_scene_gate ? "CLOSED" : "open", g_gate_opened);
+    o += snprintf(out + o, size - o, "coop flag repairs %u, join attempts %u\n", g_coop_repairs, g_join_tries);
     o += snprintf(out + o, size - o, "re-setups %u, coop-off timer %u, input: pref %s, keyboard patch %d, mode word %u (%u writes), last real pad activity %u ms ago\n", g_resetups, g_coop_lost_since,
                   g_input_pref == 0 ? "pad" : g_input_pref == 1 ? "kbm" : "auto", g_kbm_patched, story_block() ? rd32(story_block() + 0x15C4BC) : 0, g_input_writes,
                   testmode_pad_activity() ? GetTickCount() - testmode_pad_activity() : 0);

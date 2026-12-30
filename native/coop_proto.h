@@ -158,6 +158,10 @@ typedef struct {
 } cp_motion;
 enum { CP_MOK_PLAIN = 0, CP_MOK_SETMODEL = 1 };   /* cp_state.mo_kind: what the sender's bank 15 holds (1 = the motion list of the set model mo_src_*) */
 
+/* the point the sender's lantern light is aimed at (player +0x7880..+0x7888, written only by that player's own camera): an optional tail after the 'M' tail, magic 'A' + 3 floats;
+ * sent only when aimpt_have and the three are finite and within CP_AIMPT_MAX. An older partner ignores it */
+#define CP_AP_MAGIC 0x41u   /* 'A' */
+#define CP_AIMPT_MAX 1e7f
 typedef struct {
     uint8_t pid;
     uint16_t seq;           /* per sender, wraps */
@@ -186,6 +190,8 @@ typedef struct {
     int16_t mo_src_a;       /* that set model's layout id */
     uint16_t mo_src_b, mo_src_c;
     cp_motion mo[CP_MO_MAX];
+    uint8_t aimpt_have;     /* the lantern's aim point (the 'A' tail) */
+    float aimpt[3];
 } cp_state;
 
 typedef struct {

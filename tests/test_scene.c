@@ -171,12 +171,44 @@ static void scene_hold(void)
 
 static void door(void)
 {
-    CHECK(!sc_demo_sm_apply(1, 1, 0, 1), "a playing scene set model is not set back (the door snapshot 1 -> 0 restarted it, g032r2g)");
-    CHECK(!sc_demo_sm_apply(1, 2, 1, 1), "a finished scene set model is not started again");
-    CHECK(!sc_demo_sm_apply(1, 1, 1, 1), "same action: nothing");
-    CHECK(sc_demo_sm_apply(1, 0, 1, 1) && sc_demo_sm_apply(1, 1, 2, 1) && sc_demo_sm_apply(1, 0, 2, 0), "forward steps are applied");
-    CHECK(!sc_demo_sm_apply(1, 0, 1, 0), "Wait -> Move before this PC's own trigger: not applied (live sc032n: the Move action started with player -1, bind pose)");
-    CHECK(sc_demo_sm_apply(0, 1, 0, 0) && sc_demo_sm_apply(1, -2147483647 - 1, 1, 0), "other classes and an unknown local action as before");
+    CHECK(!sc_demo_sm_apply(1, 1, 0, 1, -1), "a playing scene set model is not set back (the door snapshot 1 -> 0 restarted it, g032r2g)");
+    CHECK(!sc_demo_sm_apply(1, 2, 1, 1, -1), "a finished scene set model is not started again");
+    CHECK(!sc_demo_sm_apply(1, 1, 1, 1, -1), "same action: nothing");
+    CHECK(sc_demo_sm_apply(1, 0, 1, 1, -1) && sc_demo_sm_apply(1, 1, 2, 1, -1) && sc_demo_sm_apply(1, 0, 2, 0, -1), "forward steps are applied");
+    CHECK(!sc_demo_sm_apply(1, 0, 1, 0, -1), "Wait -> Move before this PC's own trigger: not applied (live sc032n: the Move action started with player -1, bind pose)");
+    CHECK(sc_demo_sm_apply(0, 1, 0, 0, -1) && sc_demo_sm_apply(1, -2147483647 - 1, 1, 0, -1), "other classes and an unknown local action as before");
+    /* playtest 2026-12-29: the partner's end of S101,100,0 cut this PC's running copy at sequence state 8 */
+    for (int seq = 4; seq <= 15; seq++) {
+        CHECK(!sc_demo_sm_apply(1, 1, 2, 1, seq), "the running scene (state %d) is not cut by the partner's done", seq);
+        CHECK(!sc_demo_sm_apply(1, 0, 2, 1, seq), "triggered here, state %d: not set to done", seq);
+    }
+    for (int seq = -1; seq <= 3; seq++) CHECK(sc_demo_sm_apply(1, 1, 2, 1, seq), "state %d (not running): done is applied as before", seq);
+    CHECK(sc_demo_sm_apply(1, 0, 2, 0, 3), "never triggered here: 0 -> 2 as before");
+    CHECK(sc_demo_sm_apply(0, 1, 2, 1, 8), "another class is not judged by a sequence state");
+}
+
+static void walk(void)
+{
+    sc_walk_t w;
+    float own[2] = {0, 0}, pup[2] = {1000, 1000};
+    int r = 0;
+    memset(&w, 0, sizeof w);
+    for (int i = 0; i < 100; i++) r |= sc_walk_step(&w, 1, own, pup);
+    CHECK(!r, "nobody walked: the opening scene keeps the window");
+    for (int i = 1; i <= 29; i++) own[0] = 10.0f * i, r |= sc_walk_step(&w, 1, own, pup);
+    CHECK(!r, "290 units: not yet");
+    own[0] = 310;
+    CHECK(sc_walk_step(&w, 1, own, pup), "my human walked 310 units");
+    memset(&w, 0, sizeof w), own[0] = 0, r = 0;
+    sc_walk_step(&w, 1, own, pup);
+    for (int i = 1; i <= 31; i++) pup[1] = 1000.0f + 10.0f * i, r = sc_walk_step(&w, 1, own, pup);
+    CHECK(r, "the partner walked while I stood");
+    memset(&w, 0, sizeof w), r = sc_walk_step(&w, 1, own, pup);
+    own[0] = 5000, r |= sc_walk_step(&w, 1, own, pup);
+    CHECK(!r, "a placement (jump) is no walk: the reference is taken again");
+    for (int i = 1; i <= 100; i++) own[0] = 5000.0f + 10.0f * i, r |= sc_walk_step(&w, 0, own, pup);
+    CHECK(!r, "a scripted move (no control) is no walk");
+    CHECK(!sc_walk_step(&w, 1, own, NULL), "control back: the reference starts here");
 }
 
 /* the gate of the first in-engine scene after a load: the earlier PC's story waits (no submit) until the partner's story reached the same scene, at most 15 s */
@@ -440,6 +472,7 @@ int main(void)
     dedupe();
     scene_hold();
     door();
+    walk();
     gate();
     receive();
     trigger();

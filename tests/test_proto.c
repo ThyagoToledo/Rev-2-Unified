@@ -27,6 +27,43 @@ static void test_aimp(void)
     CHECK(cp_aimp_enc(2.5f) == 0 && cp_aimp_enc(-2.5f) == 0 && cp_aimp_enc(NAN) == 0);   /* out of range / not a number: no value */
 }
 
+/* playtest 2026-12-29: the lantern's aim point travels in an optional 'A' tail */
+static void test_aimpt(void)
+{
+    cp_msg m, d;
+    uint8_t a[CP_MAX_PACKET], b[CP_MAX_PACKET];
+    memset(&m, 0, sizeof m);
+    m.type = CP_STATE;
+    size_t plain = cp_encode(&m, a, sizeof a);
+    m.u.state.aimpt[0] = 1.5f, m.u.state.aimpt[1] = -300000.0f, m.u.state.aimpt[2] = 42.0f;
+    CHECK(cp_encode(&m, b, sizeof b) == plain && !memcmp(a, b, plain));   /* not filled: the bytes as before */
+    m.u.state.aimpt_have = 1;
+    for (int tail = 0; tail < 2; tail++) {   /* without and with the motion tail */
+        m.u.state.mo_n = (uint8_t)(tail ? CP_MO_MAX : 0);
+        for (int i = 0; i < CP_MO_MAX; i++) m.u.state.mo[i].layer = (uint8_t)i;
+        size_t len = cp_encode(&m, b, sizeof b);
+        CHECK(len == plain + (tail ? 10 + 18 * CP_MO_MAX : 0) + 13 && len < CP_MAX_PACKET);
+        CHECK(cp_decode(b, len, &d) && d.u.state.aimpt_have && d.u.state.mo_n == m.u.state.mo_n);
+        CHECK(d.u.state.aimpt[0] == 1.5f && d.u.state.aimpt[1] == -300000.0f && d.u.state.aimpt[2] == 42.0f);
+        CHECK(cp_decode(b, len - 1, &d) && !d.u.state.aimpt_have);   /* cut: no point, the rest stands */
+    }
+    /* a malformed motion tail: what follows is not read as the point */
+    size_t len = cp_encode(&m, b, sizeof b);
+    b[plain + 1] = CP_MO_MAX + 1;
+    CHECK(cp_decode(b, len, &d) && !d.u.state.mo_n && !d.u.state.aimpt_have);
+    /* non-finite and absurd values: not sent, and refused when they arrive */
+    m.u.state.mo_n = 0;
+    static const float bad[] = {NAN, INFINITY, -INFINITY, 2e7f};
+    for (int k = 0; k < 4; k++) {
+        m.u.state.aimpt[1] = bad[k];
+        CHECK(cp_encode(&m, b, sizeof b) == plain);
+        m.u.state.aimpt[1] = 7.0f;
+        len = cp_encode(&m, b, sizeof b);
+        memcpy(b + plain + 5, &bad[k], 4);
+        CHECK(cp_decode(b, len, &d) && !d.u.state.aimpt_have);
+    }
+}
+
 static void sample_session(cp_session *s)
 {
     memset(s, 0, sizeof *s);
@@ -126,6 +163,7 @@ int main(void)
     int n = 0;
     make_all(all, &n);
     test_aimp();   /* 0.3.5 */
+    test_aimpt();
 
     /* 1. round trip, strict prefixes fail, trailing bytes are ignored */
     for (int i = 0; i < n; i++) {

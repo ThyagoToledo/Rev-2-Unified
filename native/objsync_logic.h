@@ -14,6 +14,7 @@
 #ifndef OBJSYNC_LOGIC_H
 #define OBJSYNC_LOGIC_H
 
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -348,8 +349,59 @@ typedef struct { float p[3], q[4]; } os_xf_t;   /* position +0x40..+0x48, rotati
 enum os_prop_flags { OS_PF_MOVE = 1, OS_PF_REST = 2, OS_PF_FINAL = 4 };
 enum os_owner { OS_OWN_NONE = 0, OS_OWN_LOCAL = 1, OS_OWN_REMOTE = 2 };
 
+/* ---- the glide of a received transform: the samples come at most every OS_PROP_MS, written as they come the object jumps. Between them the shown transform moves from where it is to
+ * the sample (position linear, rotation by the shortest arc), and the last step is exactly the sample */
+#define OS_GLIDE_MS (OS_PROP_MS + 25u)   /* a little over the sample period: the object does not stop between two samples */
+#define OS_GLIDE_SNAP 300.0f             /* farther than this is a placement, not a movement */
+typedef struct {
+    os_xf_t from, to, shown;
+    unsigned t0, obj;             /* obj: the object it was started on (the caller's) */
+    unsigned char on, have, rest;
+} os_glide_t;
+
+/* a new sample `to`; cur = the object's transform now. 1 = write `to` at once (the first sample, or a jump); 0 = the glide runs (os_glide_step) */
+static int os_glide_aim(os_glide_t *g, const os_xf_t *cur, const os_xf_t *to, unsigned now, int rest)
+{
+#ifdef OS_MODEL_BEFORE_GLIDE
+    (void)g, (void)cur, (void)to, (void)now, (void)rest;
+    return 1;
+#else
+    os_xf_t from = g->on ? g->shown : *cur;
+    float dx = to->p[0] - from.p[0], dy = to->p[1] - from.p[1], dz = to->p[2] - from.p[2];
+    int snap = !g->have || !(dx * dx + dy * dy + dz * dz <= OS_GLIDE_SNAP * OS_GLIDE_SNAP);
+    g->have = 1, g->rest = (unsigned char)(rest != 0), g->to = *to, g->t0 = now;
+    g->from = g->shown = snap ? *to : from;
+    g->on = (unsigned char)!snap;
+    return snap;
+#endif
+}
+
+/* the transform to show now: 0 = no glide, 1 = on the way, 2 = arrived (*out is exactly the sample, the glide ends) */
+static int os_glide_step(os_glide_t *g, unsigned now, os_xf_t *out)
+{
+    if (!g->on) return 0;
+    unsigned el = now - g->t0;
+    if (el >= OS_GLIDE_MS) {
+        *out = g->shown = g->to, g->on = 0;
+        return 2;
+    }
+    float f = (float)el / (float)OS_GLIDE_MS, dot = 0.0f, len = 0.0f;
+    for (int i = 0; i < 3; i++) out->p[i] = g->from.p[i] + (g->to.p[i] - g->from.p[i]) * f;
+    for (int i = 0; i < 4; i++) dot += g->from.q[i] * g->to.q[i];
+    float s = dot < 0.0f ? -1.0f : 1.0f;   /* q and -q are the same rotation: take the short way */
+    for (int i = 0; i < 4; i++) out->q[i] = g->from.q[i] + (s * g->to.q[i] - g->from.q[i]) * f, len += out->q[i] * out->q[i];
+    if (len > 1e-6f) {
+        len = sqrtf(len);
+        for (int i = 0; i < 4; i++) out->q[i] /= len;
+    } else
+        memcpy(out->q, g->to.q, sizeof out->q);
+    g->shown = *out;
+    return 1;
+}
+
 typedef struct {
     os_xf_t base;                 /* last sent / applied / learned transform */
+    os_glide_t glide;             /* the received sample on its way (os_glide_tick) */
     unsigned last_tx, own_until, rx_until;
     unsigned short seq_tx, seq_rx;
     unsigned char owner, have_rx, final_due;
@@ -614,6 +666,60 @@ static int os_shelf_zombie_left(int scene, int me_moira, int claire_puppet, int 
     return scene == 2 && me_moira && claire_puppet && hp > 0;
 #endif
 }
+
+/* The same zombie while the scene runs. Claire's trial actions order it about: 228 she is seized (cEm1100ActTrial01), 229 the finish (cEm1100ActTrial02, it goes limp), and it is taken away
+ * when the finish motion 0F20 gives way to 0F0E (0x6DCC42). A puppet only plays the motions of those actions, so on Moira's PC it fought on, untouched, for 25 s after its death on Claire's
+ * (playtest 2026-12-29 20:51:27 .. 20:51:53). Each order is repeated once, from the owner's action and body motion; Claire lifting the shelf (peer_end) means it is gone in any case. */
+enum { OS_SZ_NONE, OS_SZ_SEIZE, OS_SZ_FINISH, OS_SZ_REMOVE };
+#define OS_SZ_ACT_SEIZE 228u
+#define OS_SZ_ACT_FINISH 229u
+#define OS_SZ_MOT_FINISH 0x0F20u
+#define OS_SZ_MOT_AFTER 0x0F0Eu
+typedef struct { unsigned given; int falling, gone; } os_shelf_zombie_t;
+typedef struct { int scene, me_moira, claire_puppet, zombie, peer_end; unsigned owner_act, owner_mot; } os_shelf_zombie_in;   /* scene: SF[206] is on in the shelf's area */
+static int os_shelf_zombie_step(os_shelf_zombie_t *z, const os_shelf_zombie_in *in)
+{
+#ifdef OS_MODEL_BEFORE_ZOMBIE_STEP
+    (void)z, (void)in;
+    return OS_SZ_NONE;
+#else
+    if (!in->scene) return memset(z, 0, sizeof *z), OS_SZ_NONE;
+    if (!in->me_moira || !in->claire_puppet || !in->zombie || z->gone) return OS_SZ_NONE;
+    if (z->given == OS_SZ_ACT_FINISH && in->owner_mot == OS_SZ_MOT_FINISH) z->falling = 1;
+    if (in->peer_end || (z->falling && in->owner_mot == OS_SZ_MOT_AFTER)) return z->gone = 1, OS_SZ_REMOVE;
+    if (z->given == OS_SZ_ACT_FINISH || in->owner_act == z->given) return OS_SZ_NONE;
+    z->given = in->owner_act == OS_SZ_ACT_SEIZE || in->owner_act == OS_SZ_ACT_FINISH ? in->owner_act : 0;
+    return z->given == OS_SZ_ACT_FINISH ? OS_SZ_FINISH : z->given ? OS_SZ_SEIZE : OS_SZ_NONE;
+#endif
+}
+
+/* The view is on the other character while this PC's human has its own back. The rules above wait for a walk or for the end of the "follow the partner" lock and of any set model that looks
+ * like a demo; in the playtest of 2026-12-29 20:51 Moira stood free and aimed, and neither came for a minute. Being in control is enough: only a scene that really runs keeps the view
+ * (sc_playing / sDemo), and after the shelf not even that for long. Any area, any role. */
+#define OS_VIEW_OWN_MS 400u
+#define OS_VIEW_OWN_SCENE_MS 1500u
+#define OS_VIEW_OWN_TRIES 5
+#define OS_VIEW_OWN_SLOW_MS 5000u
+typedef struct { uint32_t since; int tries; } os_view_own_t;
+typedef struct { int coop, who, control, scene, after_shelf; } os_view_own_in;
+static int os_view_own_step(os_view_own_t *v, const os_view_own_in *in, uint32_t now)
+{
+#ifdef OS_MODEL_BEFORE_VIEW_OWN
+    (void)v, (void)in, (void)now;
+    return 0;
+#else
+    if (!in->coop || !os_view_stuck(in->who)) return memset(v, 0, sizeof *v), 0;
+    if (!in->control || (in->scene && !in->after_shelf)) return v->since = 0;
+    if (!v->since) v->since = now ? now : 1;
+    uint32_t need = v->tries >= OS_VIEW_OWN_TRIES ? OS_VIEW_OWN_SLOW_MS : in->scene ? OS_VIEW_OWN_SCENE_MS : OS_VIEW_OWN_MS;
+    if (now - v->since < need) return 0;
+    v->since = now ? now : 1;
+    return ++v->tries;   /* 2 and more: by force */
+#endif
+}
+
+/* May this action be the human's own? (INT_MIN and "held" are the caller's: glue_is_held.) 128 = carried, 226..230 = the shelf's trial actions, whose camera is the scene's */
+static int os_view_act_free(unsigned act) { return act != 0x80000000u && act != 128u && !(act >= 226u && act <= 230u); }
 
 /* what h_intel_update does with a client's replica */
 enum { OS_AI_MHIT = 1, OS_AI_RUN = 2, OS_AI_SKIP = 4 };

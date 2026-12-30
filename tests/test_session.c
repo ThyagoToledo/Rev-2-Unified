@@ -558,6 +558,35 @@ static void test_interpolation_cases(void)
     cs_free(h.s), cs_free(c.s);
 }
 
+/* playtest 2026-12-29: the lantern's aim point is the newest sample's while the body is shown a little later (aimpt_logic.h smooths it) */
+static void test_aimpt_newest(void)
+{
+    printf("-- the lantern's aim point: the newest sample\n");
+    Node h, c;
+    unreg_all();
+    node_init(&h, "Host", CP_CHAR_CLAIRE, 0);
+    node_init(&c, "Client", CP_CHAR_NONE, 0);
+    reg(&h), reg(&c);
+    faults(0, 0, 0, 0, 0, 1);
+    CHECK(connect_pair(&h, &c, 6));
+    start_game(&h, &c);
+    cp_state s, out;
+    memset(&s, 0, sizeof s);
+    s.hp = 100, s.hpmax = 100, s.aimpt_have = 1;
+    int later = 0, n = 0;
+    for (int i = 0; i < 30; i++) {
+        s.aimpt[0] = 1000.0f * (float)i, s.aimv[0] = (float)i;
+        cs_submit_state(h.s, &s);
+        step(50);
+        if (i < 10 || cs_remote_sample(c.s, 0, cs_now(c.s), &out) != CS_SAMPLE_INTERP) continue;
+        n++;
+        CHECK(out.aimpt_have && fmodf(out.aimpt[0], 1000.0f) == 0.0f && out.aimpt[0] >= 1000.0f * (float)(i - 1) && out.aimpt[0] <= s.aimpt[0]);
+        later += out.aimpt[0] / 1000.0f > out.aimv[0] + 0.5f;
+    }
+    CHECK(n > 5 && later == n);   /* ahead of the interpolated body */
+    cs_free(h.s), cs_free(c.s);
+}
+
 static void test_three_players_relay_events(void)
 {
     printf("-- three players: relay of state and events through the host\n");
@@ -1780,6 +1809,7 @@ int main(void)
     test_stream_under_faults("loss + dup + reorder", 10, 10, 10, 50, 20, 8.0, 2.0);
     test_stream_under_faults("bad wifi", 25, 5, 15, 80, 40, 20.0, 4.0);
     test_interpolation_cases();
+    test_aimpt_newest();
     test_three_players_relay_events();
     test_leave_during_load();
     test_quit_during_barrier();

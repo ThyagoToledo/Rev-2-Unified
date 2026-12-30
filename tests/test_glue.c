@@ -487,8 +487,22 @@ static void test_replica_force(void)
     }
 }
 
+/* playtest 2026-12-29: the coop flag stayed off with the second player joined; the set-up it went into could never join and froze both */
+static void test_coop_repair(void)
+{
+    printf("-- coop flag: repaired in place while the second player is joined\n");
+    CHECK(glue_coop_repair(0, 1) == 0);
+    CHECK(glue_coop_repair(GLUE_COOP_REPAIR_MS - 1, 1) == 0);
+    CHECK(glue_coop_repair(GLUE_COOP_REPAIR_MS, 1) == 1);
+    CHECK(glue_coop_repair(60000, 1) == 1);               /* never the set-up while joined */
+    CHECK(glue_coop_repair(GLUE_COOP_REPAIR_MS, 0) == 0); /* not joined: today's path */
+    CHECK(glue_coop_repair(GLUE_COOP_LOST_MS, 0) == 0);
+    CHECK(glue_coop_repair(GLUE_COOP_LOST_MS + 1, 0) == 2);
+}
+
 int main(void)
 {
+    test_coop_repair();
     test_dead();
     test_hold();
     test_hold_door();
