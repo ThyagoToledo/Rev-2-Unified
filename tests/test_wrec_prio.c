@@ -33,6 +33,12 @@ int main(void)
     CHECK(wrec_should_send_delta(&s, 100, 1, 0, far_e, 500, 2, 0, 255, 0, 1000) == 1);
     wrec_snap_store(&s, 100, 1, 0, far_e, 500, 2, 0, 255, 1000);
 
+    /* The batches are unreliable: a change is repeated in the next two ticks */
+    for (uint32_t k = 1; k <= 2; k++) {
+        CHECK(wrec_should_send_delta(&s, 100, 1, 0, far_e, 500, 2, 0, 255, 0, 1000) == 1);
+        wrec_snap_store(&s, 100, 1, 0, far_e, 500, 2, 0, 255, 1000);
+    }
+
     /* Distant idle enemy with sub-epsilon jitter is skipped within refresh window */
     CHECK(wrec_should_send_delta(&s, 100, 1, 0, far_e_jitter, 500, 2, 0, 255, 0, 1200) == 0);
     /* Periodic keepalive triggers at WREC_PRIO_REFRESH_MS */

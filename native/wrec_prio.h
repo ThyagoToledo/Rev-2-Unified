@@ -18,6 +18,11 @@
 #define WREC_PRIO_POS_EPS_SQ (4.0f * 4.0f)    /* ignore sub-4-unit float jitter */
 #define WREC_PRIO_REFRESH_MS 1000u            /* mandatory keepalive << 10 s orphan limit */
 #define WREC_PRIO_SLOTS 128u
+#ifndef WREC_MODEL_BEFORE_REPEAT
+#define WREC_PRIO_REPEAT 2u
+#else
+#define WREC_PRIO_REPEAT 0u
+#endif
 
 typedef struct {
     int valid;
@@ -29,6 +34,7 @@ typedef struct {
     uint32_t pstate;
     uint8_t target;
     uint32_t sent_ms;
+    uint8_t again;   /* the batches are unreliable: a change goes out this many more times */
 } wrec_snap_t;
 
 static inline float wrec_dist2(const float a[3], const float b[3])
@@ -70,6 +76,8 @@ static inline int wrec_should_send_delta(const wrec_snap_t *prev,
         return 1; /* Discrete state changed */
     if (wrec_dist2(prev->pos, pos) > WREC_PRIO_POS_EPS_SQ)
         return 1; /* Moved meaningfully */
+    if (prev->again)
+        return 1; /* A lost batch must not leave the old state on the replica until the keepalive */
     if ((uint32_t)(now_ms - prev->sent_ms) >= WREC_PRIO_REFRESH_MS)
         return 1; /* Periodic keepalive so replica never becomes orphan */
     return 0;
@@ -80,6 +88,9 @@ static inline void wrec_snap_store(wrec_snap_t *s,
                                    const float pos[3], int16_t hp, uint16_t act,
                                    uint32_t pstate, uint8_t target, uint32_t now_ms)
 {
+    int same = wrec_snap_matches_id(s, a, b, c) && s->hp == hp && s->act == act && s->pstate == pstate && s->target == target &&
+               wrec_dist2(s->pos, pos) <= WREC_PRIO_POS_EPS_SQ;
+    s->again = same ? (uint8_t)(s->again ? s->again - 1 : 0) : (uint8_t)WREC_PRIO_REPEAT;
     s->valid = 1;
     s->a = a;
     s->b = b;

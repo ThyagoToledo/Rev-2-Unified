@@ -32,12 +32,19 @@ if ./build/test_session_preglide.exe > build/test_session_preglide.txt; then ech
 if ./build/test_session_preaimpt.exe > build/test_session_preaimpt.txt; then echo "FAIL: test_session passes on the model before the lantern aim point"; exit 1; fi
 "$ZIG" cc $CF -DCS_MODEL_BEFORE_FOLLOW -I"$ENET/include" -o build/test_session_prefollow.exe test_session.c ../native/coop_proto.c ../native/coop_net.c ../native/coop_steam.c ../native/coop_steam_real.c ../native/coop_session.c "$@" -lws2_32 -lwinmm
 if ./build/test_session_prefollow.exe > build/test_session_prefollow.txt; then echo "FAIL: test_session passes when nobody answers an epoch announced during the wait"; exit 1; fi
+# enemy batches (native/wrec_prio.h): without the repeats of a change the checks have to fail
+"$ZIG" cc $CF -o build/test_wrec_prio.exe test_wrec_prio.c
+if ./build/test_wrec_prio.exe > build/test_wrec_prio.txt; then tail -1 build/test_wrec_prio.txt; else grep "^FAIL" build/test_wrec_prio.txt; echo "FAIL: test_wrec_prio"; exit 1; fi
+"$ZIG" cc $CF -DWREC_MODEL_BEFORE_REPEAT -o build/test_wrec_prio_pre.exe test_wrec_prio.c
+if ./build/test_wrec_prio_pre.exe > build/test_wrec_prio_pre.txt; then echo "FAIL: test_wrec_prio passes on the model before the repeats"; exit 1; fi
 "$ZIG" cc $CF -o build/test_glide.exe test_glide.c
 if ./build/test_glide.exe > build/test_glide.txt; then tail -1 build/test_glide.txt; else grep "^FAIL" build/test_glide.txt; echo "FAIL: test_glide"; exit 1; fi
 "$ZIG" cc $CF -DGL_MODEL_BEFORE -o build/test_glide_pre.exe test_glide.c
 if ./build/test_glide_pre.exe > build/test_glide_pre.txt; then echo "FAIL: test_glide passes on the model before the position smoothing"; exit 1; fi
 "$ZIG" cc $CF -DGL_MODEL_BEFORE_GAP -o build/test_glide_pregap.exe test_glide.c
 if ./build/test_glide_pregap.exe > build/test_glide_pregap.txt; then echo "FAIL: test_glide passes on the model before the narrow gap"; exit 1; fi
+"$ZIG" cc $CF -DGL_MODEL_BEFORE_WINDOW -o build/test_glide_prewin.exe test_glide.c
+if ./build/test_glide_prewin.exe > build/test_glide_prewin.txt; then echo "FAIL: test_glide passes on the model before the recent clock offset"; exit 1; fi
 "$ZIG" cc $CF -I"$ENET/include" -o build/test_steam.exe test_steam.c steam_mock.c ../native/coop_proto.c ../native/coop_net.c ../native/coop_steam.c ../native/coop_steam_real.c ../native/coop_session.c "$@" -lws2_32 -lwinmm
 # steamgap over the Steam backend (mock universe): the same pattern through the Steam receive loop; the suite must pass and the pre-fix model must fail
 if ./build/test_steam.exe > build/test_steam.txt; then tail -1 build/test_steam.txt; else grep "^FAIL" build/test_steam.txt; tail -1 build/test_steam.txt; echo "FAIL: test_steam"; exit 1; fi
