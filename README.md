@@ -80,6 +80,10 @@
 
 - **Armas dos secundarios:** linha propria na sala do co-op e no menu de pausa da campanha; `coop` e `secondary_weapons` ligam e desligam separados no REModManager.
 - **Versoes diferentes nao jogam juntas:** quem estiver com a 0.4.2 e recusado na entrada, com as duas versoes na mensagem.
+- **Caixas:** toda caixa com item comum solta o item para cada jogador, inclusive as de item fixo; arma, chave e arquivo seguem unicos.
+- **Saida da prisao:** o lanca-chamas, a valvula e a gaiola que um jogador usa valem nos dois PCs.
+- **Log leve:** as linhas do `rev2_coop.log` sao gravadas em segundo plano, sem parar o jogo quando o disco demora.
+- **Medicao da conexao:** durante a partida, o log anota a cada 5 s ping, perda e fila, sem endereco nem conta.
 
 ## Novidades da 0.4.2 (em teste)
 
