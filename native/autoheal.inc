@@ -23,8 +23,10 @@ static __attribute__((thiscall)) unsigned ah_hook(unsigned vitality)
     return 0;
 }
 
-static void ah_install(void)
+static void ah_install(void)   /* from the world hooks and, without a session, from mg_frame */
 {
+    static int tried;
+    if (tried++) return;
     if (!mg_patch_call(AH_SITE, AH_ALLOWED_FN, (void *)ah_hook)) r2_log(AH_LOG "the bytes at %08x are not the expected ones: support_healing has no effect", AH_SITE);
     else r2_log(AH_LOG "the support characters heal by themselves: %s", ah_on() ? "yes, as in the game" : "NO (support_healing=false)");
 }

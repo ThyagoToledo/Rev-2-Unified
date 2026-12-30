@@ -113,6 +113,7 @@ static __attribute__((thiscall)) void h_tohand(void *self, unsigned obj, unsigne
 static __attribute__((naked)) void mg_wheel_stub(void);
 static void ng_install(void);
 static void bn_install(void);
+static void ah_install(void);   /* autoheal.inc */
 
 static int mg_patch_call(unsigned site, unsigned expect, void *hook)
 {
@@ -464,5 +465,6 @@ static void mg_frame(void)
     if (mg_online() || !r2_text_decrypted()) return;
     int ok = 0;
     mg_install(&ok);
+    ah_install();
     if (game_in_episode()) mg_tick(w_demo_running() || sc_playing(0xFFFFFFFFu) || game_paused());
 }

@@ -45,9 +45,10 @@ static void test_key2(void)
 static void test_rest(void)
 {
     CHECK(ng_keeps_gun(MG_CHAR_MOIRA) && !ng_keeps_gun(NG_CHAR_NATALIA));
-    CHECK(ng_bank_due(0x12FEAAC, 0x12FEAAC, 0, 0x2000));
-    CHECK(!ng_bank_due(0x12FEAAC, 0x12FEAAC, 0x1000, 0x2000) && !ng_bank_due(0x12FEAAC, 0x12FEAAC, 0, 0));
-    CHECK(!ng_bank_due(0, 0, 0, 0x2000) && !ng_bank_due(0x12FEAAC, 5, 0, 0x2000));
+    CHECK(ng_bank_due(0x10C, 0x12FEAAC, 0x12FEAAC, 0, 0x2000));
+    CHECK(!ng_bank_due(NG_PISTOL, 0x12FEAAC, 0x12FEAAC, 0, 0x2000) && !ng_bank_due(0, 0x12FEAAC, 0x12FEAAC, 0, 0x2000));
+    CHECK(!ng_bank_due(0x10C, 0x12FEAAC, 0x12FEAAC, 0x1000, 0x2000) && !ng_bank_due(0x10C, 0x12FEAAC, 0x12FEAAC, 0, 0));
+    CHECK(!ng_bank_due(0x10C, 0, 0, 0, 0x2000) && !ng_bank_due(0x10C, 0x12FEAAC, 5, 0, 0x2000));
 }
 
 int main(void)

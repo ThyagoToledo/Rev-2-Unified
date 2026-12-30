@@ -37,6 +37,8 @@ static void bn_install(void)
 /* with or without the support guns */
 static void bn_install_pause(void)
 {
+    static int tried;
+    if (tried++) return;
     int run = mg_patch_call(BN_PAUSE_SITE, BN_PAUSE_FN, (void *)bn_pause_hook);
     r2_log(BN_LOG "without a pause in a session: %s", run ? "on" : "off");
 }

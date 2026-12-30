@@ -1,8 +1,8 @@
 /* natguns_logic.h: pure rules of Natalia's campaign firearms next to Barry, on top of moiraguns_logic.h; replayed by tests/test_natguns.c.
  *
  * Static analysis: 0x102 is the game's own pistol for her (its archive brings pl2400NbB / pl2400CnB, her aim banks). Without the bonus bit 1 (save +0x123530) FUN_00713BD0 takes it
- * away and FUN_006F65C0 does not restore it. The other guns' banks hold the same motions on the same skeleton the game already plays on her (pl2000AcA); the two she lacks are the armed walk
- * and run (pl2000WhA / WrA, entries 2 and 3 of the table at player +0x7A90). */
+ * away and FUN_006F65C0 does not restore it. The other guns' banks hold the same motions on the same skeleton the game already plays on her (pl2000AcA); the two she lacks are the common
+ * motions with a one-handed and a two-handed gun (pl2000WhA / WrA: 0x70C724 keeps them in entries 2 and 3 of the table at player +0x7A90, FUN_0070FC40 picks one when a gun is drawn). */
 #ifndef NATGUNS_LOGIC_H
 #define NATGUNS_LOGIC_H
 #include "moiraguns_logic.h"
@@ -64,7 +64,7 @@ static inline int ng_key2_gun(int gun_there, int gun_in_hand, int brick)
 /* Moira's lantern must not push a drawn gun out of her hand; Natalia's point is the finger itself, so it always may */
 static inline int ng_keeps_gun(unsigned chr) { return chr == MG_CHAR_MOIRA; }
 
-/* take the partner's bank only into an empty entry of the same table */
-static inline int ng_bank_due(uint32_t her_vt, uint32_t his_vt, uint32_t hers, uint32_t his) { return her_vt && her_vt == his_vt && !hers && his; }
+/* with one of the partner's kinds of gun on her (0x102 is played by her own banks) take his bank, only into an empty entry of the same table */
+static inline int ng_bank_due(uint32_t gun, uint32_t her_vt, uint32_t his_vt, uint32_t hers, uint32_t his) { return mg_category(gun) && gun != NG_PISTOL && her_vt && her_vt == his_vt && !hers && his; }
 
 #endif

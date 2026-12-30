@@ -4,7 +4,7 @@
 #define NG_BONUS_DROP 0x713EA5u        /* FUN_00713BD0: false takes 0x102 out of the inventory */
 #define NG_BONUS_RESTORE 0x6F6787u     /* FUN_006F65C0: false leaves 0x102 out when the inventory is restored */
 #define NG_KEY2_SITE 0x70CF8Cu         /* FUN_0070CE80, the second weapon key: "is this Natalia?" */
-#define NG_BANKS 0x7A90u               /* 16 resource pointers {vtable, object}: 2 the armed walk, 3 the armed run */
+#define NG_BANKS 0x7A90u               /* 16 resource pointers {vtable, object}: 2 the motions with a one-handed gun, 3 with a two-handed one */
 
 static int g_ng_on;   /* the pistol is safe: without the patches she gets no gun at all */
 
@@ -32,17 +32,18 @@ static void ng_install(void)
     r2_log(NG_LOG "%s, second weapon key %s", g_ng_on ? "on: her pistol stays with her" : "the bytes of the bonus checks are not the expected ones: Natalia stays unarmed", key2 ? "on" : "off");
 }
 
-/* both PCs: her model gets the armed walk and run her partner has loaded (the same resource, one more reference) */
+/* both PCs: she gets the common gun motions her partner has loaded (the same resource, one more reference) */
 static void ng_banks(unsigned p, unsigned q)
 {
     static int logs;
     if (mg_char(p) != NG_CHAR_NATALIA) return;
+    unsigned gun = equipped_item(p, 1);
     for (unsigned k = 2; k <= 3; k++) {
         unsigned at = NG_BANKS + 8 * k, res = rd32(q + at + 4), a[1] = {res};
-        if (!ng_bank_due(rd32(p + at), rd32(q + at), rd32(p + at + 4), res)) continue;
+        if (!ng_bank_due(gun, rd32(p + at), rd32(q + at), rd32(p + at + 4), res)) continue;
         do_call(2, 0xC0DCE0, a, 1);
         wr(p + at + 4, &res, 4);
-        if (logs++ < 20) r2_log(NG_LOG "armed %s animations taken from her partner's (%08x)", k == 2 ? "walk" : "run", res);
+        if (logs++ < 20) r2_log(NG_LOG "%s-handed gun motions taken from her partner's (%08x)", k == 2 ? "one" : "two", res);
     }
 }
 
