@@ -10,6 +10,7 @@
  *   glue | setup | tp <slot> x y z [yawrad] | anim <0|1|all> | pads <both|1> | trace <0|1> | auto <0|1> | simload [ms] | name <text>
  * Environment (tests): REV2_NET=host[:port][:char] | join:<ip[:port]>[:char] , REV2_NET_AUTO=1 , REV2_NAME , REV2_NET_INTERP=<ms>.
  */
+#include "evq.h"
 #include "coop_session.h"
 #include "coop_steam.h"        /* cst_real_link */
 #include "menu.h"
@@ -28,8 +29,7 @@ typedef struct { int what, pid, a, b; char text[100]; } gnote_t;
 static gnote_t g_notes[64];
 static unsigned g_note_w, g_note_r;
 static unsigned g_wait_notes;       /* 6i: 'still waiting for the other PC to load' notes seen */
-static cp_event g_evq[32];          /* world events (stage 6): copied out of the notification, handled on the game thread (world.inc) */
-static unsigned g_evq_w, g_evq_r;
+static evq_t g_evq;                 /* world events (stage 6): copied out of the notification, handled on the game thread (world.inc) */
 static void w_on_event(const cp_event *e);
 static void w_tick(void);
 static void w_command(const char *rest, char *out, int size);
@@ -191,8 +191,7 @@ static void note_cb(void *user, const cs_note *n)
     if (!g_nlock_init) return;
     EnterCriticalSection(&g_nlock);
     if (n->what == CS_N_EVENT && n->ev && n->ev->kind >= CP_EV_USER + 0x20) {
-        g_evq[g_evq_w++ % 32] = *n->ev;
-        if (g_evq_w - g_evq_r > 32) g_evq_r = g_evq_w - 32;
+        evq_put(&g_evq, n->ev);
         LeaveCriticalSection(&g_nlock);
         return;
     }
@@ -914,10 +913,12 @@ static void handle_notes(void)
     for (;;) {   /* world events first (they are cheap and independent of the lobby state) */
         cp_event ev;
         EnterCriticalSection(&g_nlock);
-        int have = g_evq_r != g_evq_w;
-        if (have) ev = g_evq[g_evq_r++ % 32];
+        int have = evq_get(&g_evq, &ev);
+        unsigned most = g_evq.most, lost = g_evq.lost;
         LeaveCriticalSection(&g_nlock);
         if (!have) break;
+        static unsigned told = 32, told_lost;
+        if (most > told || lost != told_lost) r2_log(NETLOG_PREFIX "%u events of the partner were waiting at once, %u lost so far", told = most, told_lost = lost);
         if (ev.kind == CP_EV_USER + 0x70) { retry_on_event(&ev); continue; }   /* RETRY: in any glue state (see warp.inc) */
         if (ev.kind == CP_EV_USER + 0x71) { sh_ok_on_event(&ev); continue; }   /* HALF_OK (0.3.1 R1): in any glue state */
         if (ev.kind == CP_EV_USER + 0x73) { pgate_on_event(&ev); continue; }   /* PGATE (0.3.4): the partner's call, in any glue state */
