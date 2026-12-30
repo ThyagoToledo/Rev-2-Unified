@@ -2,7 +2,7 @@
  * Included by story.inc; online only the PC whose own human is Moira grants (the owner's inventory is the one that counts, invmirror_logic.h),
  * the other PC gets the gun through the ordinary GRANT and equipment replay. Offline (solo / split screen) she gets it whoever controls her,
  * and nothing is sent. The game's own weapon keys / wheel pick among her guns; F9 or R3 + d-pad up: flashlight <-> the last gun used. */
-#include "moiraguns_logic.h"
+#include "natguns_logic.h"   /* and moiraguns_logic.h */
 #include "save_backup.h"
 
 #define MG_LOG "moiraguns: "
@@ -41,7 +41,7 @@ static int mg_guns_on(void)
     return mg_allowed(on, ss.flags, menu_p2_guns());
 }
 
-/* campaign with Claire and Moira: never Raid (FUN_00887910) or Barry's part */
+/* campaign with Claire and Moira, or Barry and Natalia (the names below are the first pair's): never Raid (FUN_00887910) */
 static int mg_who(int *moira, int *claire)
 {
     int online = mg_online(), net = g_my_slot >= 0 && g_rem_slot >= 0 && g_rem_slot != g_my_slot;
@@ -51,7 +51,7 @@ static int mg_who(int *moira, int *claire)
     if (!gm || !pa || !pb) return 0;
     unsigned r[2] = {gm, 0xFFFFFFFFu};
     if (do_call(2, 0x887910, r, 2) & 0xFF) return 0;
-    int m = mg_moira_of(mg_char(pa), mg_char(pb));
+    int m = ng_support_of(mg_char(pa), mg_char(pb));
     if (m < 0) return 0;
     *moira = m ? b : a, *claire = m ? a : b;
     return 1;
@@ -67,7 +67,7 @@ static __attribute__((thiscall)) unsigned mg_slot1(unsigned p)
 {
     unsigned obj = rd32(p + 0x73A0);
     int moira, claire;
-    if (!obj || !mg_pair(&moira, &claire) || mg_char(p) != MG_CHAR_MOIRA) return obj;
+    if (!obj || !mg_pair(&moira, &claire) || !ng_armed_char(mg_char(p))) return obj;
     int mine = mg_online() ? p == player_obj(g_my_slot) : mg_human(rd32(p + 0x7920));
     return mg_slot1_visible(mine, mg_category(equipped_item(p, 1)) != 0) ? obj : 0;
 }
@@ -93,7 +93,7 @@ static __attribute__((thiscall)) void h_tohand(void *self, unsigned obj, unsigne
 {
     static int logs;
     unsigned p = (unsigned)self, from = (unsigned)__builtin_return_address(0) - 0x400000;
-    int moira, claire, hers = obj && obj != rd32(p + 0x7380) && mg_pair(&moira, &claire) && mg_char(p) == MG_CHAR_MOIRA;
+    int moira, claire, hers = obj && obj != rd32(p + 0x7380) && mg_pair(&moira, &claire) && ng_armed_char(mg_char(p));
     int mine = hers && (mg_online() ? p == player_obj(g_my_slot) : mg_human(rd32(p + 0x7920)));
     if (mine && !g_w_replay && mg_category(mg_char(obj))) {   /* the game's own change: the wheel, a key or the scroll */
         static int drawn_logs;
@@ -101,7 +101,7 @@ static __attribute__((thiscall)) void h_tohand(void *self, unsigned obj, unsigne
         if (held && !mg_category(held)) g_mg_light = held, g_mg_light_hand = mg_hand(p);
         if (drawn_logs++ < 60) r2_log(MG_LOG "wheel: the game puts %04x into her hand (slot 1 was %04x, from exe+%x)", mg_char(obj), held, from);
     }
-    if (hers && mg_is_light(obj)) {
+    if (hers && ng_keeps_gun(mg_char(p)) && mg_is_light(obj)) {
         int gun = mg_category(equipped_item(p, 1)) && mg_hand(p) == 1;
         int keep = mg_keep_gun(mine, gun, 1, w_demo_running() || sc_playing(0xFFFFFFFFu));
         if (gun && logs++ < 60) r2_log(MG_LOG "the game puts the light into her hand (from exe+%x, kind %u, action %u): %s", from, rd32(p + 0x7920), rd32(p + 0x1A54), keep ? "refused, the gun stays" : "let through");
@@ -111,6 +111,7 @@ static __attribute__((thiscall)) void h_tohand(void *self, unsigned obj, unsigne
 }
 
 static __attribute__((naked)) void mg_wheel_stub(void);
+static void ng_install(void);
 
 static int mg_patch_call(unsigned site, unsigned expect, void *hook)
 {
@@ -156,6 +157,7 @@ static void mg_install(int *ok)
     else r2_log(MG_LOG "bytes at 006f1a30 are not the expected ones: the game may take a drawn gun back");
     if (!mg_patch_call(MG_WHEEL_SITE, MG_SUPPORT_FN, (void *)mg_wheel_stub))
         r2_log(MG_LOG "bytes at %08x are not the expected ones: the weapon keys stay off for her", MG_WHEEL_SITE);
+    ng_install();
     g_mg_hooked = 1, *ok += 5;
     r2_log(MG_LOG "on: weapon keys / wheel, and flashlight <-> gun with F9 or right stick click + d-pad up");
 }
@@ -169,6 +171,8 @@ static void mg_read(int slot, mg_inv_t *inv)
         if (i >= MG_GUN_FIRST && i < MG_GUN_END && !rd32(pi + 0xC + 4 * i)) inv->free_slots++;
     }
 }
+
+#include "natguns.inc"
 
 static void mg_give_starter(unsigned p, int inv, int cat, const mg_inv_t *before)
 {
@@ -194,7 +198,7 @@ static int mg_give(unsigned p, int inv, unsigned item, unsigned *obj)
     ((putitem_t)0x6ECE30)((void *)p, out, (int)item, 0xFFFFFFFFu, 0, 0, 0);
     if (!out[0]) return 0;
     memcpy(obj, out + 8, 4);
-    if (mg_char(p) == MG_CHAR_MOIRA) mg_give_starter(p, inv, mg_category(item), &before);
+    if (ng_armed_char(mg_char(p)) && ng_wants_ammo(item)) mg_give_starter(p, inv, mg_category(item), &before);
     return 1;   /* slot 1 keeps the flashlight until the toggle draws a gun */
 }
 
@@ -208,6 +212,7 @@ static void mg_hold(unsigned p, int idx)
 /* slot 1 and the hand back as the base game had them */
 static int mg_light_back(unsigned p, int inv)
 {
+    if (mg_char(p) == NG_CHAR_NATALIA) return ng_put_away(p);
     unsigned light = g_mg_light ? g_mg_light : MG_LIGHT_ITEM, hand = g_mg_light ? g_mg_light_hand : 4;
     int idx = inv_find(inv, light);
     if (idx < 0) return 0;
@@ -265,7 +270,7 @@ static void mg_ammo_log(void)
             if (mg_category(id) || (id >> 8) == 2) k += snprintf(text[n] + k, sizeof text[n] - k, " [%u]%04x=%d", i, id, (int)rd32(it + 0xC));
         }
     }
-    r2_log(MG_LOG "ammo: inventory 0 (Claire)%s | inventory 1 (Moira)%s", text[0], text[1]);
+    r2_log(MG_LOG "ammo: inventory 0%s | inventory 1%s", text[0], text[1]);
 }
 
 /* one line whenever slot 1, the hand or who controls her changes: whether the mod did it */
@@ -310,7 +315,7 @@ static unsigned __cdecl mg_wheel_gate(unsigned p, unsigned in)
     unsigned a[1] = {p};
     unsigned support = do_call(2, MG_SUPPORT_FN, a, 1) & 0xFF;
     int moira, claire;
-    if (!support || !mg_pair(&moira, &claire) || mg_char(p) != MG_CHAR_MOIRA) return support;
+    if (!support || !mg_pair(&moira, &claire) || !ng_armed_char(mg_char(p))) return support;
     int online = mg_online();
     int mine = (!online || p == player_obj(g_my_slot)) && mg_human(rd32(p + 0x7920));
     unsigned q = player_obj(claire);
@@ -405,6 +410,7 @@ static void mg_tick(int scene)
     if (on && !g_mg_hooked) return;
     unsigned p = player_obj(moira_slot), q = player_obj(claire_slot), now = GetTickCount();
     int online = mg_online();
+    if (on) ng_banks(p, q);
     if (online && (moira_slot != g_my_slot || rd32(p + 0x7920) != 0)) return;   /* only her own PC */
     int inv = mg_inv_no(p, moira_slot), human = online || mg_human(rd32(p + 0x7920));
     if (p != g_mg_owner) g_mg_owner = p, g_mg_blocked = 0, g_mg_light = 0, g_mg_pend.item = 0, g_mg_last = g_mg_had = g_mg_back = 0, g_mg_was_human = human;   /* a new level / retry */
@@ -435,7 +441,9 @@ static void mg_tick(int scene)
     mg_read(mg_inv_no(q, claire_slot), &claire);
     mg_read(inv, &moira);
     g_mg_blocked &= ~moira.cats;
-    uint32_t item = mg_next_grant(&claire, &moira, g_mg_blocked);
+    unsigned chr = mg_char(p);
+    uint32_t item = ng_item_for(chr, mg_next_grant(&claire, &moira, g_mg_blocked));
+    if (chr == NG_CHAR_NATALIA && !g_ng_on) item = 0;
     if (!mg_stable(&g_mg_pend, item, scene, now)) return;
     if (!sb_may_grant(online, !online && mg_backup_save())) return;
     int cat = mg_category(item);
@@ -443,7 +451,7 @@ static void mg_tick(int scene)
     unsigned obj = 0;
     int ok = mg_give(p, inv, item, &obj);
     if (g_mg_logs++ < 60)
-        r2_log(MG_LOG "grant%s: Claire has %04x, Moira gets %04x (category %d), slot 1 now %04x, result %s, object %08x, free gun entries before %d", online ? "" : " (offline)",
+        r2_log(MG_LOG "grant%s: the partner has %04x, she gets %04x (category %d), slot 1 now %04x, result %s, object %08x, free gun entries before %d", online ? "" : " (offline)",
                claire.first[cat], item, cat, equipped_item(p, 1), ok ? "ok" : "REFUSED", obj, moira.free_slots);
 }
 

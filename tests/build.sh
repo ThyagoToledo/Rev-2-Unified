@@ -124,6 +124,13 @@ for m in ARMED LIGHT OFFLINE CYCLE KEEP DIRECT WHEEL RESTORE STARTER ZKEY SWITCH
     "$ZIG" cc $CF -DMG_MODEL_BEFORE_$m -o build/test_moiraguns_pre.exe test_moiraguns.c
     if ./build/test_moiraguns_pre.exe > build/test_moiraguns_pre.txt; then echo "FAIL: test_moiraguns passes on the model before $m"; exit 1; fi
 done
+# Natalia firearms (native/natguns_logic.h): with only Moira armed, with the stock bonus answer and with the second key as the brick alone the checks have to fail
+"$ZIG" cc $CF -o build/test_natguns.exe test_natguns.c
+if ./build/test_natguns.exe > build/test_natguns.txt; then tail -1 build/test_natguns.txt; else grep "^FAIL" build/test_natguns.txt; echo "FAIL: test_natguns"; exit 1; fi
+for m in ARMED KEEP KEY2; do
+    "$ZIG" cc $CF -DNG_MODEL_BEFORE_$m -o build/test_natguns_pre.exe test_natguns.c
+    if ./build/test_natguns_pre.exe > build/test_natguns_pre.txt; then echo "FAIL: test_natguns passes on the model before $m"; exit 1; fi
+done
 "$ZIG" cc $CF -o build/test_features.exe test_features.c
 if ./build/test_features.exe ../tools/rev2-unified.ini > build/test_features.txt; then tail -1 build/test_features.txt; else grep "^FAIL" build/test_features.txt; echo "FAIL: test_features"; exit 1; fi
 "$ZIG" cc $CF -o build/test_loot.exe test_loot.c

@@ -81,6 +81,7 @@
 - **Caixas:** toda caixa com item comum solta o item para cada jogador, inclusive as de item fixo; arma, chave e arquivo seguem unicos.
 - **Saida da prisao:** o lanca-chamas, a valvula e a gaiola que um jogador usa valem nos dois PCs.
 - **Socorro:** segurar a tecla de socorro do jogo (`Tab` ou a que estiver configurada) ate o fim levanta o parceiro, como ja acontecia com `F` e `E`.
+- **Natalia armada:** ao lado do Barry, com "Armas dos secundarios" ligada, ela recebe a pistola propria do jogo (que nao some mais) e as outras armas que ele tiver; teclas de arma e scroll como na Moira, `F9` saca e `Z` guarda. A segunda tecla alterna entre a arma e o tijolo.
 - **Marcacao da Natalia:** apontar para um inimigo com ponto fraco acende a marca nos dois PCs; antes ela so aparecia no do anfitriao.
 - **Log leve:** as linhas do `rev2_coop.log` sao gravadas em segundo plano, sem parar o jogo quando o disco demora.
 - **Medicao da conexao:** durante a partida, o log anota a cada 5 s ping, perda e fila, sem endereco nem conta.
