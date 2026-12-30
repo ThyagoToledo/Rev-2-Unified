@@ -221,7 +221,7 @@ static cs_t *net_session(void)
         char b[3] = {sha[2 * i], sha[2 * i + 1], 0};
         c.exe_tag[i] = (uint8_t)strtoul(b, NULL, 16);
     }
-    c.mod_version = R2_VERSION;
+    c.mod_version = R2_BUILD;
     c.on_note = note_cb;
     if (r2_env("REV2_NET_INTERP", env, sizeof env)) c.interp_delay_ms = atoi(env);
     if (r2_env("REV2_GATE", env, sizeof env)) g_gate_on = atoi(env) != 0;   /* 6f: REV2_GATE=1 switches the scene gate on */

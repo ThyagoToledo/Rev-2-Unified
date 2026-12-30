@@ -254,6 +254,17 @@ $zigArgs = @(
     "-DWIN32",
     "-I$enetInclude"
 )
+# O id do conteudo de native\ vai na DLL (R2_BUILD em r2.h): a sala recusa builds diferentes da mesma versao. Sem git, fica so a versao.
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    $ErrorActionPreference = "Continue"
+    $codeId = (& git -C $nativeDir rev-parse --short=7 "HEAD:./" 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -eq 0 -and $codeId -match '^[0-9a-f]{7,8}$') {
+        if ((& git -C $nativeDir status --porcelain -- . 2>$null | Out-String).Trim()) { $codeId += "x" }
+        $zigArgs += "-DR2_ID=$codeId"
+        Write-Host "  Codigo: $codeId"
+    }
+    $ErrorActionPreference = "Stop"
+}
 $zigArgs += $nativeSources
 $zigArgs += $defFile
 $zigArgs += $enetSourcePaths

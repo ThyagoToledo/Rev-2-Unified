@@ -137,7 +137,7 @@ static void run(const char *cmd, char *out, int size)
     if (!strcmp(name, "ping")) {
         snprintf(out, size, "pong");
     } else if (!strcmp(name, "version")) {
-        snprintf(out, size, "rev2-coop %s pid=%lu exe_ok=%d sha=%s", R2_VERSION, GetCurrentProcessId(), r2_exe_ok(), r2_exe_sha());
+        snprintf(out, size, "rev2-coop %s pid=%lu exe_ok=%d sha=%s", R2_BUILD, GetCurrentProcessId(), r2_exe_ok(), r2_exe_sha());
     } else if (!strcmp(name, "help")) {
         snprintf(out, size, "ping version base stub frames window iat threads stacks readmem <a> [n] readstr <a> [n] dword <a> dump <a> <len> <file> classname <a> dtiname <a> objscan <file> [filter] pad/padtap/padhold key/keydown/keyup/wmkey mouse mbtn cursor dinput pads steam diag shot log <t> quit menu ...");
     } else if (!strcmp(name, "base")) {

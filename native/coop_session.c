@@ -561,8 +561,8 @@ static void refuse(cs_t *s, int peer, int code) { refuse_text(s, peer, code, NUL
 static int mod_mismatch(const char *a, const char *b) { return a[0] && b[0] && strcmp(a, b) != 0; }
 static void mod_mismatch_text(char *out, size_t size, const char *host_mod, const char *client_mod)
 {
-    if (host_mod[0]) snprintf(out, size, "co-op mod %s on the host, %s here: both need the same version (the Co-op shortcut updates it)", host_mod, client_mod);
-    else snprintf(out, size, "the host has an older co-op mod, %s here: both need the same version (the Co-op shortcut updates it)", client_mod);
+    if (host_mod[0]) snprintf(out, size, "co-op mod %s on the host, %s here: install the same file on both PCs", host_mod, client_mod);
+    else snprintf(out, size, "the host has an older co-op mod, %s here: install the same file on both PCs", client_mod);
 }
 
 static void host_hello(cs_t *s, int peer, const cp_hello *h)

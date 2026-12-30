@@ -38,7 +38,7 @@ static int db_state(char out[DB_LINES][96])
 {
     int n = 0, in = game_in_episode();
     char mode[64], nbuf[2][24];
-    snprintf(out[n++], 96, "Versão do mod: %s", R2_VERSION);
+    snprintf(out[n++], 96, "Versão do mod: %s", R2_BUILD);
     if (in) snprintf(out[n++], 96, "Fase: área %u (0x%X)", story_area_id(), story_area_id());
     else snprintf(out[n++], 96, "Fase: fora de um capítulo");
     snprintf(out[n++], 96, "Modo: %s", db_mode(mode, sizeof mode));

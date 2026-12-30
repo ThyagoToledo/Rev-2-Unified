@@ -415,6 +415,9 @@ if ./build/test_layout.exe > build/test_layout.txt; then tail -1 build/test_layo
 if ./build/test_gate_exe.exe > build/test_gate_exe.txt; then tail -1 build/test_gate_exe.txt; else grep "^FAIL" build/test_gate_exe.txt; tail -1 build/test_gate_exe.txt; echo "FAIL: test_gate_exe"; exit 1; fi
 # 0.2.0 the chain rule (native/chain_logic.h): an Ultimate ASI Loader or a copy of the mod as dinput8_real.dll is never loaded, a plain wrapper is.
 # Real files when present: the system's 32-bit dinput8.dll (load), the mod's own build (copy of the mod), UAL_FILES="<dll>;<dll>" (loaders, not in the repository)
+# the mod installed twice: the second copy in one process stays off (needs the built DLL)
+"$ZIG" cc -target x86-windows-gnu -O1 -g -Wall -DWIN32 -o build/test_twice.exe test_twice.c
+for f in ../native/build/dinput8.dll "${OUT_DLL:-}"; do if [ -n "$f" ] && [ -f "$f" ]; then ./build/test_twice.exe "$f" > build/test_twice.txt || { cat build/test_twice.txt; echo "FAIL: test_twice"; exit 1; }; tail -1 build/test_twice.txt; fi; done
 "$ZIG" cc $CF -o build/test_chain.exe test_chain.c
 set -- ./build/test_chain.exe
 for f in /c/Windows/SysWOW64/dinput8.dll; do [ -f "$f" ] && set -- "$@" --load "$f"; done

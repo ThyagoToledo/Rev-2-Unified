@@ -567,22 +567,38 @@ static size_t read_consent(char *out, size_t size)
     return got;
 }
 
+/* installed both as dinput8.dll and as a mod of scripts\, the two copies would hook the game twice */
+static HANDLE g_only_copy;
+static int is_second_copy(void)
+{
+    char name[48];
+    snprintf(name, sizeof name, "Local\\Rev2Unified-%lu", GetCurrentProcessId());
+    g_only_copy = CreateMutexA(NULL, FALSE, name);
+    return g_only_copy && GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
 {
     (void)reserved;
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(inst);
+        int second = is_second_copy();
         ls_init();
         if (!r2_env("REV2_LOG", ls_path, MAX_PATH)) {
             DWORD n = GetModuleFileNameA(NULL, ls_path, MAX_PATH);
             char *slash = strrchr(ls_path, '\\');
             if (n && slash && slash - ls_path + 16 < MAX_PATH) {
                 strcpy(slash + 1, "rev2_coop.log");
-                log_rotate(ls_path);
+                if (!second) log_rotate(ls_path);
             } else
                 ls_path[0] = 0;
         }
-        r2_log("RE Revelations 2 co-op proxy %s loaded (pid %lu), before the Steam stub runs", R2_VERSION, GetCurrentProcessId());
+        r2_log("RE Revelations 2 co-op proxy %s loaded (pid %lu), before the Steam stub runs", R2_BUILD, GetCurrentProcessId());
+        if (second) {
+            r2_log("the mod is installed twice (as dinput8.dll and as an .asi in scripts?): this second copy stays off, remove one of them");
+            load_real_dinput8(inst);
+            return TRUE;
+        }
         char st[160];
         r2_text_state(st, sizeof st);
         r2_log("at load: %s", st);
@@ -631,7 +647,8 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
             console_install();
             mute_install();
         }
-    } else if (reason == DLL_PROCESS_DETACH) {   /* an exit that went around ExitProcess's hook; the writer is gone and may have left a lock behind */
+    } else if (reason == DLL_PROCESS_DETACH) {
+        if (g_only_copy) CloseHandle(g_only_copy);   /* an exit that went around ExitProcess's hook; the writer is gone and may have left a lock behind */
         ls_running = 0;
         ls_drain(0);
     }

@@ -3,6 +3,15 @@
 #include <windows.h>
 
 #define R2_VERSION "0.4.4"
+/* R2_BUILD names the code itself: the git id of the folder native\ (R2_ID, given by the build; an x at its end = with changes that are not committed). Two builds of one version
+ * met in a room and nobody could tell, nor from a log which one had run. At most CP_MOD_MAX (15) characters. */
+#define R2_STR2(x) #x
+#define R2_STR(x) R2_STR2(x)
+#ifdef R2_ID
+#define R2_BUILD R2_VERSION "+" R2_STR(R2_ID)
+#else
+#define R2_BUILD R2_VERSION
+#endif
 
 /* The builds of rerev2.exe the mod knows: native/exe_variants.h (SHA-256 of rerev2.exe on disk), the rule is native/gate_logic.h. An exe that is neither in the
  * table nor named by the player's consent file (coop\anyexe.txt): the proxy only forwards DirectInput8Create. */

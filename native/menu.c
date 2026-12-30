@@ -975,7 +975,7 @@ static void drain_notes(void)
             char own[160];
             int lang = lobby_lang_from_game(game_lang());
             if (a == CP_REF_BUILD || a == CP_REF_REMOVED) lobby_format(env_text(NULL, a == CP_REF_BUILD ? LT_REF_BUILD : LT_REMOVED), NULL, NULL, text, sizeof text);
-            else if (lobby_refusal_text(a, mod, R2_VERSION, lang, own, sizeof own)) snprintf(text, sizeof text, "%s", own);
+            else if (lobby_refusal_text(a, mod, R2_BUILD, lang, own, sizeof own)) snprintf(text, sizeof text, "%s", own);
             else {   /* lang: a backend's own reason (Steam, a = 0) or a code this version does not know: our words, or none, but never the English text */
                 int lt = lobby_backend_reason(text);
                 MLOG("refusal %d: \"%s\" -> %s", a, text, lt >= 0 ? "an own text" : "no reason shown");
