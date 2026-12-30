@@ -113,6 +113,11 @@ static void vote(void)
     CHECK(sc_vote_skip(&v, 1), "then this player: skip");
     sc_vote_end(&v);
 
+    sc_vote_begin(&v, "pd@101", 3500);
+    CHECK(!sc_vote_stale(&v, "pd@101", 3400, 5000, "pd@101", 3900), "the partner's vote for the scene that runs now counts, whatever ended under the same key before");
+    sc_vote_end(&v);
+    CHECK(sc_vote_stale(&v, "pd@101", 3600, 5000, "pd@101", 3900), "a late vote for the scene that has just ended is dropped");
+    CHECK(!sc_vote_stale(&v, "pd@101", 3600, 5000, "pd@101", 8600) && !sc_vote_stale(&v, "pd@101", 0, 5000, "pd@101", 3900) && !sc_vote_stale(&v, "pd@100", 3600, 5000, "pd@101", 3900), "after the wait, with nothing ended, or under another key it is kept");
     sc_vote_begin(&v, "d1010", 4000);
     sc_vote_theirs(&v, "d1000", 4100);
     sc_vote_mine(&v);

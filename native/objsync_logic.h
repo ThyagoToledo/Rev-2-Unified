@@ -718,6 +718,30 @@ static int os_view_own_step(os_view_own_t *v, const os_view_own_in *in, uint32_t
 #endif
 }
 
+/* Viewport 1. This PC shows one full-screen view (mode 0), viewport 0. The start of an in-engine scene (0xA9D260) switches viewport 1 on where the two players follow different viewports
+ * (0xCF0 / 0xCF4 = 0 / 1: Claire's PC, never Moira's 1 / 1), and its end (0xA9EFD0) puts the partner's camera there; only a refresh of the views takes both away. Playtest 2026-12-29 22:23:56:
+ * viewport 0 was right, Claire's PC showed Moira for two minutes. Outside a scene nothing in mode 0 has a right to viewport 1; a grab, the shelf or the "follow the partner" lock empty it themselves
+ * and borrow viewport 0, which this rule never touches. */
+#define OS_VIEW_SECOND_MS 250u
+typedef struct { uint32_t since; } os_view_second_t;
+typedef struct { int coop, mode, scene, cam, shown; } os_view_second_in;   /* cam / shown: viewport 1 holds a camera / is switched on */
+static int os_view_second_step(os_view_second_t *v, const os_view_second_in *in, uint32_t now)
+{
+#ifdef OS_MODEL_BEFORE_VIEW_SECOND
+    (void)v, (void)in, (void)now;
+    return 0;
+#else
+    if (!in->coop || in->mode != 0 || in->scene || !(in->cam || in->shown)) return v->since = 0;
+    if (!v->since) {
+        v->since = now ? now : 1;
+        return 0;
+    }
+    if (now - v->since < OS_VIEW_SECOND_MS) return 0;
+    v->since = 0;
+    return 1;
+#endif
+}
+
 /* May this action be the human's own? (INT_MIN and "held" are the caller's: glue_is_held.) 128 = carried, 226..230 = the shelf's trial actions, whose camera is the scene's */
 static int os_view_act_free(unsigned act) { return act != 0x80000000u && act != 128u && !(act >= 226u && act <= 230u); }
 

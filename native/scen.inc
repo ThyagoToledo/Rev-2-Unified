@@ -897,14 +897,28 @@ static void scen_zonetest_command(const char *arg, char *out, int size)
  * Hook on the unload step of the block streamer (`FUN_00466C30`, once a frame, ecx = sBGLoad): before the engine unloads what the previous frame's list had and the current one has not, the partner's own list
  * (received as EV_W_BGL) is put into the free slots of the current list and the loader is asked for those blocks (FUN_00468310, what the zone code itself calls). This PC's own list (without the merged-only
  * entries) is sent to the partner when it changes (10 Hz scan in scen_tick) and every 3 s. `net w bgl mirror 0|1` switches it (default on; it only acts while a session runs). */
+static void bgl_op_unload(void *self) { o_bgl_unload((unsigned)self); }
+static void bgl_op_stages(void *self)   /* the engine calls it again right after: a stage it already asked for is skipped there */
+{
+    unsigned a[1] = {(unsigned)self};
+    do_call(2, 0x4668F0, a, 1);
+}
+static void bgl_op_block(void *self, const bgl_t *t)
+{
+    unsigned a[5] = {(unsigned)self, (unsigned)t->ep, (unsigned)t->stage, (unsigned)t->block, 1};
+    do_call(2, 0x468310, a, 5);
+}
 static __attribute__((thiscall)) void h_bgl_unload(unsigned self)
 {
+    static const bgl_ops_t ops = {bgl_op_unload, bgl_op_stages, bgl_op_block};
+    bgl_t ask[BGL_SLOTS];
+    int ask_n = 0;
     g_bgl_calls++;
     if (g_bgl_mirror && self && self == rd32(0x1558204)) {
         g_bgl_self_ok++;
         if (w_session_running()) {
-            bgl_t cur[BGL_SLOTS], prev[BGL_SLOTS], cur2[BGL_SLOTS], ask[BGL_SLOTS], local[BGL_SLOTS];
-            int ask_n = 0, ln = 0;
+            bgl_t cur[BGL_SLOTS], prev[BGL_SLOTS], cur2[BGL_SLOTS], local[BGL_SLOTS];
+            int ln = 0;
             bgl_read(self, 0x4B84, cur), bgl_read(self, 0x4B48, prev);
             if (bgl_merge(&g_bgl, cur, prev, cur2, local, &ln, ask, &ask_n))
                 for (unsigned i = 0; i < BGL_SLOTS; i++)
@@ -919,13 +933,9 @@ static __attribute__((thiscall)) void h_bgl_unload(unsigned self)
             if (ln) g_bgl_idle_seen = 0;
             memcpy(g_bgl_local, local, sizeof local);
             g_bgl_local_n = ln;
-            for (int i = 0; i < ask_n; i++) {
-                unsigned a[5] = {self, (unsigned)ask[i].ep, (unsigned)ask[i].stage, (unsigned)ask[i].block, 1};
-                do_call(2, 0x468310, a, 5);
-            }
         }
     }
-    o_bgl_unload(self);
+    bgl_serve(&ops, (void *)self, ask, ask_n);
 }
 
 static void bgl_event(const cp_event *e)

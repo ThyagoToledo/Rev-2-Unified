@@ -55,6 +55,9 @@ if ./build/test_glue_prechain.exe > build/test_glue_prechain.txt; then echo "FAI
 "$ZIG" cc $CF -DGLUE_MODEL_BEFORE_REPAIR -o build/test_glue_prerepair.exe test_glue.c
 if ./build/test_glue_prerepair.exe > build/test_glue_prerepair.txt; then echo "FAIL: test_glue passes on the model before the coop flag repair"; exit 1; fi
 "$ZIG" cc $CF -o build/test_bgl.exe test_bgl.c
+if ./build/test_bgl.exe > build/test_bgl.txt; then tail -1 build/test_bgl.txt; else cat build/test_bgl.txt; echo "FAIL: test_bgl"; exit 1; fi
+"$ZIG" cc $CF -DBGL_MODEL_BEFORE_ORDER -o build/test_bgl_preorder.exe test_bgl.c
+if ./build/test_bgl_preorder.exe > build/test_bgl_preorder.txt; then echo "FAIL: test_bgl passes with the block asked for before its stage"; exit 1; fi
 # 0.3.7 cabinet hand-over (issue #4): the second press reaches the other PC; the 0.3.6 model (nothing sent) must fail
 "$ZIG" cc $CF -o build/test_raise2.exe test_raise2.c
 if ./build/test_raise2.exe > build/test_raise2.txt; then tail -1 build/test_raise2.txt; else grep "^FAIL" build/test_raise2.txt; echo "FAIL: test_raise2"; exit 1; fi
@@ -67,6 +70,9 @@ if ./build/test_raise2_preend.exe > build/test_raise2_preend.txt; then echo "FAI
 # the object sync checks (stage 10) must describe what release-020 did NOT do: built as the model of release-020 they have to fail
 "$ZIG" cc $CF -DOS_MODEL_RELEASE020 -o build/test_objsync_r020.exe test_objsync.c
 if ./build/test_objsync_r020.exe > build/test_objsync_r020.txt; then echo "FAIL: test_objsync passes on the release-020 model (the checks do not discriminate)"; exit 1; fi
+# playtest 2026-12-29 22:23:56: viewport 1 kept the partner's camera after a scene on Claire's PC
+"$ZIG" cc $CF -DOS_MODEL_BEFORE_VIEW_SECOND -o build/test_objsync_preview2.exe test_objsync.c
+if ./build/test_objsync_preview2.exe > build/test_objsync_preview2.txt; then echo "FAIL: test_objsync passes on the model before the viewport 1 rule"; exit 1; fi
 # the echo rule of the pair run osPB (2026-11-07 07:22:56): built as the logic before it the checks have to fail
 "$ZIG" cc $CF -DOS_MODEL_BEFORE_OSPB -o build/test_objsync_preospb.exe test_objsync.c
 if ./build/test_objsync_preospb.exe > build/test_objsync_preospb.txt; then echo "FAIL: test_objsync passes on the model before the osPB echo rule"; exit 1; fi
@@ -158,7 +164,7 @@ if ./build/test_scene_prereqptr.exe > build/test_scene_prereqptr.txt; then echo 
 "$ZIG" cc $CF -DSC_MODEL_BEFORE_SFHOLD -o build/test_scene_presfhold.exe test_scene.c
 if ./build/test_scene_presfhold.exe > build/test_scene_presfhold.txt; then echo "FAIL: test_scene passes on the model before the scenario marker hold"; exit 1; fi
 # playtest 2026-12-29: the partner's scene end cut a running scene, and the "first scene after the load" window stayed open after somebody had walked
-for m in CUT WALK; do
+for m in CUT WALK VOTE_OPEN; do
     "$ZIG" cc $CF -DSC_MODEL_BEFORE_$m -o build/test_scene_pre_$m.exe test_scene.c
     if ./build/test_scene_pre_$m.exe > build/test_scene_pre_$m.txt; then echo "FAIL: test_scene passes on the model SC_MODEL_BEFORE_$m"; exit 1; fi
 done

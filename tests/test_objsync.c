@@ -896,6 +896,33 @@ static void t_shelf_zombie(void)
 }
 
 /* the same playtest: after the shelf Moira stood and aimed with Claire's camera on her screen */
+/* Claire's PC after the atrium scene: viewport 0 right, viewport 1 on with Moira's camera */
+static void t_view_second(void)
+{
+    os_view_second_t v = {0};
+    os_view_second_in in = {.coop = 1, .scene = 1, .cam = 1, .shown = 1};
+    int n = 0;
+    for (unsigned t = 1000; t < 16000; t += 16) n += os_view_second_step(&v, &in, t);
+    CHECK(!n);   /* the scene itself uses both viewports */
+    in.scene = 0;
+    CHECK(!os_view_second_step(&v, &in, 16000) && !os_view_second_step(&v, &in, 16000 + OS_VIEW_SECOND_MS - 1) && os_view_second_step(&v, &in, 16000 + OS_VIEW_SECOND_MS));
+    in.cam = in.shown = 0;
+    for (unsigned t = 17000; t < 40000; t += 16) n += os_view_second_step(&v, &in, t);
+    CHECK(!n);   /* the normal view, a grab, the shelf event: viewport 1 is empty there */
+    in.cam = 1;
+    for (unsigned t = 40000; t < 60000; t += 16) in.scene = (t / 16) % 10 == 0, n += os_view_second_step(&v, &in, t);
+    CHECK(!n);   /* scenes in a chain: a gap shorter than the wait is not the end */
+    in.scene = 0, in.mode = 1;
+    for (unsigned t = 60000; t < 62000; t += 16) n += os_view_second_step(&v, &in, t);
+    in.mode = 4;
+    for (unsigned t = 62000; t < 64000; t += 16) n += os_view_second_step(&v, &in, t);
+    in.mode = 0, in.coop = 0;
+    for (unsigned t = 64000; t < 66000; t += 16) n += os_view_second_step(&v, &in, t);
+    CHECK(!n);   /* split screen, picture in picture, offline: viewport 1 is the game's */
+    in.coop = 1, in.cam = 0, in.shown = 1;
+    CHECK(!os_view_second_step(&v, &in, 0) && os_view_second_step(&v, &in, OS_VIEW_SECOND_MS + 1));
+}
+
 static void t_view_own(void)
 {
     os_view_own_t v = {0};
@@ -1102,6 +1129,7 @@ int main(void)
     t_view_free();
     t_shelf_zombie();
     t_view_own();
+    t_view_second();
     t_drawer();
     t_side();
 #ifdef OS_MODEL_RELEASE020

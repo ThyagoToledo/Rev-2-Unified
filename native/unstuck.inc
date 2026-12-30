@@ -161,7 +161,7 @@ static void us_run(unsigned p, uint32_t now, int level)
     } else
         us_idle(p, f.holder_alive, g_my_slot, 1), g_us_armed = 1, g_us_n++;
     g_us_use_t = now ? now : 1;
-    w_view_give_back("free key");
+    w_view_recenter("asks with the free key");
     r2_log(US_LOG "level %d: action %u -> %u, pstate %08x ctrl %08x flags7900 %08x at (%.0f,%.0f,%.0f)", level, act, rd32(p + 0x1A54), rd32(p + 0x37B8), rd32(p + 0x78E8), rd32(p + 0x7900),
            rdf(p + 0x40), rdf(p + 0x44), rdf(p + 0x48));
     us_strip(level == 2 ? MB_US_MOVED : MB_US_DONE, 0);

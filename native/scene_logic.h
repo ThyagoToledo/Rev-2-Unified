@@ -171,6 +171,17 @@ static void sc_vote_theirs(sc_vote *v, const char *key, uint32_t now)
     if (v->active && sc_key_eq(v->key, key)) v->theirs = 1;
     else v->pend = 1, sc_key_set(v->pend_key, key), v->pend_t = now;
 }
+/* A partner's vote that comes just after a scene of the same key ended is that scene's (it was on its way). The key of a player demo names the area only ("pd@101"): a vote for the next scene there
+ * was thrown away too (playtest 2026-12-29 22:23:46.950). A vote that is open here under that key is the new scene's. */
+static int sc_vote_stale(const sc_vote *v, const char *ended_key, uint32_t ended_t, uint32_t cooldown, const char *key, uint32_t now)
+{
+#ifndef SC_MODEL_BEFORE_VOTE_OPEN
+    if (v->active && sc_key_eq(v->key, key)) return 0;
+#else
+    (void)v;
+#endif
+    return ended_t != 0 && sc_key_eq(ended_key, key) && now - ended_t < cooldown;
+}
 /* skip now? A partner who is not there (left, lost, no scene sync) does not count: then this player's vote alone skips, as in the stock game */
 static int sc_vote_skip(const sc_vote *v, int partner_present)
 {

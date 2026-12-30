@@ -2272,7 +2272,7 @@ static void w_view_force(int who, unsigned sm, int k, unsigned cam, int n, const
     if (n > 1) do_call(2, 0x4AC400, c, 2);   /* every viewport to this camera: the call the event itself used for the other player's */
     if (logs++ < 40)
         r2_log(W_LOG "view: my character %s (action %d) but viewport 0 was on %s camera %08x (mine %08x; mode %u slot %u; follow %d scene %d demo %d set-model demo %d): given back, try %d, now %08x", how,
-               (int)rd32(p + 0x1A54), who == OS_VIEW_PARTNER ? "the partner's" : who == OS_VIEW_SHELF ? "the shelf's" : "another", cam, mine, mode, slot0, lock, scene, demo, pdemo, n, rd32(bc + 0x34));
+               (int)rd32(p + 0x1A54), who == OS_VIEW_MINE ? "its own" : who == OS_VIEW_PARTNER ? "the partner's" : who == OS_VIEW_SHELF ? "the shelf's" : "another", cam, mine, mode, slot0, lock, scene, demo, pdemo, n, rd32(bc + 0x34));
 }
 
 /* viewport 0 is on another camera while this PC's human has its character back (os_view_own_step: at once; os_view_free_step: by walking, whatever else runs): any area, any role */
@@ -2303,6 +2303,60 @@ static void w_view_free(void)
     if (!n) return;
     other_n += who == OS_VIEW_OTHER;
     w_view_force(who, sm, k, cam, n, walking ? "walks" : "is free");
+}
+
+static const char *w_human_name(void)
+{
+    unsigned sp = rd32(0x1567EAC), c[2] = {sp, 0x16}, m[2] = {sp, 0x17}, p = g_my_slot >= 0 ? player_obj(g_my_slot) : 0;
+    if (!p || !sp) return "nobody";
+    return do_call(2, 0x6E6DE0, c, 2) == p ? "Claire" : do_call(2, 0x6E6DE0, m, 2) == p ? "Moira" : "another character";
+}
+
+static void w_view_state_log(const char *when)
+{
+    static const char *const names[] = {"mine", "the partner's", "the shelf's", "another"};
+    static unsigned logs;
+    unsigned bc = rd32(0x15DE88C), gm = rd32(0x157AE00), p = g_my_slot >= 0 ? player_obj(g_my_slot) : 0, cam = 0;
+    if (!bc || !gm || !p || logs++ >= 60) return;
+    int who = w_view_who(0, &cam, NULL);
+    r2_log(W_LOG "view state %s: my human is %s (slot %d, action %d); viewport 0 on %s camera %08x (on %u), viewport 1 camera %08x (on %u), following players %d / %d; mode %u flag %u slots %d / %d; follow lock %u",
+           when, w_human_name(), g_my_slot, (int)rd32(p + 0x1A54), names[who], cam, rd32(bc + 0x40) & 0xFF, rd32(bc + 0x1C4), rd32(bc + 0x1D0) & 0xFF, (int)rd32(bc + 0xCF0), (int)rd32(bc + 0xCF4),
+           rd32(gm + 0x8F4), rd32(gm + 0x8F0), (int)rd32(gm + 0x8F8), (int)rd32(gm + 0x8FC), rd32(bc + 0x1270) & 0xFF);
+}
+
+/* viewport 1 left on by a scene (os_view_second_step): only that viewport is emptied, what viewport 0 shows stays as it is */
+static void w_view_second(void)
+{
+    static os_view_second_t st;
+    static uint32_t t_end;
+    static int was_scene;
+    static unsigned logs;
+    unsigned bc = rd32(0x15DE88C), gm = rd32(0x157AE00);
+    if (!bc || !gm) return;
+    uint32_t now = GetTickCount();
+    int scene = w_demo_running() || sc_playing(0xFFFFFFFFu);
+    if (was_scene && !scene) t_end = now ? now : 1, w_view_state_log("at the end of a scene");
+    was_scene = scene;
+    if (t_end && !scene && now - t_end >= 1000u) t_end = 0, w_view_state_log("1 s after a scene");
+    os_view_second_in in = {.coop = 1, .mode = (int)rd32(gm + 0x8F4), .scene = scene, .cam = rd32(bc + 0x1C4) != 0, .shown = (rd32(bc + 0x1D0) & 0xFF) != 0};
+    if (!os_view_second_step(&st, &in, now)) return;
+    if (logs++ < 40)
+        r2_log(W_LOG "view: viewport 1 was left with camera %08x (on %d) over the view of %s: emptied", rd32(bc + 0x1C4), in.shown, w_human_name());
+    unsigned cam[3] = {bc, 1, 0}, off[3] = {bc, 1, 0};
+    do_call(2, 0x425960, cam, 3);
+    do_call(2, 0x4AC7F0, off, 3);
+}
+
+/* the free key: whoever holds the view, it goes back to this PC's human (us_decide has already refused a scene, a grab and a death) */
+static void w_view_recenter(const char *why)
+{
+    unsigned p = g_my_slot >= 0 ? player_obj(g_my_slot) : 0, bc = rd32(0x15DE88C), gm = rd32(0x157AE00), cam = 0;
+    if (!p || !bc || !gm || !rd32(p + 0x4780) || w_demo_running() || sc_playing(0xFFFFFFFFu)) return;
+    w_view_state_log(why);
+    int k = -1;
+    unsigned sm = story_area_id() == OS_SHELF_A ? w_find_active(SSETMODEL_CELL, OS_SHELF_A, OS_SHELF_B, OS_SHELF_C) : 0;
+    int who = w_view_who(sm, &cam, &k);
+    w_view_force(who, sm, k, cam, 1, why);
 }
 
 /* the zombie of the shelf scene where Claire is a puppet (os_shelf_zombie_left) */
@@ -2691,6 +2745,7 @@ static void w_tick(void)
     w_shelf_end();
     w_shelf_view();
     w_view_free();
+    w_view_second();
     w_shelf_zombie_orders();
     w_shelf_zombie();
     w_shelf_log();

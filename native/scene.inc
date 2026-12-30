@@ -34,8 +34,7 @@ static struct { char key[SC_KEY_MAX]; uint32_t t; } g_sc_vote_ended[4];   /* Wav
 static int sc_vote_recently_ended(int cls, const char *key, uint32_t now)
 {
     if (cls < 1 || cls > 3 || !key || !key[0]) return 0;
-    return g_sc_vote_ended[cls].t != 0 && sc_key_eq(g_sc_vote_ended[cls].key, key) &&
-           (now - g_sc_vote_ended[cls].t) < SC_VOTE_END_COOLDOWN_MS;
+    return sc_vote_stale(&g_sc_vote[cls], g_sc_vote_ended[cls].key, g_sc_vote_ended[cls].t, SC_VOTE_END_COOLDOWN_MS, key, now);
 }
 
 static void sc_vote_end_tracked(int cls, const char *fallback_key, uint32_t now)
@@ -1064,6 +1063,7 @@ static __attribute__((thiscall)) unsigned h_slotstart(void *self, unsigned slot,
         for (int k = 0; k < 8; k++) done |= g_sc_stamped[k] == serial;
         if (!done) {
             g_sc_stamped[g_sc_stamped_i++ & 7] = serial;
+            g_sc_vote_ended[SCV_PDEMO].t = 0;   /* a new scene: a vote from here on is not the last one's, also before its own vote opens here */
             char pr[160];
             sc_scene_probe(slot, player, pr, sizeof pr);
             r2_log(W_LOG "scene: in-engine scene %s starts here (sDemo serial %u%s): %s", key, serial, ap ? ", the partner's copy" : "", pr);
