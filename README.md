@@ -76,6 +76,15 @@
 
 ---
 
+## Novidades da 0.4.2 (em teste)
+
+- Animacoes do parceiro: pernas na mira, recarga e volta de 180, gavetas, escadas, quedas e portas.
+- Cena da prateleira: o zumbi age nos dois PCs.
+- A camera volta ao seu personagem depois de cenas e eventos, tambem pelo `F8`.
+- Portas e objetos que ficavam invisiveis ao entrar numa area nova.
+- O voto de pular a cena do parceiro nao se perde mais.
+- Os dois PCs precisam da mesma versao para conectar.
+
 ## Novidades da 0.4.1 (em teste)
 
 - A Moira usa a roda de armas do jogo (`1` a `4`, rolagem ou direcional); `F9` alterna entre a lanterna e a ultima arma; `Z`, com a arma na mao, volta para a lanterna.
@@ -166,12 +175,12 @@ export ENET="/c/dev/tools/enet/enet-1.3.18"
 sh native/build.sh
 ```
 
-A DLL e gerada em `native/build/dinput8.dll` (32-bit, ~1,14 MB). Em seguida, basta rodar **`Install Rev 2 Unified.bat`** na raiz do repositorio (ele empacota `dist\rev2-unified-0.4.1.zip` e abre o instalador automaticamente).
+A DLL e gerada em `native/build/dinput8.dll` (32-bit, ~1,14 MB). Em seguida, basta rodar **`Install Rev 2 Unified.bat`** na raiz do repositorio (ele empacota `dist\rev2-unified-0.4.2.zip` e abre o instalador automaticamente).
 
 ### Gerar pacote de Release manualmente
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1 -Version 0.4.1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1 -Version 0.4.2
 ```
 
 ### Pacote `.rescript` (REModManager)
