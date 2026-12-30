@@ -48,7 +48,8 @@ typedef struct {
     int have_seq;
     uint16_t last_seq;
     uint32_t off_ref;  /* first (local - remote) clock difference, modulo 2^32: the machines' uptimes may differ by weeks */
-    double off_rel;    /* minimum of (difference - off_ref) over time, milliseconds */
+    double off_rel;    /* recent minimum of (difference - off_ref), milliseconds (gl_off_push) */
+    gl_off_t off;
     int have_off;
     uint32_t last_rx;
     gl_delay_t delay;  /* glide_logic.h: how late this player is shown */
@@ -301,12 +302,8 @@ static int rs_push(cs_t *s, pl_t *p, const cp_state *st, uint32_t now)
     r->have_seq = 1, r->last_seq = st->seq;
     cp_state shown;
     int was = r->count ? rs_eval(r, s->interp_delay, now, &shown) : CS_SAMPLE_NONE;   /* before anything of the new sample counts */
-    if (!r->have_off) r->off_ref = now - st->t_ms, r->off_rel = 0, r->have_off = 1;
-    else {
-        double d = (double)(int32_t)((now - st->t_ms) - r->off_ref);
-        r->off_rel += (double)(int32_t)(now - r->last_rx) * 0.0001;   /* allow the minimum to creep up (clock drift) */
-        if (d < r->off_rel) r->off_rel = d;
-    }
+    if (!r->have_off) r->off_ref = now - st->t_ms, r->have_off = 1, r->off.on = 0;
+    r->off_rel = gl_off_push(&r->off, (double)(int32_t)((now - st->t_ms) - r->off_ref), now);
     r->last_rx = now;
     if (r->count) gl_delay_sample(&r->delay, (float)s->interp_delay, (float)((double)(int32_t)(now - r->r[r->head].s.t_ms - r->off_ref) - r->off_rel));
     rsample *n = &r->r[(r->head + (r->count ? 1 : 0)) % RING];

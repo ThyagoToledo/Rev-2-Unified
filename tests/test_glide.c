@@ -72,8 +72,30 @@ static void test_err(void)
     CHECK(!gl_err_make(e, bad, b, 0) && e[0] == 0);
 }
 
+/* the route gets 300 ms slower for good after 20 s: within half a minute the samples are in time again; a single late packet or a short burst changes nothing */
+static void test_offset(void)
+{
+    gl_off_t w = {0};
+    uint32_t t = 4294960000u;   /* the clock wraps on the way */
+    double rel = 0, before;
+    for (int i = 0; i < 400; i++, t += 50) rel = gl_off_push(&w, i % 5, t);
+    CHECK(rel < 1);
+    for (int i = 0; i < 60; i++, t += 50) rel = gl_off_push(&w, 200, t);   /* 3 s of congestion */
+    CHECK(rel < 1);
+    for (int i = 0; i < 400; i++, t += 50) rel = gl_off_push(&w, i % 5, t);
+    CHECK(rel < 1);
+    for (int i = 0; i < 600; i++, t += 50) {
+        before = rel, rel = gl_off_push(&w, 300 + i % 5, t);
+        CHECK(rel - before <= GL_DELAY_UP_MS + 1e-6 && rel >= before - 5);
+    }
+    CHECK(rel > 295 && rel <= 304);
+    rel = gl_off_push(&w, 20, t += 50);   /* the fast route is back: at once */
+    CHECK(rel == 20);
+}
+
 int main(void)
 {
+    test_offset();
     test_ahead();
     test_straight();
     test_delay();

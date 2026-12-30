@@ -86,6 +86,26 @@ static inline void gl_delay_sample(gl_delay_t *g, float base, float need)
 }
 static inline float gl_delay_ms(const gl_delay_t *g, float base) { return g->cur > base ? g->cur : base; }
 
+/* the clock offset of the best delivery: the minimum of the last 10 to 20 s, not of the whole session. A route that got slower for good (relay change, a full router queue) left every sample
+ * too late for GL_DELAY_MAX_MS, and the partner frozen, for as long as the old minimum took to creep up (0.1 ms a second) */
+#define GL_OFF_WINDOW_MS 10000u
+typedef struct { uint32_t t0, last; double cur, prev, rel; int on; } gl_off_t;
+static inline double gl_off_push(gl_off_t *w, double d, uint32_t now)
+{
+    if (!w->on) return w->on = 1, w->t0 = w->last = now, w->cur = w->prev = w->rel = d;
+#ifdef GL_MODEL_BEFORE_WINDOW
+    w->rel += (double)(int32_t)(now - w->last) * 0.0001;
+    if (d < w->rel) w->rel = d;
+#else
+    if (now - w->t0 >= GL_OFF_WINDOW_MS) w->prev = w->cur, w->cur = d, w->t0 = now;
+    else if (d < w->cur) w->cur = d;
+    double best = w->cur < w->prev ? w->cur : w->prev;
+    w->rel = best > w->rel + (double)GL_DELAY_UP_MS ? w->rel + (double)GL_DELAY_UP_MS : best;   /* up in small steps: the shown time never runs backwards */
+#endif
+    w->last = now;
+    return w->rel;
+}
+
 /* what is left of a correction `dt` ms after the sample that made it */
 static inline float gl_err_left(int32_t dt)
 {
