@@ -76,6 +76,11 @@
 
 ---
 
+## Novidades da 0.4.3 (em desenvolvimento, ainda sem release)
+
+- **Armas dos secundarios:** linha propria na sala do co-op e no menu de pausa da campanha; `coop` e `secondary_weapons` ligam e desligam separados no REModManager.
+- **Versoes diferentes nao jogam juntas:** quem estiver com a 0.4.2 e recusado na entrada, com as duas versoes na mensagem.
+
 ## Novidades da 0.4.2 (em teste)
 
 - Animacoes do parceiro: pernas na mira, recarga e volta de 180, gavetas, escadas, quedas e portas.
@@ -175,12 +180,12 @@ export ENET="/c/dev/tools/enet/enet-1.3.18"
 sh native/build.sh
 ```
 
-A DLL e gerada em `native/build/dinput8.dll` (32-bit, ~1,14 MB). Em seguida, basta rodar **`Install Rev 2 Unified.bat`** na raiz do repositorio (ele empacota `dist\rev2-unified-0.4.2.zip` e abre o instalador automaticamente).
+A DLL e gerada em `native/build/dinput8.dll` (32-bit, ~1,14 MB). Em seguida, basta rodar **`Install Rev 2 Unified.bat`** na raiz do repositorio (ele empacota `dist\rev2-unified-0.4.3.zip` e abre o instalador automaticamente).
 
 ### Gerar pacote de Release manualmente
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1 -Version 0.4.2
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\package.ps1 -Version 0.4.3
 ```
 
 ### Pacote `.rescript` (REModManager)
