@@ -82,6 +82,7 @@
 - **Versoes diferentes nao jogam juntas:** quem estiver com a 0.4.2 e recusado na entrada, com as duas versoes na mensagem.
 - **Caixas:** toda caixa com item comum solta o item para cada jogador, inclusive as de item fixo; arma, chave e arquivo seguem unicos.
 - **Saida da prisao:** o lanca-chamas, a valvula e a gaiola que um jogador usa valem nos dois PCs.
+- **Socorro:** segurar a tecla de socorro do jogo (`Tab` ou a que estiver configurada) ate o fim levanta o parceiro, como ja acontecia com `F` e `E`.
 - **Log leve:** as linhas do `rev2_coop.log` sao gravadas em segundo plano, sem parar o jogo quando o disco demora.
 - **Medicao da conexao:** durante a partida, o log anota a cada 5 s ping, perda e fila, sem endereco nem conta.
 

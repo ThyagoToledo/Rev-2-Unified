@@ -605,6 +605,28 @@ static void t_engine_driven_hold(void)
     CHECK(w.pc[1].d.nq == 0 && w.pc[1].d.h[1].hold_target == -1);
 }
 
+/* playtest 2026-12-30, 14:33:54: the engine's rescue ran 2007 ms with the key held, gave no success, and the hold began again from zero */
+static void t_engine_hold_without_success(void)
+{
+    static const struct { uint32_t ms; int engine_done, holding, in_range, up; } k[] = {
+        {2007, 0, 1, 1, 1}, {1950, 0, 1, 1, 1}, {1160, 0, 1, 1, 0}, {2007, 0, 0, 1, 0}, {2007, 0, 1, 0, 0}, {1000, 1, 0, 1, 1}};
+    for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++)
+        for (unsigned wrap = 0; wrap < 3; wrap++) {
+            world_t w;
+            dl_cfg c = cfg_on();
+            c.revive_ms = DL_REVIVE_DEFAULT_MS;
+            w_init(&w, 2, &c, wrap == 1 ? 0xFFFFFB00u : 1000);
+            hit(&w, 0);
+            steps(&w, 300);
+            CHECK(dl_state(&w.pc[1].d, 0) == DL_DOWN);
+            dl_local_revive_begin(&w.pc[1].d, 0, w.now);
+            int up = wrap == 2 ? k[i].engine_done : k[i].up;   /* 2: the game stood still for that time */
+            for (uint32_t t = 0; wrap < 2 && t < k[i].ms; t += 50) dl_local_revive_keep(&w.pc[1].d, w.now + t);
+            CHECK(dl_local_revive_ended(&w.pc[1].d, k[i].engine_done, k[i].holding, k[i].in_range, w.now + k[i].ms) == up);
+            CHECK(dl_state(&w.pc[1].d, 0) == (up ? DL_ALIVE : DL_DOWN) && w.pc[1].d.h[1].hold_target == -1);
+        }
+}
+
 static void t_external_up(void)
 {
     world_t w;
@@ -1141,6 +1163,7 @@ int main(void)
     t_stalls_and_wrap();
     t_absorb_repeated_hits();
     t_engine_driven_hold();
+    t_engine_hold_without_success();
     t_external_up();
     t_event_edge_cases();
     t_queue_overflow_and_status();

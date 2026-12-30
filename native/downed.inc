@@ -378,13 +378,9 @@ static void downed_hold(unsigned p, unsigned rp, unsigned now)
         } else if (g_dl_engine_hold) {
             unsigned st = rd32(rp + 0x7BEC);
             g_dl_engine_hold = 0;
-            if (st == 2) {
-                dl_local_revive_done(&g_dl, now);
-                r2_log(DOWNED_LOG "engine rescue SUCCEEDED (target state 2)");
-            } else {
-                dl_local_revive_cancel(&g_dl);
-                r2_log(DOWNED_LOG "engine rescue ended without success (target state %u)", st);
-            }
+            unsigned held_ms = g_dl.h[g_dl.me].hold_ms;
+            int holding = dl_hold_button(g_my_slot, p), up = dl_local_revive_ended(&g_dl, st == 2, holding, dl_dist_xz(p, rp) <= g_dl_range, now);
+            r2_log(DOWNED_LOG "engine rescue over after %u ms (target state %u, button %s, distance %.0f): %s", held_ms, st, holding ? "held" : "released", dl_dist_xz(p, rp), up ? "revived" : "cancelled");
             unsigned z = 0;
             wr(rp + 0x7BEC, &z, 4), wr(rp + 0x7BD8, &z, 4), wr(p + 0x7BE8, &z, 4);
         }

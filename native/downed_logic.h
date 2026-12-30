@@ -358,7 +358,7 @@ static inline void dl_local_revive_begin(dl_t *d, int target, uint32_t now)
     dl_human *m = &d->h[d->me];
     if (!d->cfg.enabled || target < 0 || target >= DL_MAX || target == d->me || d->h[target].state != DL_DOWN || m->state != DL_ALIVE) return;
     if (m->hold_target == target) return;
-    m->hold_target = target, m->hold_ms = 0, m->hold_ka = now;
+    m->hold_target = target, m->hold_ms = 0, m->hold_ka = m->hold_t = now;
     d->h[target].reviver = d->me, d->h[target].revive_last = now;
     dl_push(d, DL_O_SEND_BEGIN, d->me, target);
 }
@@ -367,6 +367,8 @@ static inline void dl_local_revive_keep(dl_t *d, uint32_t now)
 {
     dl_human *m = &d->h[d->me];
     if (m->hold_target < 0) return;
+    int32_t dt = dl_diff(now, m->hold_t);
+    m->hold_ms += dt < 0 ? 0 : dt > 250 ? 250 : (uint32_t)dt, m->hold_t = now;   /* a stall is not progress (dl_local_hold) */
     d->h[m->hold_target].revive_last = now;
     if (dl_diff(now, m->hold_ka) >= (int32_t)DL_KEEPALIVE_MS) {
         m->hold_ka = now;
@@ -391,6 +393,22 @@ static inline void dl_local_revive_done(dl_t *d, uint32_t now)
     d->n_revive++;
     dl_push(d, DL_O_SEND_DONE, d->me, t);
     dl_push(d, DL_O_PUPPET_UP, t, 0);
+}
+/* The engine's rescue action on the puppet is over. It ran its full 2 s and still ended without its success mark (playtest 2026-12-30, 14:33:54: the "rescue" key), and the hold that had
+ * already lasted long enough began again from zero. So the time decides: held to the end next to him = revived. 1 = revived */
+#define DL_ENGINE_SLACK_MS 100u
+static inline int dl_local_revive_ended(dl_t *d, int engine_done, int holding, int in_range, uint32_t now)
+{
+    const dl_human *m = &d->h[d->me];
+    dl_local_revive_keep(d, now);
+#ifndef DL_MODEL_BEFORE_ENGINE_TIME
+    if (m->hold_target >= 0 && m->state == DL_ALIVE && holding && in_range && m->hold_ms + DL_ENGINE_SLACK_MS >= d->cfg.revive_ms) engine_done = 1;
+#else
+    (void)m, (void)holding, (void)in_range;
+#endif
+    if (engine_done) dl_local_revive_done(d, now);
+    else dl_local_revive_cancel(d);
+    return engine_done;
 }
 
 /* ---- the partner ---- */

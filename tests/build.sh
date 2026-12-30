@@ -327,6 +327,8 @@ if ./build/test_lobbymust_pre.exe > build/test_lobbymust_pre.txt; then echo "FAI
 "$ZIG" cc $CF -DDL_MODEL_BEFORE_RUNC0653 -o build/test_downed_pre0653.exe test_downed.c
 if ./build/test_downed_pre0653.exe > build/test_downed_pre0653.txt; then echo "FAIL: test_downed passes on the model before the run C 06:53 fix (the checks do not discriminate)"; exit 1; fi
 # the main-role down of run C (2026-11-07 08:22): built as the logic before that fix the checks have to fail
+"$ZIG" cc $CF -DDL_MODEL_BEFORE_ENGINE_TIME -o build/test_downed_preengine.exe test_downed.c
+if ./build/test_downed_preengine.exe > build/test_downed_preengine.txt; then echo "FAIL: test_downed passes when the engine's full hold is thrown away"; exit 1; fi
 "$ZIG" cc $CF -DDL_MODEL_BEFORE_RUNC0822 -o build/test_downed_pre0822.exe test_downed.c
 if ./build/test_downed_pre0822.exe > build/test_downed_pre0822.txt; then echo "FAIL: test_downed passes on the model before the run C 08:22 fix"; exit 1; fi
 "$ZIG" cc $CF -o build/test_gametex.exe test_gametex.c ../native/gametex.c
