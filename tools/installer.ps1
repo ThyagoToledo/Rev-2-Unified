@@ -5,7 +5,8 @@
 #            exe: the window asks "install anyway?" and records the player's yes in coop\anyexe.txt, which the mod's proxy reads: without it the mod stays off on
 #            an unknown exe), keeps a dinput8.dll of someone else's in <game>\coop-backup, copies the mod (dinput8.dll + coop\) and writes
 #            <game>\coop\install.txt (what it installed, what it backed up). When that dinput8.dll is an Ultimate ASI Loader (the loader of the Fusion
-#            Fix and of most ASI mods) a copy of it runs on as winmm.dll, so its plugins stay on (Chain-Plan).
+#            Fix and of most ASI mods) a copy of it runs on as winmm.dll, so its plugins stay on (Chain-Plan). Refused when the mod is there already as an .asi
+#            plugin (REModManager): it would load twice.
 #   update:  the same over an older version; originals already backed up are kept. A dinput8.dll another mod put over the co-op one meanwhile
 #            becomes the original.
 #   remove:  deletes what install.txt lists and puts the backed-up files back (a dinput8.dll another mod put over the co-op one, or a loader copy the
@@ -259,6 +260,16 @@ function Has-Text($p, [string[]] $words) {
     $false
 }
 function Is-CoopDll($p) { Has-Text $p @($script:DLL_MARK) }
+
+# The mod already loaded by an ASI loader (REModManager installs it as <name>.asi): a dinput8.dll beside it would load it a second time.
+function Find-CoopPlugins($g) {
+    foreach ($d in $g, (Join-Path $g "scripts"), (Join-Path $g "plugins")) {
+        if (-not (Test-Path -LiteralPath $d -PathType Container)) { continue }
+        foreach ($f in @(Get-ChildItem -LiteralPath $d -File -Recurse:($d -ne $g) | Where-Object { $_.Extension -ieq ".asi" })) {
+            if (Is-CoopDll $f.FullName) { $f.FullName.Substring($g.TrimEnd('\').Length + 1) }
+        }
+    }
+}
 
 # The machine and the exported names of a PE file, read from its bytes (nothing of it runs); $null for anything that is not one.
 function Pe-Exports($p) {
@@ -591,6 +602,8 @@ function Do-Install($g, [switch] $Accept) {
         if (-not (Test-Path -LiteralPath (Join-Path $payload $rel))) { Ui-Log ("missing: " + $rel); throw (L "incomplete") }
     }
     if (-not $IgnoreRunning -and (Game-Running $g)) { throw (L "closegame") }
+    $plugins = @(Find-CoopPlugins $g)
+    if ($plugins.Count) { throw (L "asidup" ($plugins -join ", ")) }
     Lock-Install
     $old = Read-Manifest $g
     if ($old.version) { Ui-Log ((L "have" $old.version $version)) }
@@ -644,6 +657,11 @@ function Do-Install($g, [switch] $Accept) {
         if ($rel -eq "coop\version.txt") { $versionFile = $item; $files.Add($rel); continue }
         $dst = Join-Path $g $rel
         Ui-Progress (3 + 70 * $i / $all.Count) $rel
+        # (the player's choices: a file that is there stays as it is, and is removed later only if an install of ours made it)
+        if ($rel -eq "Rev2 Unified.ini" -and (Test-Path -LiteralPath $dst)) {
+            if ($old.files -contains $rel) { $files.Add($rel) }
+            continue
+        }
         # A file of someone else's that we replace (another dinput8.dll: an ASI loader, a graphics fix): keep the original once (our own DLL of an earlier version is not one).
         if ((Test-Path -LiteralPath $dst) -and ($old.files -notcontains $rel) -and ($backups -notcontains $rel) -and -not $rel.StartsWith("coop\") -and
             -not (Is-CoopDll $dst)) {

@@ -65,24 +65,19 @@ if (-not (Test-Path $dll)) {
     [IO.File]::WriteAllBytes((Join-Path $pkgRoot "native\build\dinput8.dll"), [Text.Encoding]::ASCII.GetBytes("MZ stand-in RE Revelations 2 co-op proxy 0.0"))
 }
 $dist = Join-Path $base "dist"
-# (the workspace's shared bug-report collector: the first tools\log-collector above the repository, three levels above mod\, four above a worktree in work\;
-# passed explicitly, also for the stand-in copy under %TEMP%)
-$logCollector = $null
-for ($d = Split-Path $root -Parent; $d -and -not $logCollector; $d = Split-Path $d -Parent) { if (Test-Path -LiteralPath (Join-Path $d "tools\log-collector\collect-logs.ps1")) { $logCollector = Join-Path $d "tools\log-collector" } }
-if (-not $logCollector) { throw "tools\log-collector not found above $root" }
 # (-AnyDllVersion: the stand-in DLL, or the real build, is packaged under the test versions 0.0.1 / 0.0.2; the version check itself is tested below)
-function Package($v, $out = $dist) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgRoot "tools\package.ps1") -Version $v -Dist $out -LogCollector $logCollector -AnyDllVersion | Out-Null; if ($LASTEXITCODE) { throw "package.ps1 failed" } }
+function Package($v, $out = $dist) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pkgRoot "tools\package.ps1") -Version $v -Dist $out -AnyDllVersion | Out-Null; if ($LASTEXITCODE) { throw "package.ps1 failed" } }
 Package "0.0.1"; Package "0.0.2"
 # package.ps1 refuses a DLL whose R2_VERSION is not -Version (the DLL holds it as a string of its own: "\0<version>\0")
 $vdll = Join-Path $base "vdll\dinput8.dll"; New-Item -ItemType Directory -Force (Split-Path $vdll) | Out-Null
 [IO.File]::WriteAllBytes($vdll, [Text.Encoding]::ASCII.GetBytes("MZ stand-in RE Revelations 2 co-op proxy %s loaded`0" + "0.0.3`0"))
 $vdist = Join-Path $base "vdist"
-Run-PS (Join-Path $pkgRoot "tools\package.ps1") @("-Version", "0.0.4", "-Dist", "`"$vdist`"", "-Dll", "`"$vdll`"", "-LogCollector", "`"$logCollector`"")
-Check ($script:exit -ne 0 -and $script:out -match "is not version 0\.0\.4" -and -not (Test-Path (Join-Path $vdist "revelations2-coop-0.0.4.zip"))) "package.ps1 refuses a DLL of another version (0.0.3 packaged as 0.0.4)"
-Run-PS (Join-Path $pkgRoot "tools\package.ps1") @("-Version", "0.0.3", "-Dist", "`"$vdist`"", "-Dll", "`"$vdll`"", "-LogCollector", "`"$logCollector`"")
-Check ($script:exit -eq 0 -and (Test-Path (Join-Path $vdist "revelations2-coop-0.0.3.zip"))) "package.ps1 takes the DLL of the same version (0.0.3)"
-$zip1 = Join-Path $dist "revelations2-coop-0.0.1.zip"; $zip2 = Join-Path $dist "revelations2-coop-0.0.2.zip"
-Check ((Test-Path $zip1) -and (Test-Path $zip2)) "package.ps1 builds revelations2-coop-<version>.zip"
+Run-PS (Join-Path $pkgRoot "tools\package.ps1") @("-Version", "0.0.4", "-Dist", "`"$vdist`"", "-Dll", "`"$vdll`"")
+Check ($script:exit -ne 0 -and $script:out -match "is not version 0\.0\.4" -and -not (Test-Path (Join-Path $vdist "rev2-unified-0.0.4.zip"))) "package.ps1 refuses a DLL of another version (0.0.3 packaged as 0.0.4)"
+Run-PS (Join-Path $pkgRoot "tools\package.ps1") @("-Version", "0.0.3", "-Dist", "`"$vdist`"", "-Dll", "`"$vdll`"")
+Check ($script:exit -eq 0 -and (Test-Path (Join-Path $vdist "rev2-unified-0.0.3.zip"))) "package.ps1 takes the DLL of the same version (0.0.3)"
+$zip1 = Join-Path $dist "rev2-unified-0.0.1.zip"; $zip2 = Join-Path $dist "rev2-unified-0.0.2.zip"
+Check ((Test-Path $zip1) -and (Test-Path $zip2)) "package.ps1 builds rev2-unified-<version>.zip"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 # (steamgap 2026-11-08) every entry name uses "/": Compress-Archive of Windows PowerShell 5.1 wrote "files\coop\...", `unzip` then warned and exited 1 (the 0.2.0 dry run)
 $za1 = [IO.Compression.ZipFile]::OpenRead($zip1)
@@ -101,8 +96,10 @@ Check ((Get-Content -LiteralPath (Join-Path $x1 "ENET-LICENSE.txt") -Raw) -match
 $payload1 = @(Get-Content (Join-Path $x1 "files\coop\payload.txt"))
 Check ($payload1 -contains "coop\exe-variants.h") "payload list names the table of known exe builds (coop\exe-variants.h)"
 Check ((($payload1 -contains "dinput8.dll") -and ($payload1 -contains "coop\coop-launcher.ps1") -and ($payload1 -contains "coop\coop-installer.ps1") -and ($payload1 -contains "coop\coop-texts.ps1") -and ($payload1 -contains "coop\version.txt"))) "payload list names the DLL, launcher, installer, texts and version"
-Check ((($payload1 -contains "coop\collect-logs.ps1") -and ($payload1 -contains "coop\Collect logs.bat") -and ($payload1 -contains "coop\log-profiles\revelations2.psd1"))) "payload list names the log collector, its .bat and the profile"
-Check ((Get-Content -LiteralPath (Join-Path $x1 "files\coop\Collect logs.bat") -Raw) -like '*collect-logs.ps1" -Mod revelations2*') "Collect logs.bat runs collect-logs.ps1 -Mod revelations2"
+Check (($payload1 -contains "coop\collect-logs.ps1") -and ($payload1 -contains "coop\Collect logs.bat")) "payload list names the log collector and its .bat"
+$bat = if (Test-Path -LiteralPath (Join-Path $x1 "files\coop\Collect logs.bat")) { Get-Content -LiteralPath (Join-Path $x1 "files\coop\Collect logs.bat") -Raw } else { "" }
+Check ($bat -match '%~dp0collect-logs\.ps1' -and $bat -match '(?m)^if not exist' -and $bat -match '(?m)^pause') "Collect logs.bat: relative path, checks the script, pauses"
+Check (($payload1 -contains "Rev2 Unified.ini") -and (Test-Path -LiteralPath (Join-Path $x1 "files\Rev2 Unified.ini")) -and (Sha (Join-Path $x1 "files\Rev2 Unified.ini")) -eq (Sha (Join-Path $tools "rev2-unified.ini"))) "the package carries Rev2 Unified.ini (tools\rev2-unified.ini)"
 Check ((Get-Content (Join-Path $x2 "files\coop\version.txt") -TotalCount 1) -eq "0.0.2") "version.txt of the 0.0.2 package"
 
 # ---- the stand-in game
@@ -138,25 +135,39 @@ Check ($script:exit -eq 0) "install 0.0.1: exit 0 ($($script:out.Trim()))"
 Check ((Sha (Join-Path $g "dinput8.dll")) -eq (Sha (Join-Path $x1 "files\dinput8.dll"))) "dinput8.dll is the mod's"
 Check ((Get-Content (Join-Path $g "coop-backup\dinput8.dll") -Raw) -eq "ASI LOADER of somebody else") "the foreign dinput8.dll is kept in coop-backup"
 foreach ($f in "coop\coop-launcher.ps1", "coop\coop-installer.ps1", "coop\coop-texts.ps1", "coop\version.txt", "coop\README.txt", "coop\install.txt", "Uninstall Co-op.bat",
-               "coop\collect-logs.ps1", "coop\Collect logs.bat", "coop\log-profiles\revelations2.psd1") {
+               "coop\collect-logs.ps1", "coop\Collect logs.bat", "Rev2 Unified.ini") {
     Check (Test-Path -LiteralPath (Join-Path $g $f)) "installed: $f"
 }
 $rec = Get-Content (Join-Path $g "coop\install.txt")
 Check ($rec -contains "version=0.0.1") "record: version=0.0.1"
-Check (($rec -contains "file=coop\collect-logs.ps1") -and ($rec -contains "file=coop\log-profiles\revelations2.psd1")) "record: the log collector's files (removed on uninstall)"
-# the installed collector finds this game from its own folder and writes its zip (Documents, %LOCALAPPDATA%, Steam and the desktop under a temp folder)
-Set-Content -LiteralPath (Join-Path $g "rev2_coop.log") -Value "proxy loaded from $g" -Encoding ASCII
-$env:COLLECT_LOGS_TEST_HOME = Join-Path $base "collector home"; New-Item -ItemType Directory -Force (Join-Path $env:COLLECT_LOGS_TEST_HOME "Desktop") | Out-Null
-Run-PS (Join-Path $g "coop\collect-logs.ps1") @("-NoPause")
-$cz = @(Get-ChildItem -LiteralPath (Join-Path $env:COLLECT_LOGS_TEST_HOME "Desktop") -Filter "revelations2-coop-report-*.zip")
-Remove-Item Env:\COLLECT_LOGS_TEST_HOME
-Check ($script:exit -eq 0 -and $cz.Count -eq 1) "the installed coop\collect-logs.ps1 writes revelations2-coop-report-*.zip (exit $($script:exit))"
+Check (($rec -contains "file=coop\collect-logs.ps1") -and ($rec -contains "file=Rev2 Unified.ini")) "record: the log collector's files (removed on uninstall)"
+# the installed collector: logs and DLL hashes into one zip, private data masked, saves left out, the game's log held open, nothing changed
+$logLines = 'proxy loaded from ' + $g + "`r`n" + 'net: joining 203.0.113.7:28410 via udp' + "`r`n" + 'steam: peer 1 (76561198000000001) gone' + "`r`n" + 'steam: linked with 76561198000000002 "SomeName" (peer 1)' + "`r`n" + 'solo save copied to C:\Users\somebody\AppData\x\rev2_coop_save_123456.dat'
+Set-Content -LiteralPath (Join-Path $g "rev2_coop.log") -Value $logLines -Encoding ASCII
+New-Item -ItemType Directory -Force (Join-Path $g "rev2_coop\relatorios") | Out-Null
+Set-Content -LiteralPath (Join-Path $g "rev2_coop\relatorios\rev2_coop_especial_20260101-000000.txt") -Value "special 10.1.2.3" -Encoding ASCII
+Set-Content -LiteralPath (Join-Path $g "data0000.bin") -Value "a save" -Encoding ASCII
+Set-Content -LiteralPath (Join-Path $g "scripts\extra.asi") -Value "another plugin" -Encoding ASCII
+$repDir = Join-Path $base "collector out"; New-Item -ItemType Directory -Force $repDir | Out-Null
+$before = Snap $g
+$held = New-Object IO.FileStream((Join-Path $g "rev2_coop.log"), [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::Read)
+try { Run-PS (Join-Path $g "coop\collect-logs.ps1") @("-OutDir", "`"$repDir`"") } finally { $held.Dispose() }
+$cz = @(Get-ChildItem -LiteralPath $repDir -Filter "rev2-unified-report-*.zip")
+Check ($script:exit -eq 0 -and $cz.Count -eq 1) "the installed coop\collect-logs.ps1 writes one report zip with the game's log held open (exit $($script:exit))"
+Check (Same $before (Snap $g)) "the collector changes nothing in the game folder"
 if ($cz.Count -eq 1) {
     $za = [IO.Compression.ZipFile]::OpenRead($cz[0].FullName)
-    try { $zn = @($za.Entries | ForEach-Object FullName); $zr = (New-Object IO.StreamReader($za.GetEntry("logs/rev2_coop.log").Open())).ReadToEnd() } finally { $za.Dispose() }
-    Check (($zn -contains "report.txt") -and ($zn -contains "coop/install.txt") -and $zr.Contains("<game>") -and -not $zr.Contains($g)) "the report zip: report.txt, the record, the log with the game folder replaced by <game>"
+    try {
+        $zn = @($za.Entries | ForEach-Object FullName)
+        $zt = @{}; foreach ($en1 in $za.Entries) { $sr = New-Object IO.StreamReader($en1.Open()); $zt[$en1.FullName] = $sr.ReadToEnd(); $sr.Dispose() }
+    } finally { $za.Dispose() }
+    $all = $zt.Values -join "`n"
+    Check (($zn -contains "rev2_coop.log") -and ($zn -contains "coop/version.txt") -and ($zn -contains "rev2_coop/relatorios/rev2_coop_especial_20260101-000000.txt") -and -not ($zn -match "data0000|install")) "the report holds the logs, the special report and the version, no save ($($zn -join ', '))"
+    Check ($all -notmatch "203\.0\.113\.7|10\.1\.2\.3|7656119800000000|SomeName|somebody|123456" -and $all.Contains("<ip>") -and $all.Contains("<steamid>") -and $all.Contains("<game>") -and -not $all.Contains($g)) "the report masks IPv4, SteamID64, names, user and account numbers"
+    Check ($zt["report.txt"] -match ("dinput8\.dll\s+\d+\s+" + (Sha (Join-Path $g "dinput8.dll"))) -and $zt["report.txt"] -match "scripts\\extra\.asi\s+\d+") "report.txt gives size and SHA-256 of dinput8.dll and the .asi files"
 }
-Remove-Item -LiteralPath (Join-Path $g "rev2_coop.log") -Force
+Remove-Item -LiteralPath (Join-Path $g "rev2_coop.log"), (Join-Path $g "data0000.bin"), (Join-Path $g "scripts\extra.asi") -Force
+Remove-Item -LiteralPath (Join-Path $g "rev2_coop") -Recurse -Force
 Check ($rec -contains "backup=dinput8.dll") "record: backup=dinput8.dll"
 Check (($rec | Where-Object { $_ -like "shortcut=*" }).Count -eq 2) "record: two shortcuts"
 $shell = New-Object -ComObject WScript.Shell
@@ -337,12 +348,35 @@ Run-PS (Join-Path $go "coop\coop-installer.ps1") @("-Quiet", "-Uninstall", "-Gam
 $dO = @(Snap-Diff $cleanO (Snap $go))
 Check ($script:exit -eq 0 -and (Sha0 (Join-Path $go "dinput8.dll")) -eq $f2 -and -not (Test-Path -LiteralPath (Join-Path $go "winmm.dll")) -and ($dO -join ",") -eq "dinput8.dll") "a newer loader, update, uninstall: the newer loader stays as dinput8.dll, the rest as before co-op ($($dO -join ', '))"
 
+# 3e. the mod already there as an .asi plugin (REModManager): refused, nothing touched; an install over a player's own ini keeps it
+foreach ($sub in "scripts", "plugins\sub") {
+    $ga = New-Game "asi twice $($sub.Replace('\', ' '))"
+    New-Item -ItemType Directory -Force (Join-Path $ga $sub) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $ga "$sub\Rev2 Unified.asi"), "MZ RE Revelations 2 co-op proxy stand-in")
+    $cleanA = Snap $ga
+    Run-PS (Join-Path $x1 "coop-installer.ps1") @("-Quiet", "-AnyExe", "-Game", "`"$ga`"", "-NoShortcut", "-Lang", "en")
+    Check ($script:exit -eq 1 -and $script:out -match "Rev2 Unified\.asi" -and $script:out -match "REModManager" -and (Same $cleanA (Snap $ga))) "the mod as $sub\*.asi: the install is refused and nothing changes (exit $($script:exit))"
+}
+$gi = New-Game "own ini"
+[IO.File]::WriteAllText((Join-Path $gi "Rev2 Unified.ini"), "support_healing=false")
+$cleanI = Snap $gi
+Run-PS (Join-Path $x1 "coop-installer.ps1") @("-Quiet", "-AnyExe", "-Game", "`"$gi`"", "-NoShortcut")
+Run-PS (Join-Path $x2 "coop-installer.ps1") @("-Quiet", "-AnyExe", "-Game", "`"$gi`"", "-NoShortcut")
+Check ($script:exit -eq 0 -and (Get-Content -LiteralPath (Join-Path $gi "Rev2 Unified.ini") -Raw) -eq "support_healing=false") "install and update keep the player's Rev2 Unified.ini"
+Run-PS (Join-Path $gi "coop\coop-installer.ps1") @("-Quiet", "-Uninstall", "-Game", "`"$gi`"")
+Check ($script:exit -eq 0 -and (Same $cleanI (Snap $gi))) "uninstall leaves a Rev2 Unified.ini the install did not make"
+$gj = New-Game "edited ini"
+Run-PS (Join-Path $x1 "coop-installer.ps1") @("-Quiet", "-AnyExe", "-Game", "`"$gj`"", "-NoShortcut")
+Set-Content -LiteralPath (Join-Path $gj "Rev2 Unified.ini") -Value "coop=false" -Encoding ASCII
+Run-PS (Join-Path $x2 "coop-installer.ps1") @("-Quiet", "-AnyExe", "-Game", "`"$gj`"", "-NoShortcut")
+Check ($script:exit -eq 0 -and "$(Get-Content -LiteralPath (Join-Path $gj 'Rev2 Unified.ini') -TotalCount 1)" -eq "coop=false" -and ((Get-Content (Join-Path $gj "coop\install.txt")) -contains "file=Rev2 Unified.ini")) "an update keeps the choices made in the installed ini"
+
 # 4. the launcher's update from a local feed (no network). A small HTTP server on 127.0.0.1 answers by path as GitHub does or fails as a bad network does:
 #    /ratelimit/ 403 with X-RateLimit-Remaining 0, a missing file 404, /stall-head/ never answers, /stall-body/ sends the headers and 64 bytes and stops,
 #    /cut/ closes after half of the body, /redirect/ 302 to the file (github.com's download URL redirects to its asset host). Every failure keeps 0.0.1,
 #    the game start line still comes, no update folder stays in %TEMP%.
 $feedDir = Join-Path $base "feed"; New-Item -ItemType Directory -Force $feedDir | Out-Null
-Copy-Item $zip2 $feedDir
+Copy-Item $zip2 (Join-Path $feedDir "revelations2-coop-0.0.2.zip")
 $port = 20000 + ($PID % 20000)
 $u = "http://127.0.0.1:$port"
 $reqLog = Join-Path $base "requests.txt"
@@ -419,6 +453,9 @@ try {
     Check ((Ver) -eq "0.0.1" -and $script:exit -eq 0 -and $script:llog -match "rate limit is used up \(resets \d\d:\d\d\) \[HTTP 403\]" -and $script:llog -match "start: ") "launcher: GitHub's rate limit (403, X-RateLimit-Remaining 0) is named in the log and the game starts ($($script:llog))"
     Launch "$u/latest.json"
     Check ((Ver) -eq "0.0.1" -and $script:llog -match "\[HTTP 404\]" -and $script:llog -match "start: ") "launcher: no release (404): 0.0.1 stays, the game starts"
+    Check ($script:llog -match "newer versions are at https://github\.com/ThyagoToledo/Rev-2-Unified/releases" -and $script:llog -match "notice shown for 0\.0\.1") "launcher: no full release: says where to download"
+    Launch "$u/latest.json"
+    Check ($script:llog -match "newer versions are at" -and $script:llog -notmatch "notice shown" -and $script:llog -match "start: ") "launcher: the notice box only once per installed version"
     Launch "$u/stall-head/latest.json"
     Check ((Ver) -eq "0.0.1" -and $script:llog -match "did not answer in 6 seconds" -and $script:secs -lt 11) "launcher: a feed that never answers is given up after 6 s ($($script:secs) s for the whole run)"
     Write-Feed "latest.json" "$u/revelations2-coop-0.0.2.zip" "sha256:$sha2"
@@ -483,7 +520,7 @@ try {
         $nv = "0.2.0"; $r2text = Get-Content (Join-Path $root "native\r2.h") -Raw; if ($r2text -match '#define R2_VERSION "(\d+\.\d+\.\d+)"') { $nv = $Matches[1] }
         if ([version]$nv -le [version]$oldVer) { throw "-OldZip: the old release $oldVer is not older than this tree's version $nv" }
         $distN = Join-Path $base "dist-next"; Package $nv $distN
-        $zipN = Join-Path $distN "revelations2-coop-$nv.zip"; Copy-Item $zipN $feedDir
+        $zipN = Join-Path $distN "rev2-unified-$nv.zip"; Copy-Item $zipN (Join-Path $feedDir "revelations2-coop-$nv.zip")
         Write-Feed "next.json" "$u/redirect/revelations2-coop-$nv.zip" ("sha256:" + (Sha $zipN)) -tag "v$nv"
         Run-PS (Join-Path $go "coop\coop-launcher.ps1") @("-NoStart", "-NoWindow", "-Feed", "$u/next.json")
         $orec = Get-Content (Join-Path $go "coop\install.txt")
@@ -537,7 +574,7 @@ try {
             $gr = New-Game "online"
             $cleanR = Snap $gr
             $distR = Join-Path $base "dist-010"; Package "0.1.0" $distR
-            $xr = Join-Path $base "x010"; [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $distR "revelations2-coop-0.1.0.zip"), $xr)
+            $xr = Join-Path $base "x010"; [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $distR "rev2-unified-0.1.0.zip"), $xr)
             Run-PS (Join-Path $xr "coop-installer.ps1") @("-Quiet", "-Game", "`"$gr`"", "-ShortcutDir", "`"$(Join-Path $base 'links online')`"")
             Run-PS (Join-Path $gr "coop\coop-launcher.ps1") @("-NoStart", "-NoWindow", "-Feed", "$u/real.json")
             $rl = (Get-Content -LiteralPath (Join-Path $gr "coop\launcher-log.txt") -Encoding UTF8 -ErrorAction SilentlyContinue) -join " | "
@@ -777,7 +814,7 @@ foreach ($lg in $script:LANGS.Keys) {
     $txU = $script:TEXTS[$lg]
     Check ($u -and $u[6] -eq "True" -and $u[4] -eq $txU["anyway"] -and $u[4] -ne $txU["install"]) "ui $lg : an unknown exe enables the button, which says '$($txU['anyway'])'"
     Check ($u -and $u[3].Contains($shaU)) "ui $lg : an unknown exe's page shows its SHA-256"
-    Check ($u -and $u[3] -match "revelations2-coop/issues" -and $u[3] -match "Collect logs") "ui $lg : the page says where to send a report"
+    Check ($u -and $u[3] -match "ThyagoToledo/Rev-2-Unified/issues" -and $u[3] -match "Collect logs") "ui $lg : the page says where to send a report"
     Check ($k -and $k[6] -eq "True" -and $k[4] -eq $txU["install"] -and $k[3].Contains(($txU["variantexe"] -replace "\|\|", " // "))) "ui $lg : a known build with the caveat shows the caveat and the plain Install button"
 }
 
@@ -886,8 +923,10 @@ $labVars = @($shipped | ForEach-Object { [regex]::Matches($_, '\$env:(REV2_[A-Z0
 Check ($labVars.Count -eq 0) "no shipped script sets a REV2_* variable ($($labVars -join ','))"
 Check (@($shipped | Where-Object { $_ -match 'REV2_ACHBLOCK|REV2_CONSOLE|REV2_ANYEXE|REV2_WORLD' }).Count -eq 0) "no shipped script names a lab switch (REV2_ACHBLOCK, REV2_CONSOLE, REV2_ANYEXE, REV2_WORLD)"
 $launcherText = Get-Content -LiteralPath (Join-Path $x2 "files\coop\coop-launcher.ps1") -Raw -Encoding UTF8
-Check ($launcherText.Contains("api.github.com/repos/dolbaras/revelations2-coop/releases/latest") -and $launcherText.Contains("revelations2-coop-*.zip") -and
-       $launcherText.Contains("https://github.com/dolbaras/revelations2-coop/releases/download/*")) "the launcher's feed: dolbaras/revelations2-coop, asset revelations2-coop-*.zip, download URL checked"
+Check ($launcherText.Contains("api.github.com/repos/ThyagoToledo/Rev-2-Unified/releases/latest") -and $launcherText.Contains("revelations2-coop-*.zip") -and
+       $launcherText.Contains("https://github.com/ThyagoToledo/Rev-2-Unified/releases/download/*")) "the launcher's feed: ThyagoToledo/Rev-2-Unified, download URL checked"
+$asks = (Get-Content -LiteralPath (Join-Path $tools "coop-texts.ps1") -Raw -Encoding UTF8) + (Get-Content -LiteralPath (Join-Path $root "docs\release-readme.txt") -Raw)
+Check ($asks -notmatch "dolbaras/revelations2-coop/issues" -and $asks -match "ThyagoToledo/Rev-2-Unified/issues") "reports are asked for in this repository, in the texts and the readme"
 # (0.3.3) the installer has no exe hash of its own any more: the table is the proxy's (section 7b); nothing else may hold the Steam build's hash
 $insText = Get-Content -LiteralPath (Join-Path $x2 "coop-installer.ps1") -Raw -Encoding UTF8
 Check ($insText -notmatch '(?i)55AC7D2BD80704C6') "the installer script does not repeat the Steam build's hash (one table: native\exe_variants.h)"

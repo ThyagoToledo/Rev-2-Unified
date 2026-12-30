@@ -85,8 +85,12 @@ Install
 3. In the game choose Campaign, then "Co-Op Play". Both players need the same version of the mod: a player with another version is refused and told so.
 If you had an earlier version (0.1.0 to 0.3.3): the shortcut updates it to this version by itself at the next start. Both PCs need the same version.
 
+Settings file: "Rev2 Unified.ini" in the game folder (edit it with the game closed; true / false). coop=true: the co-op. secondary_weapons=true: firearms
+for Moira and Natalia (also a row in the room and in the pause menu). support_healing=true: Moira and Natalia recover health by themselves, as in the game;
+false: only with herbs. In a co-op session the host's choice of the last two counts. An update or reinstall keeps your file as it is.
+
 Remove: run "Uninstall Co-op.bat" in the game folder (or the installer again and choose "Remove co-op"). It deletes what it installed (also the mod's log
-files next to rerev2.exe), puts the backed-up files back and removes the shortcuts. Your saves are not touched: the game's own save stays where Steam keeps
+files next to rerev2.exe and the "Rev2 Unified.ini" it installed), puts the backed-up files back and removes the shortcuts. Your saves are not touched: the game's own save stays where Steam keeps
 it, and the co-op save and the settings file stay in %LOCALAPPDATA%\CAPCOM\RESIDENT EVIL REVELATIONS2 (rev2_coop_save_<number>.dat and .rec, rev2_coop.ini;
 delete them by hand if you want them gone); screenshots you took with the mod stay in rev2_coop\shots.
 
@@ -188,11 +192,12 @@ Limits
 
 Report a problem
 Please send (a) a short description: which episode and place, what you did, what happened, roughly what time; (b) from BOTH PCs the zip that coop\Collect logs.bat in the
-game folder puts on your desktop (double-click it right after the problem, before you start the game again; the game keeps only the last five starts' logs). It holds
-rev2_coop.log (next to rerev2.exe; if the game crashed, it holds the crash lines) and rev2_coop.1.log ... rev2_coop.4.log (the starts before), rev2_coop.ini and the
-game's config.ini from %LOCALAPPDATA%\CAPCOM\RESIDENT EVIL REVELATIONS2 (your lobby and display settings), the install record and logs, the mod's version, hashes of
-rerev2.exe and of the mod's DLL, Windows, graphics card and driver, and the names (not the contents) of the files in the mod's folder. It removes your Windows user name,
-computer name, folder paths, player names, Steam names and IDs, e-mail and MAC addresses and public IP addresses, and uploads nothing; open the zip to check it.
-A screenshot of the problem helps. Open an issue at https://github.com/dolbaras/revelations2-coop/issues and attach the zips and the screenshot.
+game folder puts on your desktop, or in Downloads (double-click it right after the problem, before you start the game again; the game keeps only the last
+five starts' logs). It holds rev2_coop.log (next to rerev2.exe; if the game crashed, it holds the crash lines) and rev2_coop.1.log ... rev2_coop.4.log (the
+starts before), the special reports of F12 (rev2_coop\relatorios), coop\launcher-log.txt, the mod's version, and the size and SHA-256 of dinput8.dll,
+winmm.dll and the .asi files in scripts. It holds no saves. It masks IP addresses, Steam IDs and account numbers, the Windows user name in paths and the
+player names that the log marks as such; other text in the logs is copied as it is, so open the zip and check it before you attach it. It changes nothing
+and uploads nothing.
+A screenshot of the problem helps. Open an issue at https://github.com/ThyagoToledo/Rev-2-Unified/issues and attach the zips and the screenshot.
 
 License: MIT (LICENSE.txt). ENet 1.3.18 (MIT, ENET-LICENSE.txt). Resident Evil Revelations 2 is a trademark of Capcom; this project is not affiliated with Capcom. No game files are shipped; the mod changes no game file other than adding dinput8.dll.

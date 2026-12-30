@@ -1,7 +1,7 @@
 ﻿# Resident Evil Revelations 2 Co-op launcher (shipped as <game>\coop\coop-launcher.ps1; the installer's desktop shortcut runs it). Before the game starts it asks
 # GitHub for the latest release of the mod; when that is newer than the installed one, it downloads the release's archive (checked against the SHA-256 GitHub gives
 # for it; a release that gives none is NOT installed), runs that version's installer for this game folder (its window shows the steps and closes by itself) and then
-# starts the game. Offline, on any error (rate limit, 404, cut download, wrong checksum), or when the check takes longer than 6 seconds, the game simply starts as it is.
+# starts the game. With no full release published (404) it says where the releases are, once per installed version. Offline, on any error (rate limit, 404, cut download, wrong checksum), or when the check takes longer than 6 seconds, the game simply starts as it is.
 # The protocol every release keeps is in docs/releasing.md.
 # Usage: coop-launcher.ps1 [-NoUpdate] [-NoStart] [-Feed <url of a releases/latest JSON>] [-NoWindow]
 # -NoWindow (tests): no progress window, the installer runs with -Quiet.
@@ -143,10 +143,27 @@ function Read-Feed($url, $cur) {
     } finally { $resp.Close() }
 }
 
+# releases/latest answers 404 while only pre-releases exist: the player is told where the newer versions are, once per installed version (not at every start).
+function Show-NoRelease($ex, $cur) {
+    $e = $ex
+    while ($e.InnerException -and -not ($e -is [Net.WebException])) { $e = $e.InnerException }
+    if (-not ($e -is [Net.WebException] -and $e.Response -and [int]$e.Response.StatusCode -eq 404)) { return }
+    $page = "https://github.com/ThyagoToledo/Rev-2-Unified/releases"
+    Log "no full release published: newer versions are at $page"
+    $seen = Join-Path $coop "no-release-notice.txt"
+    if ("$(Get-Content -LiteralPath $seen -TotalCount 1 -ErrorAction SilentlyContinue)" -eq "$cur") { return }
+    try { Set-Content -LiteralPath $seen -Value "$cur" -Encoding ASCII } catch { }
+    Log "notice shown for $cur"
+    if ($NoWindow) { return }
+    Add-Type -AssemblyName System.Windows.Forms
+    [Windows.Forms.MessageBox]::Show(((Lt "nofull") -f $page), $script:TITLE, "OK", "Information") | Out-Null
+}
+
 function Try-Update {
     $cur = Version-Of (Get-Content -LiteralPath (Join-Path $coop "version.txt") -TotalCount 1 -ErrorAction SilentlyContinue)
     if (-not $cur) { Log "no installed version"; return }
-    $rel = (Read-Feed $feedUrl $cur) | ConvertFrom-Json
+    try { $json = Read-Feed $feedUrl $cur } catch { Show-NoRelease $_.Exception $cur; throw }
+    $rel = $json | ConvertFrom-Json
     $new = Version-Of $rel.tag_name
     Log "installed $cur, latest $($rel.tag_name)"
     if (-not $new -or $new -le $cur) { return }
